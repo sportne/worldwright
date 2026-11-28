@@ -16,7 +16,32 @@ python -m worldwright render runs/atlas/42
 
 ## Settlement history
 
-In a newly generated atlas, use **Settlement history** to move between four phases. The atlas opens on the latest phase. Select a village to inspect its households and livelihoods. Select a route to see its course, travel cost, and the goods each village supplies. Enable **Mineral deposits** to see unworked occurrences as well as mines. The same deposits appear in every phase.
+Each new atlas includes a thousand-year settlement history. Generation runs it from the saved terrain. Allow about five minutes for that step. In **Settlement history**, drag the year slider, step a decade at a time, or press **Play**. The atlas opens in year 1000.
+
+Each marker is sized by households and colored by the place's main local food source in that decade. A gold ring marks a market, mine or workshop. A red edge marks a place founded by a longer expedition or on an island. A grey cross marks an abandoned site. Lines show the trade routes that carried goods during that decade. Select a place to see:
+
+- how and when it was founded
+- households and local food
+- imports, exports and stores
+- recent events
+- its household count every 50 years
+
+For a place founded by a longer expedition, the founding journey is highlighted.
+
+| Process | Rule |
+| --- | --- |
+| Founding groups | In year 0, a food-weighted draw places five groups of 12 households at least 68 km apart. |
+| Each decade | Fields, pasture and fishing produce food. Weather, floods, droughts, bumper harvests and epidemics follow a schedule fixed by the seed. Food, ore, fuel and metal move along routes of up to 90 travel units. Mines, charcoal burning, workshops and nearby services provide work. Households grow, migrate, suffer losses or abandon a place. |
+| Founding choice | A crowded village with stores to spare decides each decade to stay, settle a site within 57 travel units, or fund a longer expedition of up to 171 units. The longer trip may reach another landmass. Every candidate must be unoccupied, well spaced, able to feed its settlers, and better fed than home. It must also pass a seeded founding draw. The village must be able to pay 12.8 provision equivalents, plus 4.8 for every 57 units beyond the ordinary range. Nearby and distant sites compete on one score that favors food and penalizes distance. A distant site therefore wins only when nothing nearer qualifies. |
+| Size | Hamlets have up to 12 households, villages 13–34, large villages 35–124, towns 125–499, and cities 500 or more. |
+
+The rules come from the research histories, which also list their limitations. [Founding choice on 9022](research/settlement-dynamics.md#founding-choice-on-9022) · [Living settlements](research/living-settlements.md) · [Service demand](research/service-demand.md)
+
+On seed 9022, step to year 350 to see the first longer expeditions head into the empty eastern highlands. In year 770, select island village 208810 and follow its fishing settlement through year 1000.
+
+### Earlier four-phase atlases (schema 4)
+
+Atlases saved by generator version 5 show four phases instead of years. Render still reads them. The phase rules are below.
 
 | Phase | What can change |
 | --- | --- |
@@ -110,11 +135,11 @@ Using the [published Fill–Spill–Merge approach](https://esurf.copernicus.org
 
 | File | Contents |
 |---|---|
-| `world.json` | Schema version 4, climate preset, biome and family catalogues, seed, coordinate frame, water preset, terrain settings and versions. |
+| `world.json` | Schema version 5, climate preset, biome and family catalogues, seed, coordinate frame, water preset, terrain settings and versions. |
 | `layers.npz` | Annual temperature (°C), precipitation (mm/year), moisture ratio and detailed biome ID (255 for water), original and metric relief, ocean and combined water masks, and the lake ID at each wet inland cell. The filled elevation, receiver, contributing-area and basin rasters give the potential route to the exterior. |
 | `rivers.json` | Ordinary-flow reaches, nodes, discharge and lake records. Inlet and outlet reaches meet the same lake node at their respective shores. |
-| `settlements.json` | Version 2 history adds households and food exchange by phase, travel costs for each active journey, and physical trail segments with their users and road upgrade phase. The file also records village locations and roles, mineral demand and occurrences, and routes with their paths, boat passages, transfers and cargo. |
-| `atlas.html` | Self-contained atlas derived from the four files above. Render reads schemas 1–4 and displays the layers saved by each generator version. To generate new settlement or road history for an older seed, use a new output directory. |
+| `history.json.gz` | The compressed thousand-year history. It holds every decade's census for each place, the routes used and their cargo, the event ledger, and each founding decision with the alternatives considered. It also holds the shared founders, mineral deposits and hazard schedule. Schema 4 regions save the four-phase `settlements.json` instead. |
+| `atlas.html` | Self-contained atlas derived from the four files above. Render reads schemas 1–5 and displays the layers saved by each generator version. To generate the thousand-year history for an older seed, use a new output directory. |
 
 Generate the three climate review seeds into new directories:
 

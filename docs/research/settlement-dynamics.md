@@ -81,6 +81,48 @@ At each post-arrival census through year 890, fishing supplied all locally produ
 
 The experimental command is `.venv/Scripts/python.exe -m experiments.funded_expedition`. The run in `runs/funded-expedition/9022` includes the frozen decision rules in `design.md`, the sponsor and destination screen in `summary.json`, the matched maps in `expedition-map-comparison.png`, the first five production records in `expedition-first-50-years.png`, and input, source and output hashes in `manifest.json`. The 84 snapshots before the departure census agree exactly with the archived nearby-demand control.
 
+## Founding choice on 9022
+
+The funded trial reserved its grant for the island. This comparison applies one founding rule everywhere. Each crowded village either stays, sends eight households to a nearby site within 57 travel units, or funds a longer expedition of up to 171 units to any landmass. Each sponsor knows every candidate site within that reach on the existing walking and one-boat travel graph. It judges each site by conditions in the current decade.
+
+A destination must clear the control's spacing, food and founding-draw tests. It must also give its settlers more food per household than the sponsor has at home. The charge to the sponsor is the control's 12.8 provision equivalents plus 4.8 for every further 57 units of travel. That charge does not depend on the destination's landmass. Nearby and longer options across the region are ranked together by the control's founding score, `min(starter food, 34) × draw / (11 + cost)`. A sponsor with no qualifying site stays.
+
+The rule was written and hashed before the run (`design.md`, SHA-256 `c0dc9d77…`). The author already knew the benchmark result. To avoid reusing an island-specific design, the rule does not include the benchmark's protected reserve or flood screen.
+
+**Yes, villages still choose the island, though not until year 770.** The treated history matched the control in every snapshot and ledger event through year 340. In year 350, village 138960 became the first to choose a longer journey. It had no qualifying nearby site and less food per household at home, 0.99, than its 62-unit destination offered. From then on, long mainland journeys outnumbered short ones. By year 820 there were 163 longer foundings and 131 nearby ones. Most of the eastern highlands, never settled in the control, filled with expedition villages.
+
+In 770, mainland village 130926 had 35.6 households, 1.04 food equivalents per household and 20.9 in stores. That village had itself been founded by a 171-unit expedition in year 560 and has no counterpart in the control. Its 107 known sites included 100 on the mainland. Every mainland site was occupied, too close to a settlement, or less than 9 units away. Of the seven island sites, three failed the founding draw and three cost more than the village's stores. The remaining site was 208810, the benchmark's shore. It offered 15.5 food equivalents from fishing, or 1.94 per settler household, and cost 18.70 of 20.85 stores. It won because the mainland was full and it beat staying, not because it outscored a mainland alternative. This follows the ideal free distribution, in which settlers take lower-ranked habitat after better places fill. [Winterhalder et al., 2010](https://escholarship.org/uc/item/9r88f6bw)
+
+| Year | Island households | Fishing | Eaten | Island stores | Sponsor households | Sponsor stores |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 770, arrival | 8.0 | — | — | 8.0 | 27.6 | 2.2 |
+| 780 | 8.8 | 15.6 | 8.8 | 5.6 | 30.8 | 6.0 |
+| 790 | 9.3 | 15.1 | 9.3 | 6.0 | 34.4 | 9.9 |
+| 800 | 9.7 | 15.2 | 9.7 | 6.2 | 38.3 | 14.0 |
+| 810 | 10.1 | 15.1 | 10.1 | 6.4 | 42.7 | 18.5 |
+| 820 | 10.3 | 15.3 | 10.3 | 6.6 | 47.6 | 23.3 |
+
+Neither place recorded imports to the island, unmet food, deaths or migration. The sponsor still had households after the voyage, but only 2.15 provision equivalents. Without a protected reserve, 29 of the 295 departures left their sponsor with less than one unit. It still grew to 47.6 households by 820 on rising trade imports. In 810 it saw the strongest-scoring island option in the run: site 212939, scoring 0.148 with 19.5 food equivalents. It needed 21.65 units and held 18.47, so it stayed. Village 139530 settled that site later in 810. Its earlier group had gone to 192958 in 780. 130926 sent a second group to 217547 in 830. All four island villages were still occupied in year 1000 with 8.7–12.3 households each and no fields. The island in the control stayed empty.
+
+| Census | Control places | Control households | Choice places | Choice households |
+| --- | ---: | ---: | ---: | ---: |
+| 340 | 66 | 1,496 | 66 | 1,496 |
+| 500 | 169 | 6,710 | 233 | 6,992 |
+| 820 | 205 | 36,539 | 298 | 42,572 |
+| 1000 | 221 | 48,158 | 299 | 55,470 |
+
+The island result depends on the rest of the map changing first. The long reach made mainland expeditions common after year 350, and those foundings, not a special incentive, eventually left the island as the only qualifying option. The reach and outfitting rate are still trial settings. A narrower reach, a protected reserve, or a cost for knowing about distant sites would change when the mainland fills and whether sponsors can afford the island. All 295 departures reconcile households and stores, including spoilage. Spoilage was zero for every island voyage.
+
+The command is `.venv/Scripts/python.exe -m experiments.founding_choice`. It writes these files to `runs/founding-choice/9022`:
+
+- `choice.json`, the full ledger and every sponsor's alternatives each decade
+- `summary.json`
+- `manifest.json`, with input, model, design and output hashes
+- `founding-choice-maps.png`, the year-820 maps side by side
+- `island-village-first-50-years.png`
+
+Workspace scripts `runs/founding-choice/build_figures.py` and `summarize.py` rebuild the figures and summary. A repeat run in `runs/founding-choice-repeat/9022` produced a byte-identical `choice.json` (SHA-256 `d1f51d80…`). The run took 4 minutes 48 seconds on Windows with Python 3.12.10, NumPy 2.2.6 and SciPy 1.15.3, starting from revision `a1acbc1`.
+
 ## Reproduce the audit
 
 The workspace audit reads complete snapshots from `runs/living-history/{9021,9022}/both.json`, the corresponding `baseline.json`, and the first version under `runs/living-history-initial/{9021,9022}/both.json`. It uses the model's candidates from the resolved input layers, labels non-ocean cells by four-neighbour connectivity, measures the dry and multimodal transport components, and independently recomputes the weighted candidate-to-candidate founding links including a possible boat leg. The base revision is `f20239e1d92b63db53ce582596d69177c8e6481c` plus the experimental working tree. The original manifest identifies the source and input hashes. The two combined history hashes start `b90b94f9` and `20355266`. Run `.venv/Scripts/python.exe -m experiments.living_history` to reproduce the histories. From the project root, set `PYTHONPATH` to that directory and run `.venv/Scripts/python.exe runs/living-history/audit_dynamics.py` to reproduce the workspace `audit-dynamics.json` report. The audit used Windows, Python 3.12.10, NumPy 2.2.6, and SciPy 1.15.3.

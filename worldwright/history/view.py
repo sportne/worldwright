@@ -1,0 +1,132 @@
+"""Reduce a saved thousand-year history to what the atlas draws for each decade."""
+
+from .founding import NEAR_LIMIT
+
+STAGES = [
+    {"name": "hamlet", "min_households": 0},
+    {"name": "village", "min_households": 13},
+    {"name": "large village", "min_households": 35},
+    {"name": "town", "min_households": 125},
+    {"name": "city", "min_households": 500},
+]
+ROLE_BITS = {"market": 1, "town": 2, "city": 4, "mine": 8, "workshop": 16, "abandoned": 32}
+SERIES = ("households", "crop", "grazing", "fishing", "imports", "exports", "stocks")
+SITE_EVENTS = {
+    "settlement_founded",
+    "settlement_abandoned",
+    "market_opened",
+    "market_lost",
+    "town_emerged",
+    "town_lost",
+    "city_emerged",
+    "city_lost",
+    "mine_opened",
+    "mine_closed",
+    "workshop_opened",
+    "workshop_closed",
+    "population_loss",
+    "population_growth",
+    "shock_impact",
+}
+
+
+def tenth(value):
+    return round(float(value or 0.0), 1)
+
+
+def history_view(record):
+    """Return per-decade series, routes and site events small enough to embed in the atlas."""
+    years = [snapshot["year"] for snapshot in record["snapshots"]]
+    choice = record.get("founding_choice", {})
+    departures = {
+        d["destination"]: {**d, "year": decision["year"]}
+        for decision in choice.get("decisions", [])
+        for d in decision["departures"]
+    }
+    routes = {route["id"]: route for route in record["routes"]}
+    routes.update({route["id"]: route for route in choice.get("expedition_routes", [])})
+    order = sorted(routes)
+    index = {key: i for i, key in enumerate(order)}
+
+    sites = []
+    position = {}
+    for entry in record["sites"]:
+        cell = entry["id"]
+        departure = departures.get(cell)
+        site = {"id": cell, "founded": entry["founded"], "parent": entry["parent"]}
+        if entry["parent"] is None:
+            site["cause"] = "founding group"
+        elif departure is None:
+            site["cause"] = "nearby daughter village"
+        else:
+            longer = departure["cost"] > NEAR_LIMIT
+            site["cause"] = "longer expedition" if longer else "nearby daughter village"
+            site["journey_cost"] = departure["cost"]
+            site["island"] = departure["island"]
+            key = f"{min(cell, departure['sponsor'])}-{max(cell, departure['sponsor'])}"
+            if key in index and (longer or departure["island"]):
+                site["journey"] = index[key]
+        site.update({name: [] for name in SERIES}, roles=[])
+        position[cell] = len(sites)
+        sites.append(site)
+
+    active = []
+    for snapshot in record["snapshots"]:
+        present = set()
+        for row in snapshot["sites"]:
+            site = sites[position[row["id"]]]
+            present.add(row["id"])
+            for name in SERIES:
+                site[name].append(tenth(row.get(name)))
+            site["roles"].append(sum(bit for name, bit in ROLE_BITS.items() if row.get(name)))
+        for site in sites:
+            if site["id"] not in present:
+                for name in SERIES:
+                    site[name].append(None)
+                site["roles"].append(None)
+        active.append(
+            sorted(
+                {
+                    index[flow["id"]]
+                    for flow in snapshot["routes"]
+                    if flow["id"] in index
+                    and any(flow.get(good, 0.0) > 0 for good in ("food", "ore", "fuel", "metal"))
+                }
+            )
+        )
+    events = [
+        {"year": e["year"], "site": e["site"], "type": e["type"], **brief(e)}
+        for e in record["events"]
+        if e["type"] in SITE_EVENTS and "site" in e
+    ]
+    geography = record.get("geography", {})
+    return {
+        "version": 3,
+        "kind": "living",
+        "years": years,
+        "stages": STAGES,
+        "role_bits": ROLE_BITS,
+        "sites": sites,
+        "routes": [
+            {
+                key: routes[k][key]
+                for key in ("id", "a", "b", "cost", "path", "boat", "transfers", "crossings")
+            }
+            for k in order
+        ],
+        "active_routes": active,
+        "events": events,
+        "deposits": [
+            {"cell": d["cell"], "mineral": d["mineral"]} for d in geography.get("deposits", [])
+        ],
+        "first_changed_decision": choice.get("first_changed_decision"),
+    }
+
+
+def brief(event):
+    details = event.get("details", {})
+    if event["type"] == "shock_impact":
+        return {"hazard": details.get("hazard")}
+    if event["type"] == "settlement_founded":
+        return {"parent": details.get("parent"), "cause": details.get("cause")}
+    return {}

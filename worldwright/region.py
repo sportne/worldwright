@@ -12,10 +12,10 @@ import numpy as np
 import scipy
 
 from .climate import climate_settings, regional_climate
+from .history import regional_history, save_history
 from .hydrology import drainage
 from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
 from .rivers import ordinary_network
-from .settlements import settlement_history
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "runs" / "atlas-tools"
@@ -33,7 +33,7 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def generate(seed, dest, *, additional_food_site=None):
+def generate(seed, dest):
     node = shutil.which("node")
     bundle = TOOLS / "headless.mjs"
     points = TOOLS / "points.data"
@@ -109,14 +109,14 @@ def generate(seed, dest, *, additional_food_site=None):
         "moisture_ratio": moisture,
         "biome_id": biome,
     }
-    history = settlement_history(seed, geography, graph, additional_food_site=additional_food_site)
-    write_json(dest / "settlements.json", history)
+    # The thousand-year history reads the same in-memory layers that were just saved.
+    save_history(dest / "history.json.gz", regional_history(seed, geography, graph))
     write_json(dest / "rivers.json", graph)
     write_json(
         dest / "world.json",
         {
-            "schema_version": 4,
-            "generator": "worldwright-regional/5",
+            "schema_version": 5,
+            "generator": "worldwright-regional/6",
             "seed": seed,
             "preset": "regional-512-v1",
             "climate": climate,
@@ -131,6 +131,7 @@ def generate(seed, dest, *, additional_food_site=None):
             "metres_per_native_unit": metres_per_unit,
             "river_threshold_km2": CHANNEL_AREA,
             "water_preset": "ordinary-atlas-1km-v1",
+            "settlement_history": "Decadal founding-choice history, years 0-1000. history.json.gz holds every census, route, event and founding decision.",
             "drainage": "Ordinary runoff on terrain D8 catchments with nested natural lake storage and spill. Filled drainage layers describe potential flow to the exterior.",
             "mapgen4": {
                 "revision": REVISION,

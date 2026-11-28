@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageColor
 
+from .history import history_view, load_history
 from .relief import terrain_image
 
 
@@ -74,7 +75,7 @@ def climate_maps(settings, codes, ocean, temperature, moisture):
 
 def render(region):
     manifest = json.loads((region / "world.json").read_text(encoding="utf-8"))
-    if manifest["schema_version"] not in (1, 2, 3, 4):
+    if manifest["schema_version"] not in (1, 2, 3, 4, 5):
         raise ValueError("Unsupported saved region version")
     graph = json.loads((region / "rivers.json").read_text(encoding="utf-8"))
     with np.load(region / "layers.npz", allow_pickle=False) as layers:
@@ -120,6 +121,8 @@ def render(region):
     }
     if manifest["schema_version"] == 4:
         data["history"] = json.loads((region / "settlements.json").read_text(encoding="utf-8"))
+    elif manifest["schema_version"] == 5:
+        data["living"] = history_view(load_history(region / "history.json.gz"))
     if climate is not None:
         data["climate"] = climate
     if lake_ids is not None:
@@ -128,8 +131,9 @@ def render(region):
         )
     template = Path(__file__).with_name("atlas.html").read_text(encoding="utf-8")
     history_ui = ""
-    if "history" in data:
-        history_ui = Path(__file__).with_name("atlas-settlements.js").read_text(encoding="utf-8")
+    for key, script in (("history", "atlas-settlements.js"), ("living", "atlas-history.js")):
+        if key in data:
+            history_ui = Path(__file__).with_name(script).read_text(encoding="utf-8")
     template = template.replace("/*SETTLEMENT_UI*/", history_ui)
     payload = json.dumps(data, separators=(",", ":")).replace("<", r"\u003c")
     html = template.replace("/*REGION_DATA*/", payload)

@@ -1,0 +1,273 @@
+const living = data.living;
+const years = living.years;
+const stages = living.stages;
+const bits = living.role_bits;
+const sites = living.sites;
+const livelihoods = {crop:["farming","#bc6619"], grazing:["herding","#74448c"], fishing:["fishing","#106f91"]};
+const travelStyles = {
+  trail: {label:"Trade route used this decade", color:"#8a4b70", width:1.1},
+  boat: {label:"Boat passage", color:"#204d78", width:1.6, dash:"4 2"},
+  expedition: {label:"Selected founding journey", color:"#a23f2b", width:2.2, dash:"5 2.5"},
+};
+const capitalize = text => text[0].toUpperCase()+text.slice(1);
+const countLabel = (count, word) => count.toLocaleString()+" "+word+(count===1?"":"s");
+const yearIndex = () => years.indexOf(Number($("year").value));
+const siteKey = site => "s"+site.id;
+const routeKey = i => "r"+i;
+const depositKey = dep => "d"+dep.cell+"-"+dep.mineral;
+const stageOf = households => [...stages].reverse().find(s => households >= s.min_households);
+const stageIndex = households => stages.indexOf(stageOf(households));
+const has = (site, i, role) => ((site.roles[i] ?? 0) & bits[role]) !== 0;
+const present = (site, i) => site.households[i] !== null;
+const abandoned = (site, i) => present(site, i) && has(site, i, "abandoned");
+const occupied = (site, i) => present(site, i) && !abandoned(site, i);
+const siteName = (site, i) => occupied(site, i) ? capitalize(stageOf(site.households[i]).name)+" "+site.id : "Abandoned site "+site.id;
+let playing = null;
+
+function svgMark(parent,tag,attrs) {
+  const el=document.createElementNS(svg.namespaceURI,tag);
+  for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+  parent.append(el);
+  return el;
+}
+
+function mainLivelihood(site, i) {
+  let best=null, amount=0;
+  for(const good of Object.keys(livelihoods)){
+    if((site[good][i] ?? 0) > amount){best=good; amount=site[good][i];}
+  }
+  return best;
+}
+
+function roles(site, i) {
+  const list=[];
+  const main=mainLivelihood(site,i);
+  if(main)list.push(livelihoods[main][0]);
+  for(const role of ["market","town","city","mine","workshop"])if(has(site,i,role))list.push(role==="town"||role==="city"?role+" food hub":role);
+  return list;
+}
+
+function founding(site) {
+  if(site.cause==="founding group")return "One of the founding groups in year 0.";
+  let text="Founded in "+site.founded+" by households from "+site.parent;
+  if(site.cause==="longer expedition")text+=" on a longer expedition of "+site.journey_cost.toFixed(1)+" travel units";
+  if(site.island)text+=", across the sea to an island";
+  return text+".";
+}
+
+function siteInfo(site) {
+  const i=yearIndex(), year=years[i];
+  const info=[siteName(site,i)+(occupied(site,i)?" · "+roles(site,i).join(", "):""), founding(site)];
+  if(occupied(site,i)){
+    const h=site.households[i];
+    const before=i>0 && present(site,i-1) ? h-site.households[i-1] : null;
+    info.push("",countLabel(Math.round(h*10)/10,"household")+" in "+year+(before===null?"":" · "+(before>=0?"+":"")+before.toFixed(1)+" in the last decade"));
+    info.push("Local food this decade · "+Object.entries(livelihoods).map(([good,[name]])=>name+" "+site[good][i].toFixed(1)).join(" · "));
+    info.push("Food imports "+site.imports[i].toFixed(1)+" · exports "+site.exports[i].toFixed(1)+" · stores "+site.stocks[i].toFixed(1));
+  }
+  const recent=living.events.filter(e=>e.site===site.id && e.year<=year && e.type!=="settlement_founded").slice(-5);
+  if(recent.length){
+    info.push("","Recent events");
+    for(const e of recent)info.push(e.year+" · "+e.type.replaceAll("_"," ")+(e.hazard?" ("+e.hazard.replaceAll("_"," ")+")":""));
+  }
+  return info.join("\n");
+}
+
+function routeInfo(i) {
+  const route=living.routes[i];
+  const mode=route.transfers.length?"Overland and by boat":"Overland";
+  const info=[mode+" between places "+route.a+" and "+route.b, route.cost.toFixed(1)+" travel units"];
+  if(route.crossings.length)info.push(countLabel(route.crossings.length,"river crossing"));
+  info.push(living.active_routes[yearIndex()].includes(i)?"Carried goods this decade.":"Not used this decade.");
+  return info.join("\n");
+}
+
+function depositInfo(dep) {
+  const mine=sites.find(s=>s.id===dep.cell);
+  return dep.mineral+" deposit · "+coords(dep.cell).join(", ")+" km"+(mine?"\nWorked from place "+mine.id+".":"");
+}
+
+function showHouseholdHistory(site) {
+  const rows=$("householdRows");
+  rows.replaceChildren();
+  const now=yearIndex();
+  const entries=site ? years.map((year,i)=>i).filter(i=>i<=now && present(site,i) && (years[i]%50===0 || years[i]===site.founded || i===now)) : [];
+  $("householdHistory").hidden=!entries.length;
+  for(const i of entries){
+    const row=rows.insertRow();
+    if(i===now)row.setAttribute("aria-current","step");
+    const size=occupied(site,i)?capitalize(stageOf(site.households[i]).name):"Abandoned";
+    for(const value of [years[i],site.households[i].toFixed(1),size])row.insertCell().textContent=value;
+  }
+}
+
+function inspectFeature(key, focus=false) {
+  $("placeChoice").value=key;
+  const site=sites.find(s=>siteKey(s)===key);
+  const routeIndex=key.startsWith("r")?Number(key.slice(1)):-1;
+  const route=living.routes[routeIndex];
+  const deposit=living.deposits.find(d=>depositKey(d)===key);
+  $("historyInfo").textContent=site?siteInfo(site):route?routeInfo(routeIndex):deposit?depositInfo(deposit):"";
+  showHouseholdHistory(site);
+  $("selectedJourney").replaceChildren();
+  const journey=route ?? (site?.journey!==undefined ? living.routes[site.journey] : null);
+  if(journey && $("inhabited").checked){
+    svgMark($("selectedJourney"),"path",{d:line({cells:journey.path}),fill:"none",stroke:"#f7d85e","stroke-width":6,"stroke-linejoin":"round","stroke-linecap":"round","vector-effect":"non-scaling-stroke"});
+    if(!route)travelPath($("selectedJourney"),line({cells:journey.path}),travelStyles.expedition);
+  }
+  for(const mark of $("map").querySelectorAll("[data-feature]")){
+    if(mark.dataset.feature===key && !route)mark.setAttribute("filter","drop-shadow(0 0 2px #ffde75)");
+    else mark.removeAttribute("filter");
+  }
+  if(!focus || !key)return;
+  const cell=site?.id ?? deposit?.cell ?? route?.path[Math.floor(route.path.length/2)];
+  if(cell===undefined)return;
+  const [cx,cy]=coords(cell);
+  if(cx<x || cy<y || cx>x+span || cy>y+span){x=cx-span/2;y=cy-span/2;view();}
+}
+
+function stageRadius(index){
+  return 1.6+index*0.9;
+}
+
+function villageMarker(site, i){
+  const [cx,cy]=coords(site.id);
+  const group=svgMark($("villages"),"g",{
+    "data-feature":siteKey(site),"data-position":cx+" "+cy,
+    transform:`translate(${cx} ${cy}) scale(${span/width})`,cursor:"pointer",
+  });
+  if(abandoned(site,i)){
+    svgMark(group,"circle",{r:2,fill:"#f5f3ec",stroke:"#6b6458","stroke-width":.7});
+    svgMark(group,"path",{d:"M-1.2 -1.2L1.2 1.2M-1.2 1.2L1.2 -1.2",stroke:"#6b6458","stroke-width":.7});
+  }else{
+    const radius=stageRadius(stageIndex(site.households[i]));
+    if(has(site,i,"market")||has(site,i,"mine")||has(site,i,"workshop")){
+      svgMark(group,"circle",{r:radius+1.4,fill:"#eab04e",stroke:"#4c341f","stroke-width":.6});
+    }
+    const main=mainLivelihood(site,i);
+    const edge=site.island||site.cause==="longer expedition"?"#a23f2b":"white";
+    svgMark(group,"circle",{r:radius,fill:main?livelihoods[main][1]:"#4b5c51",stroke:edge,"stroke-width":site.island?1.1:.7});
+  }
+  svgMark(group,"circle",{r:4,fill:"transparent"});
+  svgMark(group,"title",{}).textContent=siteName(site,i)+(occupied(site,i)?" · "+countLabel(Math.round(site.households[i]),"household"):"");
+}
+
+function travelPath(parent,shape,style) {
+  const {color,width,dash}=style;
+  const attrs={d:shape,fill:"none","stroke-linecap":"round","stroke-linejoin":"round","vector-effect":"non-scaling-stroke"};
+  svgMark(parent,"path",{...attrs,stroke:"#fff4dc","stroke-width":width+1.3});
+  const stroke=svgMark(parent,"path",{...attrs,stroke:color,"stroke-width":width});
+  if(dash)stroke.setAttribute("stroke-dasharray",dash);
+}
+
+function drawJourney(i) {
+  const route=living.routes[i];
+  const group=svgMark($("journeys"),"g",{"data-feature":routeKey(i),cursor:"pointer"});
+  const shape=line({cells:route.path});
+  travelPath(group,shape,travelStyles.trail);
+  if(route.transfers.length){
+    const [boarding,landing]=route.transfers;
+    travelPath(group,line({cells:[boarding[0],...route.boat,landing[1]]}),travelStyles.boat);
+  }
+  svgMark(group,"path",{d:shape,fill:"none",stroke:"transparent","stroke-width":6,"pointer-events":"stroke","vector-effect":"non-scaling-stroke"});
+  svgMark(group,"title",{}).textContent="Places "+route.a+" ↔ "+route.b;
+}
+
+function optionGroup(label) {
+  const group=document.createElement("optgroup");
+  group.label=label;
+  $("placeChoice").append(group);
+  return group;
+}
+
+function showHistory(){
+  const i=yearIndex(), year=years[i];
+  $("yearLabel").textContent="Year "+year;
+  const visible=sites.filter(s=>present(s,i));
+  const live=visible.filter(s=>occupied(s,i));
+  const households=live.reduce((sum,s)=>sum+s.households[i],0);
+  const towns=live.filter(s=>s.households[i]>=stages[3].min_households && s.households[i]<stages[4].min_households).length;
+  const cities=live.filter(s=>s.households[i]>=stages[4].min_households).length;
+  const markets=live.filter(s=>has(s,i,"market")).length;
+  const active=living.active_routes[i];
+  const lines=[countLabel(live.length,"place")+" · "+countLabel(Math.round(households),"household"),
+    countLabel(towns,"town")+" and "+countLabel(cities,"city").replace("citys","cities")+" by size · "+countLabel(markets,"market"),
+    countLabel(active.length,"trade route")+" used this decade"];
+  const ruins=visible.length-live.length;
+  if(ruins)lines.push(countLabel(ruins,"abandoned site"));
+  $("historySummary").textContent=lines.join("\n");
+  const choice=$("placeChoice"), prior=choice.value;
+  choice.replaceChildren(new Option("Choose a place or route",""));
+  for(const id of ["villages","infrastructure","journeys","occurrences"])$(id).replaceChildren();
+  const shown=$("inhabited").checked;
+  const places=optionGroup("Places");
+  for(const s of [...visible].sort((a,b)=>b.households[i]-a.households[i])){
+    places.append(new Option(siteName(s,i)+(occupied(s,i)?" · "+countLabel(Math.round(s.households[i]),"household"):""),siteKey(s)));
+  }
+  const routes=optionGroup("Trade routes this decade");
+  for(const r of active){
+    routes.append(new Option("Places "+living.routes[r].a+" ↔ "+living.routes[r].b,routeKey(r)));
+    if(shown)drawJourney(r);
+  }
+  if(shown)for(const s of [...visible].sort((a,b)=>a.households[i]-b.households[i]))villageMarker(s,i);
+  if($("minerals").checked){
+    const group=optionGroup("Mineral occurrences");
+    for(const dep of living.deposits){
+      const [cx,cy]=coords(dep.cell);
+      const mark=svgMark($("occurrences"),"rect",{"data-feature":depositKey(dep),x:cx-1.8,y:cy-1.8,width:3.6,height:3.6,fill:dep.mineral==="copper"?"#bc6035":"#4d5261",stroke:"#444b44","stroke-width":.55,cursor:"pointer"});
+      svgMark(mark,"title",{}).textContent=dep.mineral+" deposit";
+      group.append(new Option(dep.mineral+" · "+cx+", "+cy,depositKey(dep)));
+    }
+  }
+  inspectFeature([...choice.options].some(o=>o.value===prior)?prior:"");
+}
+
+function legendEntry(id,label,style) {
+  const entry=document.createElement("span"), swatch=document.createElement("i");
+  for(const [key,value] of Object.entries(style))swatch.style.setProperty(key,value);
+  entry.append(swatch,label);
+  $(id).append(entry);
+}
+
+function step(delta){
+  const next=clamp(yearIndex()+delta,0,years.length-1);
+  $("year").value=years[next];
+  showHistory();
+  return next;
+}
+
+function initHistory(){
+  $("historyPanel").hidden=false;
+  $("phase").hidden=true;
+  $("yearControl").hidden=false;
+  const heading=$("historyPanel").querySelector("h2 label");
+  heading.htmlFor="year";
+  heading.innerHTML='Settlement history · <span id="yearLabel"></span>';
+  $("inhabitedLabel").textContent="Places and trade routes";
+  $("householdHistory").querySelector("th").textContent="Year";
+  for(const key of ["trail","boat","expedition"]){
+    const {label,color,width,dash}=travelStyles[key];
+    legendEntry("travelLegend",label,{"--mark-color":color,"--mark-width":width+"px","--mark-style":dash?"dashed":"solid"});
+  }
+  for(const [name,color] of Object.values(livelihoods))legendEntry("roleLegend",name,{"background-color":color});
+  legendEntry("roleLegend","red edge: longer expedition or island",{"background-color":"#fff","border":"2px solid #a23f2b"});
+  $("roleLegend").nextElementSibling.textContent="Gold ring for a market, mine or workshop · grey cross for an abandoned site";
+  for(const [index,stage] of stages.entries()){
+    const max=stages[index+1]?.min_households;
+    const range=max===undefined?stage.min_households+"+":stage.min_households+"–"+(max-1);
+    legendEntry("sizeLegend",capitalize(stage.name)+" · "+range+" households",{"--mark-size":stageRadius(index)*2.4+"px"});
+  }
+  $("year").min=years[0];$("year").max=years.at(-1);$("year").value=years.at(-1);
+  $("year").oninput=showHistory;
+  $("yearBack").onclick=()=>step(-1);
+  $("yearNext").onclick=()=>step(1);
+  $("yearPlay").onclick=()=>{
+    if(playing){clearInterval(playing);playing=null;$("yearPlay").textContent="Play";return;}
+    if(yearIndex()===years.length-1){$("year").value=years[0];showHistory();}
+    $("yearPlay").textContent="Pause";
+    playing=setInterval(()=>{if(step(1)===years.length-1){clearInterval(playing);playing=null;$("yearPlay").textContent="Play";}},350);
+  };
+  for(const id of ["minerals","inhabited"])$(id).onchange=showHistory;
+  $("placeChoice").onchange=()=>inspectFeature($("placeChoice").value,true);
+  showHistory();
+}

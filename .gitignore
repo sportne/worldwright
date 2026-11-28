@@ -12,6 +12,7 @@ __pycache__/
 !/experiments/living_history.py
 !/experiments/service_history.py
 !/experiments/funded_expedition.py
+!/experiments/founding_choice.py
 /docs/research/experiments.md
 /docs/research/regional-review/
 /docs/research/finalists-review/

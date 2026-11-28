@@ -1,6 +1,7 @@
 """Check the geography and settlement history in a saved region."""
 
 import argparse
+import gzip
 import json
 from collections import defaultdict
 from itertools import pairwise
@@ -108,6 +109,56 @@ def check_settlements(history, water, rivers):
             assert 0 <= state["households"] <= round(state["net_food_households"])
 
 
+def check_living(record, ocean):
+    """Check lineage, census continuity, route ends and every founding departure."""
+    width = ocean.shape[1]
+    sites = {s["id"]: s for s in record["sites"]}
+    years = [snap["year"] for snap in record["snapshots"]]
+    assert years == list(range(0, 1001, 10))
+    for site in sites.values():
+        assert not ocean.flat[site["id"]]
+        parent = sites.get(site["parent"])
+        assert site["parent"] is None or parent["founded"] < site["founded"]
+    for route in record["routes"] + record["founding_choice"]["expedition_routes"]:
+        assert (route["path"][0], route["path"][-1]) in (
+            (route["a"], route["b"]),
+            (route["b"], route["a"]),
+        )
+        for a, b in pairwise(route["path"]):
+            (ay, ax), (by, bx) = divmod(a, width), divmod(b, width)
+            assert max(abs(ay - by), abs(ax - bx)) <= 2
+    census = {}
+    for snap in record["snapshots"]:
+        rows = {row["id"]: row for row in snap["sites"]}
+        assert set(rows) == {c for c, s in sites.items() if s["founded"] <= snap["year"]}
+        for row in rows.values():
+            assert row["households"] >= 0 and row["stocks"] >= -1e-9
+            assert row["households"] == 0 or not row["abandoned"] or row["households"] < 1e-6
+        census[snap["year"]] = rows
+    departures = 0
+    for decision in record["founding_choice"]["decisions"]:
+        for d in decision["departures"]:
+            sponsor, village = (
+                census[decision["year"]][d["sponsor"]],
+                census[decision["year"]][d["destination"]],
+            )
+            assert sites[d["destination"]]["parent"] == d["sponsor"]
+            assert isclose(sponsor["households"], d["households_after"], abs_tol=1e-6)
+            assert village["starter_households"] == d["households_before"] - d["households_after"]
+            assert isclose(
+                d["stores_before"] - d["charge"] - d["spoiled_after_departure"],
+                d["stores_after"],
+                abs_tol=1e-9,
+            )
+            departures += 1
+    assert departures == sum(s["parent"] is not None for s in sites.values())
+    final = [r for r in census[1000].values() if not r["abandoned"]]
+    print(
+        f"Seed {record['seed']} | {len(sites)} places founded | {len(final)} occupied in year 1000 | "
+        f"{sum(r['households'] for r in final):,.0f} households"
+    )
+
+
 def check(region):
     world = json.loads((region / "world.json").read_text())
     graph = json.loads((region / "rivers.json").read_text())
@@ -116,7 +167,10 @@ def check(region):
             history = json.loads((region / "settlements.json").read_text())
             if history["version"] == 2:
                 check_settlements(history, layers["water"], graph)
-        if world["schema_version"] in (3, 4):
+        if world["schema_version"] == 5:
+            with gzip.open(region / "history.json.gz", "rt", encoding="utf-8") as saved:
+                check_living(json.load(saved), layers["ocean"])
+        if world["schema_version"] in (3, 4, 5):
             codes = layers["biome_id"]
             wet = layers["water"]
             climate = world["climate"]
@@ -124,7 +178,7 @@ def check(region):
             assert (codes[~wet] < len(climate["biomes"])).all()
             for key in ("temperature_c", "precipitation_mm_year", "moisture_ratio"):
                 assert layers[key].shape == wet.shape and np.isfinite(layers[key]).all()
-        if world["schema_version"] in (2, 3, 4):
+        if world["schema_version"] in (2, 3, 4, 5):
             return check_ordinary(world, graph, layers)
         width = layers["water"].shape[1]
         land = ~layers["water"].ravel()

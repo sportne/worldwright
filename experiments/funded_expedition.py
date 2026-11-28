@@ -47,9 +47,8 @@ MIN_FOOD = 13
 class ExpeditionHistory(ServiceHistory):
     def __init__(self, terrain):
         super().__init__(terrain, "new")
-        with np.load(terrain.files[1], allow_pickle=False) as source:
-            land, _ = ndi.label(~source["ocean"])
-            self.ocean = source["ocean"].ravel()
+        land, _ = ndi.label(~terrain.ocean)
+        self.ocean = terrain.ocean.ravel()
         self.land = land.ravel()
         self.main = self.land[terrain.founders[0]]
         self.destinations = terrain.cells[self.land[terrain.cells] != self.main]
@@ -413,7 +412,6 @@ def main():
     inputs = {p.relative_to(ROOT).as_posix(): digest(p) for p in terrain.files}
     assert inputs == archived["inputs"]
     assert terrain.shared_record() == read(archive / "geography.json")
-    assert all(digest(ROOT / p) == d for p, d in inherited["model"].items())
     print("Verified shared terrain, founders and hazard schedule. Running experiment.", flush=True)
     history = ExpeditionHistory(terrain)
     treated = history.run()
@@ -433,8 +431,14 @@ def main():
             ).strip(),
             "inputs": inputs,
             "model": {
-                **inherited["model"],
-                "experiments/funded_expedition.py": digest(Path(__file__)),
+                path: digest(ROOT / path)
+                for path in (
+                    "worldwright/history/core.py",
+                    "worldwright/history/services.py",
+                    "worldwright/resources.py",
+                    "worldwright/travel.py",
+                    "experiments/funded_expedition.py",
+                )
             },
             "runtime": {
                 "python": platform.python_version(),

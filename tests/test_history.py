@@ -1,0 +1,194 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from worldwright.atlas import render
+from worldwright.history import charge, history_view, load_history, save_history
+from worldwright.history.core import COHORT, Candidate, Settlement, rng
+from worldwright.history.founding import DRAW_PASS, NEAR_LIMIT, ChoiceHistory
+
+WIDTH = 100
+
+
+class Grid:
+    """The parts of a region's terrain that the founding decision reads."""
+
+    def __init__(self, sites, routes):
+        self.seed = 7
+        self.width = WIDTH
+        self.routes = routes
+        self.candidates = {
+            cell: Candidate(cell, (), (), {}, {cell: fish}, (), fish)
+            for cell, fish in sites.items()
+        }
+        self.field_yield = np.zeros(WIDTH * WIDTH)
+
+    def dist(self, a, b):
+        (ay, ax), (by, bx) = divmod(a, WIDTH), divmod(b, WIDTH)
+        return float(np.hypot(ay - by, ax - bx))
+
+    def connections(self, cell):
+        return {b: cost for b, cost in self.routes.get(cell, {}).items() if cost <= 90}
+
+
+def decision(households, net_food, stores, sites, routes, island=()):
+    """Run one founding decision for a single crowded sponsor at cell 0."""
+    terrain = Grid(sites, routes)
+    history = ChoiceHistory.__new__(ChoiceHistory)
+    history.terrain = terrain
+    history.people = {0: Settlement(0, 0, None, households, stores)}
+    history.claims = set()
+    history.year = next(
+        year
+        for year in range(100, 100000, 10)
+        if all(
+            rng(terrain.seed, "founding", year, 0, b).uniform(0.65, 1.35) >= DRAW_PASS
+            for b in sites
+        )
+    )
+    history.main = 1
+    history.land = np.ones(WIDTH * WIDTH, int)
+    for cell in island:
+        history.land[cell] = 2
+    history.reach = {0: dict(routes[0])}
+    rows = {0: {"inundated": False, "jobs": households, "net_food": net_food}}
+    environment = dict.fromkeys(sites, 1.0)
+    _, choice, sponsors, _ = history.options(
+        {0: history.people[0]}, rows, environment, occupied=(0,)
+    )
+    return history.allocate(choice), sponsors[0]
+
+
+class FoundingChoiceTests(unittest.TestCase):
+    def test_charge_keeps_ordinary_cost_and_only_depends_on_distance(self):
+        self.assertEqual(charge(9), 1.6 * COHORT)
+        self.assertEqual(charge(NEAR_LIMIT), 1.6 * COHORT)
+        self.assertAlmostEqual(charge(2 * NEAR_LIMIT), 1.6 * COHORT + 0.6 * COHORT)
+
+    def test_nearby_site_beats_a_better_fed_but_distant_one(self):
+        sites = {20: 20.0, 9050: 30.0}
+        picked, record = decision(40, 40, 30, sites, {0: {20: 20.0, 9050: 120.0}})
+        self.assertEqual(picked, [(0, 20, 20.0)])
+        self.assertEqual(record["best_longer"]["destination"], 9050)
+
+    def test_island_wins_only_when_nothing_nearer_qualifies(self):
+        sites = {9050: 16.0}
+        picked, record = decision(40, 40, 30, sites, {0: {9050: 127.0}}, island=(9050,))
+        self.assertEqual(picked, [(0, 9050, 127.0)])
+        self.assertTrue(record["best_island"]["island"])
+
+    def test_village_stays_when_it_cannot_pay_for_the_voyage(self):
+        sites = {9050: 16.0}
+        picked, record = decision(40, 40, 15, sites, {0: {9050: 127.0}}, island=(9050,))
+        self.assertEqual(picked, [])
+        self.assertEqual(record["rejections"], {"cannot fund the journey": 1})
+
+    def test_village_stays_when_settlers_would_eat_no_better(self):
+        # Home has 3.0 food per household; eight settlers would get 20 / 8 = 2.5.
+        picked, record = decision(40, 120, 30, {20: 20.0}, {0: {20: 20.0}})
+        self.assertEqual(picked, [])
+        self.assertEqual(record["rejections"], {"no better than staying": 1})
+
+
+def tiny_record():
+    route = {
+        "id": "0-9050",
+        "a": 0,
+        "b": 9050,
+        "cost": 127.0,
+        "path": [0, 1, 9050],
+        "boat": [1],
+        "transfers": [[0, 1], [1, 9050]],
+        "crossings": [],
+    }
+
+    def row(cell, households, **roles):
+        return {"id": cell, "households": households, "fishing": 15.0, "abandoned": False, **roles}
+
+    return {
+        "sites": [
+            {"id": 0, "founded": 0, "parent": None},
+            {"id": 9050, "founded": 10, "parent": 0},
+        ],
+        "routes": [],
+        "snapshots": [
+            {"year": 0, "sites": [row(0, 12)], "routes": []},
+            {
+                "year": 10,
+                "sites": [row(0, 30, market=True), row(9050, 8)],
+                "routes": [{"id": "0-9050", "from": 0, "to": 9050, "food": 1.0}],
+            },
+        ],
+        "events": [{"year": 10, "site": 9050, "type": "settlement_founded", "details": {}}],
+        "founding_choice": {
+            "decisions": [
+                {
+                    "year": 10,
+                    "departures": [
+                        {"sponsor": 0, "destination": 9050, "cost": 127.0, "island": True}
+                    ],
+                }
+            ],
+            "expedition_routes": [route],
+            "first_changed_decision": 10,
+        },
+        "geography": {"deposits": [{"cell": 5, "mineral": "copper", "stock": 1.0}]},
+    }
+
+
+class HistoryViewTests(unittest.TestCase):
+    def test_view_aligns_each_place_with_every_decade(self):
+        view = history_view(tiny_record())
+        founder, island = view["sites"]
+        self.assertEqual(view["years"], [0, 10])
+        self.assertEqual(founder["households"], [12, 30])
+        self.assertEqual(founder["roles"], [0, view["role_bits"]["market"]])
+        self.assertEqual(island["households"], [None, 8])
+        self.assertEqual(island["cause"], "longer expedition")
+        self.assertTrue(island["island"])
+        self.assertEqual(view["routes"][island["journey"]]["id"], "0-9050")
+        self.assertEqual(view["active_routes"], [[], [0]])
+        self.assertEqual(view["deposits"], [{"cell": 5, "mineral": "copper"}])
+
+    def test_saved_history_is_byte_identical_and_renders(self):
+        with tempfile.TemporaryDirectory() as folder:
+            region = Path(folder)
+            save_history(region / "history.json.gz", tiny_record())
+            first = (region / "history.json.gz").read_bytes()
+            save_history(region / "history.json.gz", tiny_record())
+            self.assertEqual(first, (region / "history.json.gz").read_bytes())
+            self.assertEqual(load_history(region / "history.json.gz"), tiny_record())
+            manifest = {"schema_version": 5, "seed": 3, "sea_native": 0}
+            manifest["climate"] = {
+                "water_code": 0,
+                "families": [{"label": "Land", "color": "#345678"}],
+                "biomes": [{"label": "Land", "family": 0, "color": "#123456"}],
+            }
+            (region / "world.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (region / "rivers.json").write_text('{"nodes":[],"reaches":[]}', encoding="utf-8")
+            z = np.arange(9).reshape(3, 3)
+            zeros = np.zeros_like(z)
+            np.savez(
+                region / "layers.npz",
+                ocean=z == 0,
+                native_relief=z,
+                elevation_m=z,
+                drainage_elevation_m=z,
+                basin=zeros,
+                biome_id=zeros,
+                temperature_c=zeros,
+                moisture_ratio=zeros,
+                precipitation_mm_year=zeros,
+            )
+            html = render(region).read_text(encoding="utf-8")
+            data, _ = json.JSONDecoder().raw_decode(html.split("const data = ", 1)[1])
+            self.assertEqual(data["living"], history_view(tiny_record()))
+            self.assertNotIn("history", data)
+            self.assertIn("const living = data.living;", html)
+
+
+if __name__ == "__main__":
+    unittest.main()
