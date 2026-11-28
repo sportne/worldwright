@@ -12,10 +12,9 @@ CELL_AREA = 1_000_000
 D8 = [(y, x) for y in (-1, 0, 1) for x in (-1, 0, 1) if y or x]
 
 
-def rainfall_grid(points_file, rainfall, shape):
-    # Mapgen4's points.data stores three counts then uint16 XY pairs in solid-region order.
-    packed = np.fromfile(points_file, dtype="<u2")[3:].reshape(-1, 2)
-    sites = (packed.astype(float) * (1200 / 65535) - 100).astype("f4").astype(float) * 0.512
+def rainfall_grid(sites, rainfall, shape):
+    """Give each cell the rainfall of its nearest mesh region. Sites are in km."""
+    sites = np.asarray(sites, dtype=float)
     if len(rainfall) != len(sites) or not np.isfinite(rainfall).all():
         raise ValueError("Rainfall and solid mesh regions do not match")
     y, x = np.indices(shape)
@@ -34,8 +33,8 @@ def runoff_from_rain(precipitation, terrain):
     return 0.7 * np.maximum(precipitation - 0.65 * demand, 0) / 31.5576 / 1000
 
 
-def ordinary_runoff(points_file, rainfall, terrain):
-    return runoff_from_rain(rainfall_grid(points_file, rainfall, terrain.shape), terrain)
+def ordinary_runoff(sites, rainfall, terrain):
+    return runoff_from_rain(rainfall_grid(sites, rainfall, terrain.shape), terrain)
 
 
 def ocean_mask(terrain):
@@ -285,7 +284,9 @@ def natural_water(terrain, ocean, runoff):
         flow[i] = max(flow[i], 0.0)
         if i in lakes:
             if receiver[i] == i and flow[i] > 1e-8:
-                raise ValueError("Closed lake with unaccounted surplus")
+                raise ValueError(
+                    f"Closed lake {i} with unaccounted surplus {flow[i]:.6g} of {losses[i]:.6g} m3/s"
+                )
             if receiver[i] == i:
                 flow[i] = 0.0
             lakes[i]["outflow_m3s"] = float(flow[i])

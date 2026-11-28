@@ -14,7 +14,7 @@ The regular generator now runs this history on every new region. Its atlas moves
 
 In the existing workspace, start from `runs/founding-choice/9022/choice.json`, `summary.json` and `design.md`. The choice hook is `ChoiceHistory.new_settlements` in `worldwright/history/founding.py`. It evaluates the control rule on the same state every decade. The ledger records where the two rules first diverge.
 
-From a fresh checkout, complete [terrain setup](regional-atlas.md#one-time-setup) and run from the repository root with the Python 3.12 environment active.
+The archived research histories use the Node-generated seed 9022 region in the workspace folder `runs/regional-clusters-input/9022`. Generator version 7 builds relief in Python, so a fresh `generate` makes a different 9022 terrain. Then the archive checks in these commands stop before running. To rebuild the archived inputs from a fresh checkout, check out revision `72465d1` or earlier and follow its terrain setup, which needs Node. Then run these commands from the repository root with the Python 3.12 environment active.
 
 ```powershell
 python -m worldwright generate --seed 9022 --output runs/regional-clusters-input/9022 --no-open

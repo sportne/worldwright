@@ -1,12 +1,7 @@
-"""Generate and save a resolved region with the reviewed Mapgen4 preset."""
+"""Generate and save a resolved region with the reviewed Mapgen4-style relief preset."""
 
-import hashlib
 import json
 import platform
-import shutil
-import subprocess
-import tempfile
-from pathlib import Path
 
 import numpy as np
 import scipy
@@ -14,19 +9,12 @@ import scipy
 from .climate import climate_settings, regional_climate
 from .history import regional_history, save_history
 from .hydrology import drainage
+from .mapgen import relief
 from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
 from .rivers import ordinary_network
 
-ROOT = Path(__file__).resolve().parent.parent
-TOOLS = ROOT / "runs" / "atlas-tools"
-REVISION = "c1d8cb018a11a8b9e17d59233c36c176429d37eb"
-POINTS_HASH = "825e9c8611f24d023ef4da629ffa79c786f96f6a438ea4f0963d420431d13874"
 WIDTH = 512
 CHANNEL_AREA = 128
-
-
-def sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def write_json(path, value):
@@ -34,31 +22,8 @@ def write_json(path, value):
 
 
 def generate(seed, dest):
-    node = shutil.which("node")
-    bundle = TOOLS / "headless.mjs"
-    points = TOOLS / "points.data"
-    if not (node and bundle.is_file() and points.is_file()):
-        raise ValueError("Install the offline terrain tools first. See docs/regional-atlas.md.")
-    if sha256(points) != POINTS_HASH:
-        raise ValueError("Unexpected Mapgen4 mesh input. Repeat terrain tool setup.")
     climate = climate_settings(seed)
-    with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
-        scratch = Path(scratch)
-        shutil.copyfile(points, scratch / points.name)
-        subprocess.run(
-            [node, bundle, "generate", scratch, str(seed), str(climate["wind_angle_deg"])],
-            check=True,
-        )
-        native = scratch / f"mapgen4-{seed}"
-        raw = np.fromfile(native / "height.f32-or-i32", dtype="<f4").reshape(WIDTH, WIDTH)
-        settings = json.loads((native / "mesh.json").read_text())
-        if settings["biomes"]["wind_angle_deg"] != climate["wind_angle_deg"]:
-            raise ValueError(
-                "Refresh the offline adapter with tools/setup_terrain.py --refresh. See docs/regional-atlas.md."
-            )
-        rain = np.fromfile(native / "rainfall_r.f32-or-i32", dtype="<f4")[
-            : settings["solidRegions"]
-        ].astype(float)
+    raw, rain, sites, settings = relief(seed, climate["wind_angle_deg"], WIDTH)
     if not np.isfinite(raw).all():
         raise ValueError("Incomplete relief raster")
     heights = raw.astype(np.float64)
@@ -78,7 +43,7 @@ def generate(seed, dest):
     basin = np.full(land.shape, -1, dtype=np.int32)
     basin[land] = (row - 1) * WIDTH + col - 1
     conditioned = ((heights + delta - sea) * metres_per_unit).astype("<f4")
-    precipitation = rainfall_grid(points, rain, terrain.shape)
+    precipitation = rainfall_grid(sites, rain, terrain.shape)
     runoff = runoff_from_rain(precipitation, terrain)
     water = natural_water(terrain, ocean, runoff)
     graph = ordinary_network(water, ocean, CHANNEL_AREA)
@@ -116,7 +81,7 @@ def generate(seed, dest):
         dest / "world.json",
         {
             "schema_version": 5,
-            "generator": "worldwright-regional/6",
+            "generator": "worldwright-regional/7",
             "seed": seed,
             "preset": "regional-512-v1",
             "climate": climate,
@@ -133,17 +98,11 @@ def generate(seed, dest):
             "water_preset": "ordinary-atlas-1km-v1",
             "settlement_history": "Decadal founding-choice history, years 0-1000. history.json.gz holds every census, route, event and founding decision.",
             "drainage": "Ordinary runoff on terrain D8 catchments with nested natural lake storage and spill. Filled drainage layers describe potential flow to the exterior.",
-            "mapgen4": {
-                "revision": REVISION,
-                "bundle_sha256": sha256(bundle),
-                "points_sha256": POINTS_HASH,
-                "parameters": settings,
-            },
+            "relief": settings,
             "runtime": {
                 "python": platform.python_version(),
                 "numpy": np.__version__,
                 "scipy": scipy.__version__,
-                "node": subprocess.check_output([node, "--version"], text=True).strip(),
             },
         },
     )

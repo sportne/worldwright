@@ -1,7 +1,6 @@
 """Generate an offline regional atlas or reopen the saved geography."""
 
 import argparse
-import subprocess
 import sys
 import tempfile
 import webbrowser
@@ -52,7 +51,7 @@ def main():
         print(atlas)
         if not args.no_open and not webbrowser.open(atlas.as_uri()):
             print("Open the atlas at the path above.", file=sys.stderr)
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"worldwright: {exc}\n")
 
 
