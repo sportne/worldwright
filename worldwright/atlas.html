@@ -5,6 +5,14 @@
 *{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#253c37;font:16px/1.45 "Inter","Segoe UI",sans-serif}header{display:flex;align-items:baseline;justify-content:space-between;gap:1em;padding:16px clamp(16px,4vw,64px);background:#223f3b;color:#fffdf2}header strong,h1,h2{font-family:"Spectral",Georgia,serif;font-weight:normal}header strong{font-size:25px}header span,.muted,small{font-size:13px}main{max-width:1190px;margin:22px auto;padding:0 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,305px);gap:clamp(18px,3vw,42px);align-items:start}.map{width:100%;max-width:min(100%,calc(100vh - 176px));min-width:min(100%,410px);margin:0 auto}.frame{border:1px solid #788b80;background:#9bc2cd}svg{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}svg image{image-rendering:pixelated}.toolbar,.mapfoot,.actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.toolbar{margin-bottom:7px}.toolbar span{margin-right:auto;font-size:13px}.mapfoot{justify-content:space-between;color:#4b5b53;font-size:12px;margin:5px 0}button,select{font:inherit;font-size:14px;color:#223f3b;background:#fcfbf6;border:1px solid #a5b0a2;border-radius:4px;padding:4px 8px;cursor:pointer}button:hover,select:hover{background:#e4eee2}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #cb710f}h1{font-size:34px;line-height:1.1;margin:0 0 4px}h2{font-size:21px;margin:0 0 6px}section{padding:14px 0;border-top:1px solid #c7cebd}aside>p{margin:0 0 15px;color:#5a6b60}section p{margin:6px 0}.legend{display:flex;align-items:center;gap:8px;margin:5px 0 10px}.legend i{flex:1;height:7px;background:linear-gradient(90deg,#a2ba96,#d2c79e,#c6ad8c,#f4eddb);border:1px solid #adb19d}.layers label{display:block;margin:4px 0}.layers input{accent-color:#246260}.key{display:inline-block;width:18px;border-bottom:3px solid;margin:0 6px;vertical-align:middle}.trace{color:#ad3e22}.divide{color:#593158}.fill{color:#e07320}.river{color:#246784}.muted,small{color:#52665b}.actions{margin:5px 0}.caption{font-size:13px}select{width:100%}.map svg text{font-family:Arial,sans-serif}.scale{display:inline-block;border:1px solid #334f48;border-top:0;height:5px;vertical-align:middle}.scaleRow{display:flex;align-items:center;gap:4px;width:55%}
 @media(max-width:780px){main{display:block;padding:0 12px;margin:12px auto}.map{max-width:100%;min-width:0}aside{margin-top:20px}header{padding:10px 16px}}
 .climateKey{display:flex;flex-wrap:wrap;gap:3px 12px;margin:7px 0;font-size:12px}.climateKey span{display:inline-flex;align-items:center;gap:4px}.climateKey i{width:12px;height:12px;border:1px solid #0003}.legend[hidden]{display:none}
+#historySummary,#historyInfo{white-space:pre-line}
+.historyKey i{height:0;width:17px;border:0;border-bottom:var(--mark-width,2px) var(--mark-style,solid) var(--mark-color)}
+.sizeKey i{height:var(--mark-size);width:var(--mark-size);border:1px solid #fffdf2;border-radius:50%;background:#4b5c51}
+.householdHistory{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+.householdHistory caption{text-align:left;font-weight:600;padding-bottom:3px}
+.householdHistory th,.householdHistory td{padding:2px 8px 2px 0;border-bottom:1px solid #d9ded3}
+.householdHistory th:nth-child(2),.householdHistory td:nth-child(2){text-align:right;padding-right:12px}
+.householdHistory [aria-current]{font-weight:600}
 </style>
 <header><strong>Worldwright</strong><span>Regional atlas</span></header>
 <main><div class="map"><div class="toolbar"><span>North ↑</span><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit region</button></div>
@@ -13,9 +21,22 @@
 <g id="streams" fill="none" stroke="#286b89" stroke-width="1.12" stroke-linecap="round" stroke-linejoin="round"></g>
 <g id="trace" fill="none" stroke="#ae4528" stroke-width="2.1" pointer-events="none" stroke-linejoin="round"></g>
 <g id="hit" fill="none" stroke="transparent" stroke-width="5" pointer-events="stroke"></g>
+<g id="occurrences"></g><g id="selectedJourney" pointer-events="none"></g><g id="infrastructure" pointer-events="none"></g><g id="journeys"></g><g id="villages"></g>
 <circle id="marker" r="2.4" fill="#fff9dc" stroke="#523c27" stroke-width="1" pointer-events="none" visibility="hidden"/></svg></div>
 <div class="mapfoot"><div class="scaleRow"><span id="scale" class="scale"></span><span id="distance"></span></div><span>1 km cells</span></div></div>
 <aside><h1 id="title"></h1><p>512 × 512 km · Mapgen4 relief</p>
+<section class="layers" id="historyPanel" hidden><h2><label for="phase">Settlement history</label></h2>
+<select id="phase"></select><p id="historySummary" class="caption"></p>
+<label><input id="inhabited" type="checkbox" checked> <span id="inhabitedLabel">Villages and trade routes</span></label>
+<label><input id="minerals" type="checkbox"> Mineral deposits</label>
+<div class="climateKey historyKey" id="travelLegend"></div>
+<div class="climateKey" id="roleLegend"></div><small>Gold ring for a market, wayside or mine</small>
+<div class="climateKey sizeKey" id="sizeLegend" aria-label="Settlement sizes"></div>
+<label for="placeChoice">Inspect a place or trade route</label><select id="placeChoice"></select>
+<p id="historyInfo" class="caption" aria-live="polite"></p>
+<table id="householdHistory" class="householdHistory" hidden>
+<caption>Household history</caption><thead><tr><th scope="col">Phase</th><th scope="col">Households</th><th scope="col">Size</th></tr></thead><tbody id="householdRows"></tbody>
+</table></section>
 <section class="layers"><h2>Map layers</h2><div id="mapStyles" hidden><label for="styleChoice">Base map</label><select id="styleChoice"><option value="relief">Shaded relief</option><option value="detailed">Detailed biomes</option><option value="grouped">Biome families</option><option value="temperature">Annual mean temperature</option><option value="moisture">Moisture ratio</option></select><div id="climateKey" class="climateKey"></div></div><div class="legend" id="reliefKey" aria-label="Land elevation from sea level to 1500 metres and higher"><small>0 m</small><i></i><small>1,500 m+</small></div><label><input id="rivers" type="checkbox" checked> <i class="key river"></i>Rivers</label>
 <label><input id="divides" type="checkbox"> <i class="key divide"></i>Major drainage divides</label>
 <label><input id="depressions" type="checkbox"> <i class="key fill"></i>Depression fill ≥ 1 m</label>
@@ -165,6 +186,9 @@ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 function view(){
   x=clamp(x,0,width-span);y=clamp(y,0,width-span);svg.setAttribute("viewBox",[x,y,span,span].join(" "));
   $("marker").setAttribute("r",span*.005);$("marker").setAttribute("stroke-width",span*.0015);
+  for(const mark of $("villages").children){
+    mark.setAttribute("transform",`translate(${mark.dataset.position}) scale(${span/width})`);
+  }
   const km=span>=256?100:span>=100?25:10;
   $("distance").textContent=km+" km";$("scale").style.width=(100*km/span/.55)+"%";
 }
@@ -181,7 +205,7 @@ function position(e){
 }
 svg.addEventListener("wheel",e=>{e.preventDefault();const p=position(e);zoom(e.deltaY<0?.8:1.25,p.x,p.y);},{passive:false});
 let drag=null;
-svg.onpointerdown=e=>{if(e.button!==0)return;drag={cx:e.clientX,cy:e.clientY,x,y,id:e.target.dataset.id,moved:false};svg.setPointerCapture(e.pointerId);};
+svg.onpointerdown=e=>{if(e.button!==0)return;drag={cx:e.clientX,cy:e.clientY,x,y,id:e.target.dataset.id,feature:e.target.closest("[data-feature]")?.dataset.feature,moved:false};svg.setPointerCapture(e.pointerId);};
 svg.onpointermove=e=>{
   if(!drag)return;const dx=e.clientX-drag.cx,dy=e.clientY-drag.cy;
   if(Math.hypot(dx,dy)>3)drag.moved=true;
@@ -189,13 +213,15 @@ svg.onpointermove=e=>{
 };
 svg.onpointerup=e=>{
   if(!drag)return;
-  if(!drag.moved){const p=position(e);if(drag.id)select(drag.id);
+  if(!drag.moved){const p=position(e);if(drag.feature)inspectFeature(drag.feature);else if(drag.id)select(drag.id);
     const cell=clamp(Math.floor(p.y),0,data.height-1)*width+clamp(Math.floor(p.x),0,width-1);
     sample(cell);if(lakeCells)showLake(lakeCells.getInt32(cell*4,true),false);}
   drag=null;
 };
 svg.onpointercancel=()=>{drag=null;};
 view();
+/*SETTLEMENT_UI*/
+if(data.history)initHistory();
 function downstreamLength(node){
   let length=0;
   while(node.downstream){

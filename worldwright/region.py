@@ -15,6 +15,7 @@ from .climate import climate_settings, regional_climate
 from .hydrology import drainage
 from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
 from .rivers import ordinary_network
+from .settlements import settlement_history
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "runs" / "atlas-tools"
@@ -32,7 +33,7 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def generate(seed, dest):
+def generate(seed, dest, *, additional_food_site=None):
     node = shutil.which("node")
     bundle = TOOLS / "headless.mjs"
     points = TOOLS / "points.data"
@@ -99,12 +100,23 @@ def generate(seed, dest):
         contributing_km2=area,
         basin=basin,
     )
+    geography = {
+        "elevation_m": terrain,
+        "water": wet,
+        "ocean": ocean,
+        "lake_id": water["lake_id"],
+        "temperature_c": temperature,
+        "moisture_ratio": moisture,
+        "biome_id": biome,
+    }
+    history = settlement_history(seed, geography, graph, additional_food_site=additional_food_site)
+    write_json(dest / "settlements.json", history)
     write_json(dest / "rivers.json", graph)
     write_json(
         dest / "world.json",
         {
-            "schema_version": 3,
-            "generator": "worldwright-regional/3",
+            "schema_version": 4,
+            "generator": "worldwright-regional/5",
             "seed": seed,
             "preset": "regional-512-v1",
             "climate": climate,

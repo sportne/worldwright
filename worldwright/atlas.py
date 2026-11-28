@@ -74,14 +74,14 @@ def climate_maps(settings, codes, ocean, temperature, moisture):
 
 def render(region):
     manifest = json.loads((region / "world.json").read_text(encoding="utf-8"))
-    if manifest["schema_version"] not in (1, 2, 3):
+    if manifest["schema_version"] not in (1, 2, 3, 4):
         raise ValueError("Unsupported saved region version")
     graph = json.loads((region / "rivers.json").read_text(encoding="utf-8"))
     with np.load(region / "layers.npz", allow_pickle=False) as layers:
         land = ~layers["ocean"] if "ocean" in layers else ~layers["water"]
         lake_ids = layers.get("lake_id")
         climate = None
-        if manifest["schema_version"] == 3:
+        if manifest["schema_version"] >= 3:
             settings = manifest["climate"]
             codes, temperature, moisture = (
                 layers[k] for k in ("biome_id", "temperature_c", "moisture_ratio")
@@ -118,6 +118,8 @@ def render(region):
         "elevation": pack(elev, "<f4"),
         "fill": pack(fill, "<f4"),
     }
+    if manifest["schema_version"] == 4:
+        data["history"] = json.loads((region / "settlements.json").read_text(encoding="utf-8"))
     if climate is not None:
         data["climate"] = climate
     if lake_ids is not None:
@@ -125,6 +127,10 @@ def render(region):
             lakeCells=pack(lake_ids, "<i4"), lakeImage=overlay(lake_ids >= 0, (39, 131, 157, 255))
         )
     template = Path(__file__).with_name("atlas.html").read_text(encoding="utf-8")
+    history_ui = ""
+    if "history" in data:
+        history_ui = Path(__file__).with_name("atlas-settlements.js").read_text(encoding="utf-8")
+    template = template.replace("/*SETTLEMENT_UI*/", history_ui)
     payload = json.dumps(data, separators=(",", ":")).replace("<", r"\u003c")
     html = template.replace("/*REGION_DATA*/", payload)
     target = region / "atlas.html"

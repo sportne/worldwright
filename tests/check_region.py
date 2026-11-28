@@ -1,7 +1,10 @@
-"""Check resolved river topology against the numeric layers. Run on a saved region."""
+"""Check the geography and settlement history in a saved region."""
 
 import argparse
 import json
+from collections import defaultdict
+from itertools import pairwise
+from math import isclose
 from pathlib import Path
 
 import numpy as np
@@ -53,11 +56,67 @@ def check_ordinary(world, graph, layers):
     print(f"Seed {world['seed']} | {len(reaches)} ordinary reaches | {len(lakes)} lakes")
 
 
+def check_settlements(history, water, rivers):
+    sites = {s["id"]: s for s in history["sites"]}
+    phases = [p["id"] for p in history["phases"]]
+    dry = ~water.ravel()
+    for reach in rivers["reaches"]:
+        dry[reach["cells"]] = False
+    users = defaultdict(set)
+    opened = {}
+    for route in history["routes"]:
+        start, end = sites[route["a"]], sites[route["b"]]
+        path = route["path"]
+        assert (path[0], path[-1]) == (start["cell"], end["cell"])
+        assert max(start["phase"], end["phase"]) <= route["phase"]
+        assert route["id"] not in opened
+        opened[route["id"]] = route["phase"]
+        for a, b in pairwise(path):
+            if dry[a] and dry[b]:
+                users[tuple(sorted((a, b)))].add(route["id"])
+        costs = route["service_costs"]
+        assert [c["phase"] for c in costs] == [p for p in phases if p >= route["phase"]]
+        assert isclose(route["cost"], costs[0]["cost"])
+        assert all(b["cost"] <= a["cost"] + 1e-8 for a, b in pairwise(costs))
+
+    assert len(history["segments"]) == len(users)
+    for segment in history["segments"]:
+        key = tuple(sorted(segment["cells"]))
+        assert set(segment["journeys"]) == users.pop(key)
+        first = min(opened[r] for r in segment["journeys"])
+        road_phases = [
+            p for p in phases if p > first and sum(opened[r] <= p for r in segment["journeys"]) >= 3
+        ]
+        assert segment["trail_phase"] == first
+        assert segment["road_phase"] == min(road_phases, default=None)
+    for site in sites.values():
+        assert [h["phase"] for h in site["history"]] == [p for p in phases if p >= site["phase"]]
+    assert [flow["phase"] for flow in history["food_flows"]] == phases
+    for flow in history["food_flows"]:
+        phase = flow["phase"]
+        imports, exports = defaultdict(float), defaultdict(float)
+        for cargo in flow["shipments"]:
+            assert opened[cargo["route"]] <= phase and cargo["food_households"] >= 0
+            imports[cargo["to"]] += cargo["food_households"]
+            exports[cargo["from"]] += cargo["food_households"]
+        for site in sites.values():
+            if site["phase"] > phase:
+                continue
+            state = site["history"][phase - site["phase"]]
+            assert isclose(imports[site["id"]], state["imported_food_households"], abs_tol=1e-8)
+            assert isclose(exports[site["id"]], state["exported_food_households"], abs_tol=1e-8)
+            assert 0 <= state["households"] <= round(state["net_food_households"])
+
+
 def check(region):
     world = json.loads((region / "world.json").read_text())
     graph = json.loads((region / "rivers.json").read_text())
     with np.load(region / "layers.npz") as layers:
-        if world["schema_version"] == 3:
+        if world["schema_version"] == 4:
+            history = json.loads((region / "settlements.json").read_text())
+            if history["version"] == 2:
+                check_settlements(history, layers["water"], graph)
+        if world["schema_version"] in (3, 4):
             codes = layers["biome_id"]
             wet = layers["water"]
             climate = world["climate"]
@@ -65,7 +124,7 @@ def check(region):
             assert (codes[~wet] < len(climate["biomes"])).all()
             for key in ("temperature_c", "precipitation_mm_year", "moisture_ratio"):
                 assert layers[key].shape == wet.shape and np.isfinite(layers[key]).all()
-        if world["schema_version"] in (2, 3):
+        if world["schema_version"] in (2, 3, 4):
             return check_ordinary(world, graph, layers)
         width = layers["water"].shape[1]
         land = ~layers["water"].ravel()

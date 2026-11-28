@@ -14,6 +14,27 @@ Double-click a saved `atlas.html` to explore it offline. The file can travel on 
 python -m worldwright render runs/atlas/42
 ```
 
+## Settlement history
+
+In a newly generated atlas, use **Settlement history** to move between four phases. The atlas opens on the latest phase. Select a village to inspect its households and livelihoods. Select a route to see its course, travel cost, and the goods each village supplies. Enable **Mineral deposits** to see unworked occurrences as well as mines. The same deposits appear in every phase.
+
+| Phase | What can change |
+| --- | --- |
+| 1 · Founding | Up to ten villages form on gentle, freshwater-accessible land. Their livelihoods follow the productive land and fishing grounds within 4 km. A single village can support several livelihoods. |
+| 2 · Food trade | A route opens when one village has abundant local access to a good another lacks and the cheapest feasible journey falls within 100 travel units. Walking and a boat journey with a landing at each end can compete. |
+| 3 · Expansion and copper working | Four further founding opportunities are available. Food-producing villages can form, a long trade trail can attract a wayside, and an existing village with different incoming and outgoing goods and distinct partners can gain a market. Copper enters demand. |
+| 4 · Regional exchange and ironworking | One further food village or wayside can form. Earlier roles and copper remain available, and bog iron enters demand. Each phase draws on the routes already open at its start for market, wayside and mine decisions. |
+
+Once a mineral is valued, a mine can open if its site has fresh water, gentle ground and a reachable partner that has already exported a food the site lacks. The preset chooses the cheapest qualifying exchange and allows at most one new mine per valued mineral per phase. [Resource assumptions](resource-catalogue.md#regional-mineral-occurrences)
+
+### Trails, roads and village size
+
+Each phase starts with the infrastructure inherited from the previous one. A new trade journey can use existing trails at 80% of the original walking cost. A trail from an earlier phase qualifies as a road once three distinct trade routes use the same stretch. The road then costs 60% of the original walking effort in the next phase. Journeys retain their recorded course as the cost of traveling it changes. Only the dry walking segments are eligible for upgrades. Boat passages, landings and channel crossings keep their own travel rules. Route count is a proxy for traffic, so a single busy commercial link counts once regardless of its cargo. [Prior work on shared roads and settlement growth](research/survey.md#settlement-connections-and-lore)
+
+Village size is an illustrative household count at the end of each phase. Food comes from cultivable land, grazing and accessible fishing grounds. Farming and herding divide land suited to both. Each supplier has a finite amount to export, shared across its customers. Imports can support additional households, and trading or serving a passing route can provide work. Growth takes time and is limited by both livelihoods and available food. The atlas groups places into hamlets (up to 12 households), villages (13–34), and large villages (35 or more). The phases have no fixed duration in years.
+
+On seed 9021, follow village 9 from 16 to 44 households as the larger trade network develops. A second pair of villages, 2 and 7, trades separately. On 9022, village 5 grows from 22 to 52 households within the only connected group, while villages 6 and 7 each finish at 17. Select a route and step through the phases to compare its opening and current travel costs.
+
 ## One-time setup
 
 Use Python 3.12, Node, Git, pnpm 9.15.9 and esbuild 0.25.12. The review environment used Node 24.22.3 on Windows x64. With Node's npm installed, `npm install --global pnpm@9.15.9 esbuild@0.25.12` provides both build tools. In PowerShell, substitute `.\.venv\Scripts\python` for `python` after creating the environment if you prefer to skip activation.
@@ -89,10 +110,11 @@ Using the [published Fill–Spill–Merge approach](https://esurf.copernicus.org
 
 | File | Contents |
 |---|---|
-| `world.json` | Schema version 3, climate preset, biome and family catalogues, seed, coordinate frame, water preset, terrain settings and versions. |
+| `world.json` | Schema version 4, climate preset, biome and family catalogues, seed, coordinate frame, water preset, terrain settings and versions. |
 | `layers.npz` | Annual temperature (°C), precipitation (mm/year), moisture ratio and detailed biome ID (255 for water), original and metric relief, ocean and combined water masks, and the lake ID at each wet inland cell. The filled elevation, receiver, contributing-area and basin rasters give the potential route to the exterior. |
 | `rivers.json` | Ordinary-flow reaches, nodes, discharge and lake records. Inlet and outlet reaches meet the same lake node at their respective shores. |
-| `atlas.html` | Self-contained atlas derived from the three files above. The render command also reads schema 1 and 2 regions. |
+| `settlements.json` | Version 2 history adds households and food exchange by phase, travel costs for each active journey, and physical trail segments with their users and road upgrade phase. The file also records village locations and roles, mineral demand and occurrences, and routes with their paths, boat passages, transfers and cargo. |
+| `atlas.html` | Self-contained atlas derived from the four files above. Render reads schemas 1–4 and displays the layers saved by each generator version. To generate new settlement or road history for an older seed, use a new output directory. |
 
 Generate the three climate review seeds into new directories:
 
