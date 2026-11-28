@@ -27,4 +27,4 @@ Use `python -m ruff format .` to apply formatting and `python -m ruff check --fi
 
 The repository tracks the generator, tests and lasting design decisions. Experimental runs, review galleries and working scripts stay in the research workspace. References marked as workspace material in the technical notes identify that local evidence.
 
-Worldwright's project license is awaiting a creator decision. Upstream projects have their own terms.
+Worldwright is available under the [MIT License](LICENSE). Dependencies retain their [upstream licenses](docs/research/reuse.md).

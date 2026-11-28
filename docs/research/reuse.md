@@ -1,6 +1,6 @@
 # Reuse and release evidence
 
-Snapshot taken 2026-11-27. Dates below describe a checked source revision or package release. The repository contains the atlas implementation, its original build adapter and research findings. No upstream source tree, wheel, map art, or content library is bundled. Worldwright's own license remains a creator decision.
+Snapshot taken 2026-11-27. Dates below describe a checked source revision or package release. The repository contains the atlas implementation, its original build adapter and research findings. No upstream source tree, wheel, map art, or content library is bundled. Worldwright's own code and documentation use the [MIT License](../../LICENSE).
 
 ## Starting references
 
