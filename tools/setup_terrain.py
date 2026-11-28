@@ -30,9 +30,18 @@ def main():
     )
     parser.add_argument("--esbuild", default="esbuild", help="esbuild 0.25.12 executable")
     parser.add_argument("--output", type=Path, default=ROOT / "runs/atlas-tools")
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="refresh the adapter in an existing verified tool directory",
+    )
     args = parser.parse_args()
     dest = args.output.absolute()
-    if dest.exists():
+    if args.refresh:
+        points = dest / "points.data"
+        if not points.is_file() or hashlib.sha256(points.read_bytes()).hexdigest() != POINTS:
+            parser.error("Refresh needs an existing directory with the verified points.data")
+    elif dest.exists():
         parser.error(f"Tool directory already exists: {dest}")
     builder = (
         str(Path(args.esbuild).absolute())
@@ -83,7 +92,10 @@ def main():
         subprocess.run([node, bundle, "points", stage], check=True)
         if hashlib.sha256((stage / "points.data").read_bytes()).hexdigest() != POINTS:
             parser.error("Unexpected mesh fingerprint")
-        stage.rename(dest)
+        if args.refresh:
+            bundle.replace(dest / bundle.name)
+        else:
+            stage.rename(dest)
     print(dest)
 
 

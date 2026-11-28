@@ -8,7 +8,7 @@ import Terrain from "./map.ts";
 import Geometry from "./geometry.ts";
 import config from "./config.js";
 
-const [operation, root, seedText] = process.argv.slice(2);
+const [operation, root, seedText, windText] = process.argv.slice(2);
 const seed = Number(seedText);
 config.spacing = 2.25;
 const meshFile = path.join(root, "points.data");
@@ -32,6 +32,7 @@ async function generate() {
     const map = new Terrain(mesh, t_peaks, config);
     painting.setElevationParam(elevation);
     map.assignElevation(elevation, {constraints: painting.constraints, size: painting.size});
+    if (windText !== undefined) biomes.wind_angle_deg = Number(windText);
     map.assignRainfall(biomes);
     map.assignRivers(rivers);
     const count = mesh.numRegions + mesh.numTriangles;

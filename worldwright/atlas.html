@@ -4,10 +4,11 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#253c37;font:16px/1.45 "Inter","Segoe UI",sans-serif}header{display:flex;align-items:baseline;justify-content:space-between;gap:1em;padding:16px clamp(16px,4vw,64px);background:#223f3b;color:#fffdf2}header strong,h1,h2{font-family:"Spectral",Georgia,serif;font-weight:normal}header strong{font-size:25px}header span,.muted,small{font-size:13px}main{max-width:1190px;margin:22px auto;padding:0 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,305px);gap:clamp(18px,3vw,42px);align-items:start}.map{width:100%;max-width:min(100%,calc(100vh - 176px));min-width:min(100%,410px);margin:0 auto}.frame{border:1px solid #788b80;background:#9bc2cd}svg{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}svg image{image-rendering:pixelated}.toolbar,.mapfoot,.actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.toolbar{margin-bottom:7px}.toolbar span{margin-right:auto;font-size:13px}.mapfoot{justify-content:space-between;color:#4b5b53;font-size:12px;margin:5px 0}button,select{font:inherit;font-size:14px;color:#223f3b;background:#fcfbf6;border:1px solid #a5b0a2;border-radius:4px;padding:4px 8px;cursor:pointer}button:hover,select:hover{background:#e4eee2}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #cb710f}h1{font-size:34px;line-height:1.1;margin:0 0 4px}h2{font-size:21px;margin:0 0 6px}section{padding:14px 0;border-top:1px solid #c7cebd}aside>p{margin:0 0 15px;color:#5a6b60}section p{margin:6px 0}.legend{display:flex;align-items:center;gap:8px;margin:5px 0 10px}.legend i{flex:1;height:7px;background:linear-gradient(90deg,#a2ba96,#d2c79e,#c6ad8c,#f4eddb);border:1px solid #adb19d}.layers label{display:block;margin:4px 0}.layers input{accent-color:#246260}.key{display:inline-block;width:18px;border-bottom:3px solid;margin:0 6px;vertical-align:middle}.trace{color:#ad3e22}.divide{color:#593158}.fill{color:#e07320}.river{color:#246784}.muted,small{color:#52665b}.actions{margin:5px 0}.caption{font-size:13px}select{width:100%}.map svg text{font-family:Arial,sans-serif}.scale{display:inline-block;border:1px solid #334f48;border-top:0;height:5px;vertical-align:middle}.scaleRow{display:flex;align-items:center;gap:4px;width:55%}
 @media(max-width:780px){main{display:block;padding:0 12px;margin:12px auto}.map{max-width:100%;min-width:0}aside{margin-top:20px}header{padding:10px 16px}}
+.climateKey{display:flex;flex-wrap:wrap;gap:3px 12px;margin:7px 0;font-size:12px}.climateKey span{display:inline-flex;align-items:center;gap:4px}.climateKey i{width:12px;height:12px;border:1px solid #0003}.legend[hidden]{display:none}
 </style>
 <header><strong>Worldwright</strong><span>Regional atlas</span></header>
 <main><div class="map"><div class="toolbar"><span>North ↑</span><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit region</button></div>
-<div class="frame"><svg id="map" viewBox="0 0 512 512" aria-label="Shaded relief and river network">
+<div class="frame"><svg id="map" viewBox="0 0 512 512" aria-label="Regional atlas map">
 <image id="relief"/><image id="lakeLayer"/><image id="boundary" visibility="hidden"/><image id="fill" visibility="hidden"/>
 <g id="streams" fill="none" stroke="#286b89" stroke-width="1.12" stroke-linecap="round" stroke-linejoin="round"></g>
 <g id="trace" fill="none" stroke="#ae4528" stroke-width="2.1" pointer-events="none" stroke-linejoin="round"></g>
@@ -15,7 +16,7 @@
 <circle id="marker" r="2.4" fill="#fff9dc" stroke="#523c27" stroke-width="1" pointer-events="none" visibility="hidden"/></svg></div>
 <div class="mapfoot"><div class="scaleRow"><span id="scale" class="scale"></span><span id="distance"></span></div><span>1 km cells</span></div></div>
 <aside><h1 id="title"></h1><p>512 × 512 km · Mapgen4 relief</p>
-<section class="layers"><h2>Map layers</h2><div class="legend" aria-label="Land elevation from sea level to 1500 metres and higher"><small>0 m</small><i></i><small>1,500 m+</small></div><label><input id="rivers" type="checkbox" checked> <i class="key river"></i>Rivers</label>
+<section class="layers"><h2>Map layers</h2><div id="mapStyles" hidden><label for="styleChoice">Base map</label><select id="styleChoice"><option value="relief">Shaded relief</option><option value="detailed">Detailed biomes</option><option value="grouped">Biome families</option><option value="temperature">Annual mean temperature</option><option value="moisture">Moisture ratio</option></select><div id="climateKey" class="climateKey"></div></div><div class="legend" id="reliefKey" aria-label="Land elevation from sea level to 1500 metres and higher"><small>0 m</small><i></i><small>1,500 m+</small></div><label><input id="rivers" type="checkbox" checked> <i class="key river"></i>Rivers</label>
 <label><input id="divides" type="checkbox"> <i class="key divide"></i>Major drainage divides</label>
 <label><input id="depressions" type="checkbox"> <i class="key fill"></i>Depression fill ≥ 1 m</label>
 <button id="deep">Inspect deepest fill</button></section>
@@ -57,6 +58,31 @@ if(data.lakeImage){
     $("lakeChoices").add(new Option("Lake "+lake.cell+" · "+lake.area_km2+" km²",lake.cell));
   if(!lakes.size)$("lakeInfo").textContent="No natural lakes at ordinary flow.";
 }
+const climate=data.climate;
+const climateFields=climate && Object.fromEntries(["biome","temperature","moisture","rain"].map(k=>[k,numbers(climate[k])]));
+if(climate){
+  $("mapStyles").hidden=false;
+  $("styleChoice").onchange=()=>{
+    const mode=$("styleChoice").value;
+    $("relief").setAttribute("href",mode==="relief"?data.base:climate.images[mode]);
+    $("reliefKey").hidden=mode!=="relief";
+    $("lakeLayer").setAttribute("visibility",mode==="relief"?"visible":"hidden");
+    const key=$("climateKey");
+    key.replaceChildren();
+    if(mode==="relief")return;
+    const {biomes,families}=climate.settings;
+    const items=mode==="detailed"?biomes:mode==="grouped"?families:
+      climate.scales[mode].map(([value,color])=>({label:value+(mode==="temperature"?" °C":"×"),color}));
+    for(const {label,color} of [...items,{label:"Lake",color:"#34779a"},{label:"Sea",color:"#9bc2cd"}]){
+      const item=document.createElement("span"),swatch=document.createElement("i");
+      swatch.style.backgroundColor=color;item.append(swatch,label);key.append(item);
+    }
+  };
+  const initialMode=new URLSearchParams(location.hash.slice(1)).get("layer");
+  if(Object.hasOwn(climate.images,initialMode)){
+    $("styleChoice").value=initialMode;$("styleChoice").onchange();
+  }
+}
 for(const r of reaches.values()) {
   path($("streams"),r); path($("hit"),r);
   if(r.flow_m3s !== undefined)
@@ -67,6 +93,13 @@ function sample(cell) {
   const [x,y]=coords(cell), z=heights.getFloat32(cell*4,true), f=depths.getFloat32(cell*4,true);
   $("marker").setAttribute("cx",x); $("marker").setAttribute("cy",y); $("marker").setAttribute("visibility","visible");
   $("sample").textContent=x+" km east · "+y+" km south\nTerrain "+Math.round(z)+" m · fill "+Math.round(f)+" m";
+  if(climate){
+    const code=climateFields.biome.getUint8(cell),{biomes,families,water_code}=climate.settings;
+    const cover=code===water_code?(lakeCells?.getInt32(cell*4,true)>=0?"Lake":"Sea"):
+      biomes[code].label+" · "+families[biomes[code].family].label;
+    $("sample").textContent+="\n"+cover+" · "+climateFields.temperature.getFloat32(cell*4,true).toFixed(1)+" °C annual mean"+
+      "\n"+Math.round(climateFields.rain.getFloat32(cell*4,true))+" mm/year · moisture ratio "+climateFields.moisture.getFloat32(cell*4,true).toFixed(2);
+  }
   if(lakeCells){
     const lake=lakes.get(lakeCells.getInt32(cell*4,true));
     if(lake)$("sample").textContent+="\nLake "+lake.cell+" · "+(lake.level_m-z).toFixed(1)+" m deep at this cell";

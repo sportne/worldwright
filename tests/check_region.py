@@ -57,7 +57,15 @@ def check(region):
     world = json.loads((region / "world.json").read_text())
     graph = json.loads((region / "rivers.json").read_text())
     with np.load(region / "layers.npz") as layers:
-        if world["schema_version"] == 2:
+        if world["schema_version"] == 3:
+            codes = layers["biome_id"]
+            wet = layers["water"]
+            climate = world["climate"]
+            np.testing.assert_array_equal(codes == climate["water_code"], wet)
+            assert (codes[~wet] < len(climate["biomes"])).all()
+            for key in ("temperature_c", "precipitation_mm_year", "moisture_ratio"):
+                assert layers[key].shape == wet.shape and np.isfinite(layers[key]).all()
+        if world["schema_version"] in (2, 3):
             return check_ordinary(world, graph, layers)
         width = layers["water"].shape[1]
         land = ~layers["water"].ravel()

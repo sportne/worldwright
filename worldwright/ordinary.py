@@ -12,13 +12,13 @@ CELL_AREA = 1_000_000
 D8 = [(y, x) for y in (-1, 0, 1) for x in (-1, 0, 1) if y or x]
 
 
-def ordinary_runoff(points_file, rainfall, terrain):
+def rainfall_grid(points_file, rainfall, shape):
     # Mapgen4's points.data stores three counts then uint16 XY pairs in solid-region order.
     packed = np.fromfile(points_file, dtype="<u2")[3:].reshape(-1, 2)
     sites = (packed.astype(float) * (1200 / 65535) - 100).astype("f4").astype(float) * 0.512
     if len(rainfall) != len(sites) or not np.isfinite(rainfall).all():
         raise ValueError("Rainfall and solid mesh regions do not match")
-    y, x = np.indices(terrain.shape)
+    y, x = np.indices(shape)
     centres = np.stack((x + 0.5, y + 0.5), axis=-1)
     tree = cKDTree(sites)
     distance, ids = tree.query(centres, k=2)
@@ -26,9 +26,16 @@ def ordinary_runoff(points_file, rainfall, terrain):
     for r, c in np.argwhere(distance[..., 0] == distance[..., 1]):
         candidates = tree.query_ball_point(centres[r, c], np.nextafter(distance[r, c, 0], np.inf))
         nearest[r, c] = min(candidates, key=lambda i: (np.sum((sites[i] - centres[r, c]) ** 2), i))
-    precipitation = np.clip(180 + 1400 * np.maximum(rainfall[nearest], 0.0) ** 2, 180, 2500)
+    return np.clip(180 + 1400 * np.maximum(rainfall[nearest], 0.0) ** 2, 180, 2500)
+
+
+def runoff_from_rain(precipitation, terrain):
     demand = np.clip(650 - 0.18 * np.maximum(terrain, 0), 180, 850)
     return 0.7 * np.maximum(precipitation - 0.65 * demand, 0) / 31.5576 / 1000
+
+
+def ordinary_runoff(points_file, rainfall, terrain):
+    return runoff_from_rain(rainfall_grid(points_file, rainfall, terrain.shape), terrain)
 
 
 def ocean_mask(terrain):

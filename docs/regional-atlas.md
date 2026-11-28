@@ -35,13 +35,31 @@ python tools/setup_terrain.py --checkout runs/regional-01/tools/mapgen4 --esbuil
 
 Mapgen4 is pinned to `c1d8cb018a11a8b9e17d59233c36c176429d37eb`. The upstream Apache-2.0 generator and its bundled MIT/ISC dependencies retain their own terms. The build products stay local. Include the applicable licenses, notices and change notices if distributing a compiled bundle. [Dependency and reuse inventory](research/reuse.md)
 
+## Annual climate and biome maps
+
+Select **Detailed biomes**, **Biome families**, **Annual mean temperature** or **Moisture ratio** under **Base map**. Click a cell to read elevation, annual temperature, precipitation, moisture and habitat. The saved climate catalogue defines each detailed ID and its family. Steppe and grassland form open country, six forest types form forest, and the two alpine types form alpine. A consumer can supply a different grouping. Sea and resolved lakes have a separate water code.
+
+The regional temperate preset uses the reviewed 5× north–south temperature gradient (0.73 °C per degree before exaggeration, 111.2 km per degree), a 6 °C/km elevation lapse, and fixed cutoffs. Forest starts at a precipitation-to-demand ratio of 1.35 and becomes humid at 2.0. Warm forest starts at 18 °C annual mean. The seed sets the central sea-level temperature and wind direction in a separate random stream. Seeded Mapgen4 rainfall supplies both the moisture ratio and ordinary runoff, so new worlds can have different rivers and lake levels from the earlier fixed-wind atlas on the same relief. Classification and grouping run after water routing. This preset represents annual regional conditions.
+
+Mapgen4's wind sweep supplies terrain-sensitive rainfall. Red Blob's two-field example informed the classifier. The climate settings and grouping are Worldwright's. Other climates and seasonal effects remain open. [Pinned rainfall implementation](https://github.com/redblobgames/mapgen4/blob/c1d8cb018a11a8b9e17d59233c36c176429d37eb/map.ts) · [Two-field biome example](https://www.redblobgames.com/maps/terrain-from-noise/#biomes)
+
+The three review worlds used the same fixed cutoffs and 100% moisture supply. Boundary retention counts horizontal and vertical cell edges where two distinct dry-land biomes meet and then asks how many also separate broad families.
+
+| Seed | Detailed classes present | Open country | Forest | Alpine | Boundaries retained |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 9001 | 11 | 24.1% | 73.7% | 2.2% | 24.5% |
+| 9003 | 10 | 17.4% | 79.4% | 3.2% | 23.1% |
+| 9004 | 11 | 27.8% | 63.0% | 9.2% | 39.8% |
+
+Existing installations can refresh the wind-aware adapter with `python tools/setup_terrain.py --refresh`, optionally adding the local checkout and esbuild arguments shown above. Existing saved worlds reopen with their original layers.
+
 ## Ordinary rivers and natural lakes
 
 Select a river to trace its ordinary flow downstream. The trace stops drawing at a lake's inlet shore and resumes at the outlet shore when the lake spills. A closed lake ends the trace. River line width indicates discharge. All lake areas and shorelines in this atlas are resolved on 1 km cells.
 
 Click teal water or select a lake under **Natural lakes**. Its panel gives surface elevation, area and ordinary outflow, with links to mapped inlets and its outgoing reach. Open a specific lake by appending `#lake=CELL_ID` to the atlas URL. The light blue water connected to the frame is sea. **Inspect deepest fill** shows the difference between the terrain and a hypothetical surface filled to drain to the exterior. Actual lake depth is shown separately when sampling a wet cell.
 
-### Three review regions
+### Earlier fixed-wind review regions (schema 2)
 
 | Seed | Select lake | What to follow |
 |---|---:|---|
@@ -71,18 +89,18 @@ Using the [published Fill–Spill–Merge approach](https://esurf.copernicus.org
 
 | File | Contents |
 |---|---|
-| `world.json` | Schema version 2, seed, coordinate frame, water preset, terrain settings and versions. |
-| `layers.npz` | Original and metric relief, ocean and combined water masks, and the lake ID at each wet inland cell. The filled elevation, receiver, contributing-area and basin rasters give the potential route to the exterior. |
+| `world.json` | Schema version 3, climate preset, biome and family catalogues, seed, coordinate frame, water preset, terrain settings and versions. |
+| `layers.npz` | Annual temperature (°C), precipitation (mm/year), moisture ratio and detailed biome ID (255 for water), original and metric relief, ocean and combined water masks, and the lake ID at each wet inland cell. The filled elevation, receiver, contributing-area and basin rasters give the potential route to the exterior. |
 | `rivers.json` | Ordinary-flow reaches, nodes, discharge and lake records. Inlet and outlet reaches meet the same lake node at their respective shores. |
-| `atlas.html` | Self-contained atlas derived from the three files above. The render command also reads schema 1 regions. |
+| `atlas.html` | Self-contained atlas derived from the three files above. The render command also reads schema 1 and 2 regions. |
 
-Generate the reviewed seeds into new directories to preserve older atlases:
+Generate the three climate review seeds into new directories:
 
 ```powershell
-foreach ($seed in 41,9001,9002) {
-    python -m worldwright generate --seed $seed --output "runs/ordinary-review/$seed" --no-open
+foreach ($seed in 9001,9003,9004) {
+    python -m worldwright generate --seed $seed --output "runs/atlas-climate/$seed" --no-open
 }
-python tests/check_region.py runs/ordinary-review/41 runs/ordinary-review/9001 runs/ordinary-review/9002
+python tests/check_region.py runs/atlas-climate/9001 runs/atlas-climate/9003 runs/atlas-climate/9004
 ```
 
 Seven unit tests cover the original atlas and the new lake rules, including the independent RichDEM two-bowl example, a dry catchment, a flat valley, and a spilling lake feeding a closed one. All three saved graphs passed shoreline, reach continuity and terminal checks. Seed 41 reproduced its manifest, numeric layers, graph and atlas in a fresh process. The inlet and outlet controls were exercised in Edge offline on all three maps.

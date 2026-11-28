@@ -11,8 +11,9 @@ from pathlib import Path
 import numpy as np
 import scipy
 
+from .climate import climate_settings, regional_climate
 from .hydrology import drainage
-from .ordinary import natural_water, ocean_mask, ordinary_runoff
+from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
 from .rivers import ordinary_network
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,13 +40,21 @@ def generate(seed, dest):
         raise ValueError("Install the offline terrain tools first. See docs/regional-atlas.md.")
     if sha256(points) != POINTS_HASH:
         raise ValueError("Unexpected Mapgen4 mesh input. Repeat terrain tool setup.")
+    climate = climate_settings(seed)
     with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
         scratch = Path(scratch)
         shutil.copyfile(points, scratch / points.name)
-        subprocess.run([node, bundle, "generate", scratch, str(seed)], check=True)
+        subprocess.run(
+            [node, bundle, "generate", scratch, str(seed), str(climate["wind_angle_deg"])],
+            check=True,
+        )
         native = scratch / f"mapgen4-{seed}"
         raw = np.fromfile(native / "height.f32-or-i32", dtype="<f4").reshape(WIDTH, WIDTH)
         settings = json.loads((native / "mesh.json").read_text())
+        if settings["biomes"]["wind_angle_deg"] != climate["wind_angle_deg"]:
+            raise ValueError(
+                "Refresh the offline adapter with tools/setup_terrain.py --refresh. See docs/regional-atlas.md."
+            )
         rain = np.fromfile(native / "rainfall_r.f32-or-i32", dtype="<f4")[
             : settings["solidRegions"]
         ].astype(float)
@@ -68,15 +77,22 @@ def generate(seed, dest):
     basin = np.full(land.shape, -1, dtype=np.int32)
     basin[land] = (row - 1) * WIDTH + col - 1
     conditioned = ((heights + delta - sea) * metres_per_unit).astype("<f4")
-    runoff = ordinary_runoff(points, rain, terrain)
+    precipitation = rainfall_grid(points, rain, terrain.shape)
+    runoff = runoff_from_rain(precipitation, terrain)
     water = natural_water(terrain, ocean, runoff)
     graph = ordinary_network(water, ocean, CHANNEL_AREA)
+    wet = ocean | (water["lake_id"] >= 0)
+    temperature, moisture, biome = regional_climate(climate, terrain, precipitation, wet)
     np.savez_compressed(
         dest / "layers.npz",
         native_relief=raw,
         elevation_m=terrain,
         drainage_elevation_m=conditioned,
-        water=ocean | (water["lake_id"] >= 0),
+        water=wet,
+        temperature_c=temperature,
+        precipitation_mm_year=precipitation,
+        moisture_ratio=moisture,
+        biome_id=biome,
         ocean=ocean,
         lake_id=water["lake_id"],
         receiver=receivers,
@@ -87,10 +103,11 @@ def generate(seed, dest):
     write_json(
         dest / "world.json",
         {
-            "schema_version": 2,
-            "generator": "worldwright-regional/2",
+            "schema_version": 3,
+            "generator": "worldwright-regional/3",
             "seed": seed,
             "preset": "regional-512-v1",
+            "climate": climate,
             "bounds_km": [0, 0, WIDTH, WIDTH],
             "shape": list(raw.shape),
             "cell_size_km": 1,

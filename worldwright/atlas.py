@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageColor
 
 from .relief import terrain_image
 
@@ -29,14 +29,73 @@ def pack(array, dtype):
     return base64.b64encode(array.astype(dtype).tobytes()).decode("ascii")
 
 
+def climate_maps(settings, codes, ocean, temperature, moisture):
+    wet = codes == settings["water_code"]
+    families = settings["families"]
+    biomes = settings["biomes"]
+
+    def categorical(colors):
+        palette = np.zeros((256, 3), dtype=np.uint8)
+        palette[: len(colors)] = [ImageColor.getrgb(color) for color in colors]
+        return palette[codes]
+
+    def continuous(field, stops):
+        colors = np.array([ImageColor.getrgb(color) for _, color in stops])
+        levels = [value for value, _ in stops]
+        return np.stack([np.interp(field, levels, ch) for ch in colors.T], axis=-1).astype(np.uint8)
+
+    scales = {
+        "temperature": [
+            (-10, "#625b97"),
+            (0, "#98bdd1"),
+            (10, "#e6e5be"),
+            (20, "#eac473"),
+            (30, "#bb684b"),
+        ],
+        "moisture": [
+            (0, "#a96442"),
+            (0.8, "#dec181"),
+            (1.35, "#d5dfb2"),
+            (2, "#72ac9c"),
+            (4, "#235a70"),
+        ],
+    }
+    layers = {
+        "detailed": categorical([b["color"] for b in biomes]),
+        "grouped": categorical([families[b["family"]]["color"] for b in biomes]),
+        "temperature": continuous(temperature, scales["temperature"]),
+        "moisture": continuous(moisture, scales["moisture"]),
+    }
+    for rgb in layers.values():
+        rgb[wet] = (52, 119, 154)
+        rgb[ocean] = (155, 194, 205)
+    return {key: png(Image.fromarray(rgb)) for key, rgb in layers.items()}, scales
+
+
 def render(region):
     manifest = json.loads((region / "world.json").read_text(encoding="utf-8"))
-    if manifest["schema_version"] not in (1, 2):
+    if manifest["schema_version"] not in (1, 2, 3):
         raise ValueError("Unsupported saved region version")
     graph = json.loads((region / "rivers.json").read_text(encoding="utf-8"))
     with np.load(region / "layers.npz", allow_pickle=False) as layers:
         land = ~layers["ocean"] if "ocean" in layers else ~layers["water"]
         lake_ids = layers.get("lake_id")
+        climate = None
+        if manifest["schema_version"] == 3:
+            settings = manifest["climate"]
+            codes, temperature, moisture = (
+                layers[k] for k in ("biome_id", "temperature_c", "moisture_ratio")
+            )
+            images, scales = climate_maps(settings, codes, ~land, temperature, moisture)
+            climate = {
+                "settings": settings,
+                "images": images,
+                "scales": scales,
+                "biome": pack(codes, "u1"),
+                "temperature": pack(temperature, "<f4"),
+                "moisture": pack(moisture, "<f4"),
+                "rain": pack(layers["precipitation_mm_year"], "<f4"),
+            }
         raw = layers["native_relief"]
         elev = layers["elevation_m"]
         fill = layers["drainage_elevation_m"] - elev
@@ -59,6 +118,8 @@ def render(region):
         "elevation": pack(elev, "<f4"),
         "fill": pack(fill, "<f4"),
     }
+    if climate is not None:
+        data["climate"] = climate
     if lake_ids is not None:
         data.update(
             lakeCells=pack(lake_ids, "<i4"), lakeImage=overlay(lake_ids >= 0, (39, 131, 157, 255))
