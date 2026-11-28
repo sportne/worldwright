@@ -14,6 +14,8 @@ Worldbuilding is an end in itself. A successful seed should give someone a place
 
 Physical geography may include relief, coasts, drainage, climate, vegetation, resources, and barriers to travel. Continental structure and the terrain under a walker's feet pose different sampling problems. The survey examines how they can agree at a river mouth, saddle, or shoreline.
 
+Worldwright should preserve the biome distinctions its geography supports, including tropical rainforest where warmth and moisture permit it. The resolved world should retain each area's biome identity and the climate values used to assign it. A game can map hot desert and cold desert to one desert biome and share an asset set across them. An atlas of the same world can distinguish the two, and a survival system can still use their different temperatures. Each consumer chooses its own grouping. The five land classes in the first temperate trial are a starting point for that setting.
+
 Later placement should draw on those fields. A fishery needs access to suitable water, a mine to a resource, and a bridge to viable approaches on both banks. A fort might overlook a pass. Treat local fertility, connectivity, and preferred spacing as setting-dependent influences. A settlement's economic role, location, and history should survive a renderer choosing a different collection of buildings.
 
 | Concept | Example | What a consumer can rely on |
@@ -42,4 +44,4 @@ Python is the expected starting language. Native kernels, another language's gen
 | 3 — Modular lore | Compatible identities, shared histories, and attributed accounts |
 | 4 — 3D realization | A downstream compiler realizes selected world data as explorable terrain |
 
-The sequence is provisional. Interactive editing, feature locking, selective regeneration, more extensive historical simulation, multiple spaces, and optional local models remain future possibilities. The first offline atlas is implemented. The next proposed comparison looks at climate and biomes on existing relief.
+The sequence is provisional. Interactive editing, feature locking, selective regeneration, more extensive historical simulation, multiple spaces, and optional local models remain future possibilities. The offline regional atlas includes relief, ordinary water, annual climate and detailed or grouped biomes. Compact adventure-scale terrain remains a separate research preset. See the [milestone review and proposed next increment](milestone-1.md#after-the-compact-world-trials).
