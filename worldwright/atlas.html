@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regional atlas · Worldwright</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#253c37;font:16px/1.45 "Inter","Segoe UI",sans-serif}header{display:flex;align-items:baseline;justify-content:space-between;gap:1em;padding:16px clamp(16px,4vw,64px);background:#223f3b;color:#fffdf2}header strong,h1,h2{font-family:"Spectral",Georgia,serif;font-weight:normal}header strong{font-size:25px}header span,.muted,small{font-size:13px}main{max-width:1190px;margin:22px auto;padding:0 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,305px);gap:clamp(18px,3vw,42px);align-items:start}.map{width:100%;max-width:min(100%,calc(100vh - 176px));min-width:min(100%,410px);margin:0 auto}.frame{border:1px solid #788b80;background:#9bc2cd}svg{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}svg image{image-rendering:pixelated}.toolbar,.mapfoot,.actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.toolbar{margin-bottom:7px}.toolbar span{margin-right:auto;font-size:13px}.mapfoot{justify-content:space-between;color:#4b5b53;font-size:12px;margin:5px 0}button,select{font:inherit;font-size:14px;color:#223f3b;background:#fcfbf6;border:1px solid #a5b0a2;border-radius:4px;padding:4px 8px;cursor:pointer}button:hover,select:hover{background:#e4eee2}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #cb710f}h1{font-size:34px;line-height:1.1;margin:0 0 4px}h2{font-size:21px;margin:0 0 6px}section{padding:14px 0;border-top:1px solid #c7cebd}aside>p{margin:0 0 15px;color:#5a6b60}section p{margin:6px 0}.legend{display:flex;align-items:center;gap:8px;margin:5px 0 10px}.legend i{flex:1;height:7px;background:linear-gradient(90deg,#a2ba96,#d2c79e,#c6ad8c,#f4eddb);border:1px solid #adb19d}.layers label{display:block;margin:4px 0}.layers input{accent-color:#246260}.key{display:inline-block;width:18px;border-bottom:3px solid;margin:0 6px;vertical-align:middle}.trace{color:#ad3e22}.divide{color:#593158}.fill{color:#e07320}.river{color:#246784}.muted,small{color:#52665b}.actions{margin:5px 0}.caption{font-size:13px}select{width:100%}.map svg text{font-family:Arial,sans-serif}.scale{display:inline-block;border:1px solid #334f48;border-top:0;height:5px;vertical-align:middle}.scaleRow{display:flex;align-items:center;gap:4px;width:55%}
+@media(max-width:780px){main{display:block;padding:0 12px;margin:12px auto}.map{max-width:100%;min-width:0}aside{margin-top:20px}header{padding:10px 16px}}
+</style>
+<header><strong>Worldwright</strong><span>Regional atlas</span></header>
+<main><div class="map"><div class="toolbar"><span>North ↑</span><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit region</button></div>
+<div class="frame"><svg id="map" viewBox="0 0 512 512" aria-label="Shaded relief and river network">
+<image id="relief"/><image id="lakeLayer"/><image id="boundary" visibility="hidden"/><image id="fill" visibility="hidden"/>
+<g id="streams" fill="none" stroke="#286b89" stroke-width="1.12" stroke-linecap="round" stroke-linejoin="round"></g>
+<g id="trace" fill="none" stroke="#ae4528" stroke-width="2.1" pointer-events="none" stroke-linejoin="round"></g>
+<g id="hit" fill="none" stroke="transparent" stroke-width="5" pointer-events="stroke"></g>
+<circle id="marker" r="2.4" fill="#fff9dc" stroke="#523c27" stroke-width="1" pointer-events="none" visibility="hidden"/></svg></div>
+<div class="mapfoot"><div class="scaleRow"><span id="scale" class="scale"></span><span id="distance"></span></div><span>1 km cells</span></div></div>
+<aside><h1 id="title"></h1><p>512 × 512 km · Mapgen4 relief</p>
+<section class="layers"><h2>Map layers</h2><div class="legend" aria-label="Land elevation from sea level to 1500 metres and higher"><small>0 m</small><i></i><small>1,500 m+</small></div><label><input id="rivers" type="checkbox" checked> <i class="key river"></i>Rivers</label>
+<label><input id="divides" type="checkbox"> <i class="key divide"></i>Major drainage divides</label>
+<label><input id="depressions" type="checkbox"> <i class="key fill"></i>Depression fill ≥ 1 m</label>
+<button id="deep">Inspect deepest fill</button></section>
+<section><h2><label for="choices">River trace</label></h2><select id="choices"></select>
+<p id="reachInfo"></p><div id="connections"></div><small><i class="key trace"></i>Selected reach to its outlet</small></section>
+<section id="lakePanel" hidden><h2><label for="lakeChoices">Natural lakes</label></h2>
+<select id="lakeChoices"><option value="">Select a lake</option></select><p id="lakeInfo"></p><div id="lakeLinks" class="actions"></div></section>
+<section><h2>Terrain sample</h2><p id="sample">Select a point on the map.</p><small>Heights use the regional relief preset. Fill measures how far the drainage calculation raised the surface.</small></section></aside></main>
+<script>
+"use strict";
+const data = /*REGION_DATA*/;
+const $ = id => document.getElementById(id);
+const svg = $("map"), width = data.width;
+const nodes = new Map(data.graph.nodes.map(n => [n.cell,n]));
+const reaches = new Map(data.graph.reaches.map(r => [r.id,r]));
+function numbers(encoded) {
+  const bytes=Uint8Array.from(atob(encoded), c=>c.charCodeAt(0));
+  return new DataView(bytes.buffer);
+}
+const heights=numbers(data.elevation), depths=numbers(data.fill);
+const lakes=new Map((data.graph.lakes || []).map(lake=>[lake.cell,lake]));
+const lakeCells=data.lakeCells ? numbers(data.lakeCells) : null;
+const coords = cell => [cell % width + .5, Math.floor(cell / width) + .5];
+const line = r => "M"+r.cells.map(c=>coords(c).join(",")).join("L");
+function path(group, reach) {
+  const p=document.createElementNS(svg.namespaceURI,"path");
+  p.setAttribute("vector-effect","non-scaling-stroke"); p.setAttribute("d",line(reach)); p.dataset.id=reach.id; group.append(p);
+}
+$("title").textContent="Region "+data.seed;
+document.title="Region "+data.seed+" · Worldwright";
+for(const [id,src] of [["relief",data.base],["boundary",data.divides],["fill",data.depressions]]) {
+  const img=$(id); img.setAttribute("width",width); img.setAttribute("height",data.height); img.setAttribute("href",src);
+}
+if(data.lakeImage){
+  const image=$("lakeLayer");
+  image.setAttribute("width",width);image.setAttribute("height",data.height);image.setAttribute("href",data.lakeImage);
+  $("lakePanel").hidden=false;
+  for(const lake of [...lakes.values()].sort((a,b)=>b.area_km2-a.area_km2 || a.cell-b.cell))
+    $("lakeChoices").add(new Option("Lake "+lake.cell+" · "+lake.area_km2+" km²",lake.cell));
+  if(!lakes.size)$("lakeInfo").textContent="No natural lakes at ordinary flow.";
+}
+for(const r of reaches.values()) {
+  path($("streams"),r); path($("hit"),r);
+  if(r.flow_m3s !== undefined)
+    $("streams").lastElementChild.setAttribute("stroke-width",Math.min(2,.45+.36*Math.log1p(r.flow_m3s)));
+  $("choices").add(new Option("Reach "+r.id,r.id));
+}
+function sample(cell) {
+  const [x,y]=coords(cell), z=heights.getFloat32(cell*4,true), f=depths.getFloat32(cell*4,true);
+  $("marker").setAttribute("cx",x); $("marker").setAttribute("cy",y); $("marker").setAttribute("visibility","visible");
+  $("sample").textContent=x+" km east · "+y+" km south\nTerrain "+Math.round(z)+" m · fill "+Math.round(f)+" m";
+  if(lakeCells){
+    const lake=lakes.get(lakeCells.getInt32(cell*4,true));
+    if(lake)$("sample").textContent+="\nLake "+lake.cell+" · "+(lake.level_m-z).toFixed(1)+" m deep at this cell";
+  }
+  $("sample").style.whiteSpace="pre-line";
+}
+function link(container,label,id) {
+  const b=document.createElement("button"); b.textContent=label; b.onclick=()=>select(id); container.append(b);
+}
+function select(id) {
+  const r=reaches.get(id); if(!r)return;
+  $("choices").value=id; $("rivers").checked=true; riverVisibility();
+  const start=nodes.get(r.start), end=nodes.get(r.end);
+  const trace=$("trace"); trace.replaceChildren();
+  let cursor=r, terminal=end;
+  while(cursor){path(trace,cursor);terminal=nodes.get(cursor.end);cursor=reaches.get(terminal.downstream);}
+  const destination={frame:"the region boundary",lake:"closed lake "+terminal.cell,ocean:"the sea",water:"the waterline"};
+  const flow=r.flow_m3s === undefined ? "" : " · "+formatFlow(r.flow_m3s)+" ordinary flow";
+  $("reachInfo").textContent=r.length_km.toFixed(1)+" km"+flow+" · "+(r.area_km2 ?? end.area_km2).toLocaleString()+" km² catchment. The trace ends at "+destination[terminal.terminal]+".";
+  const controls=$("connections");controls.replaceChildren();
+  if(lakes.has(end.cell)){
+    const b=document.createElement("button");b.textContent="Inspect receiving lake "+end.cell;
+    b.onclick=()=>showLake(end.cell,true);controls.append(b);
+  }
+  function row(label,ids){
+    if(!ids.length)return;
+    const p=document.createElement("div");p.className="actions";
+    p.append(label+" "); for(const other of ids)link(p,other,other); controls.append(p);
+  }
+  row("Upstream",start.upstream);row("Downstream",end.downstream?[end.downstream]:[]);
+  const [cx,cy]=coords(r.start);
+  if(cx<x || cy<y || cx>x+span || cy>y+span){x=cx-span/2;y=cy-span/2;view();}
+  sample(r.start);
+}
+function formatFlow(q){return q < .1 ? (q*1000).toFixed(1)+" L/s" : q.toFixed(2)+" m³/s";}
+function showLake(id,focus){
+  const lake=lakes.get(id);
+  if(!lake)return;
+  $("lakeChoices").value=String(id);
+  const node=nodes.get(id),links=$("lakeLinks");links.replaceChildren();
+  $("lakeInfo").textContent=lake.area_km2+" km² · surface "+lake.level_m.toFixed(1)+" m · "+
+    (lake.outlet_cells.length ? "Surface outlet carries "+formatFlow(lake.outflow_m3s)+"." : "No surface outflow at ordinary supply.");
+  for(const rid of node?.upstream || [])link(links,"Inlet "+rid,rid);
+  if(node?.downstream)link(links,"Follow outlet",node.downstream);
+  if(focus){
+    const cell=lake.outlet_cells[0] ?? lake.cell,[cx,cy]=coords(cell);
+    span=Math.min(width,Math.max(32,Math.sqrt(lake.area_km2)*7));x=cx-span/2;y=cy-span/2;view();sample(cell);
+    $("trace").replaceChildren();
+    $("choices").selectedIndex=-1;$("connections").replaceChildren();
+    $("reachInfo").textContent="Select a reach or follow a lake inlet or outlet.";
+  }
+}
+$("lakeChoices").onchange=()=>showLake(Number($("lakeChoices").value),true);
+function riverVisibility(){
+  for(const id of ["streams","hit","trace"])$(id).style.display=$("rivers").checked?"":"none";
+}
+$("rivers").onchange=riverVisibility;
+for(const [control,layer] of [["divides","boundary"],["depressions","fill"]])
+  $(control).onchange=()=>$(layer).setAttribute("visibility",$(control).checked?"visible":"hidden");
+$("choices").onchange=()=>select($("choices").value);
+let x=0,y=0,span=width;
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+function view(){
+  x=clamp(x,0,width-span);y=clamp(y,0,width-span);svg.setAttribute("viewBox",[x,y,span,span].join(" "));
+  $("marker").setAttribute("r",span*.005);$("marker").setAttribute("stroke-width",span*.0015);
+  const km=span>=256?100:span>=100?25:10;
+  $("distance").textContent=km+" km";$("scale").style.width=(100*km/span/.55)+"%";
+}
+function zoom(f,cx=x+span/2,cy=y+span/2){
+  const next=clamp(span*f,32,width);x=cx-(cx-x)*next/span;y=cy-(cy-y)*next/span;span=next;view();
+}
+$("in").onclick=()=>zoom(.5);$("out").onclick=()=>zoom(2);$("fit").onclick=()=>{span=width;view();};
+$("deep").onclick=()=>{
+  $("depressions").checked=true;$("depressions").onchange();
+  const [cx,cy]=coords(data.deepest);span=100;x=cx-span/2;y=cy-span/2;view();sample(data.deepest);if(lakeCells)showLake(lakeCells.getInt32(data.deepest*4,true),false);
+};
+function position(e){
+  const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());
+}
+svg.addEventListener("wheel",e=>{e.preventDefault();const p=position(e);zoom(e.deltaY<0?.8:1.25,p.x,p.y);},{passive:false});
+let drag=null;
+svg.onpointerdown=e=>{if(e.button!==0)return;drag={cx:e.clientX,cy:e.clientY,x,y,id:e.target.dataset.id,moved:false};svg.setPointerCapture(e.pointerId);};
+svg.onpointermove=e=>{
+  if(!drag)return;const dx=e.clientX-drag.cx,dy=e.clientY-drag.cy;
+  if(Math.hypot(dx,dy)>3)drag.moved=true;
+  if(drag.moved){const k=span/svg.getBoundingClientRect().width;x=drag.x-dx*k;y=drag.y-dy*k;view();}
+};
+svg.onpointerup=e=>{
+  if(!drag)return;
+  if(!drag.moved){const p=position(e);if(drag.id)select(drag.id);
+    const cell=clamp(Math.floor(p.y),0,data.height-1)*width+clamp(Math.floor(p.x),0,width-1);
+    sample(cell);if(lakeCells)showLake(lakeCells.getInt32(cell*4,true),false);}
+  drag=null;
+};
+svg.onpointercancel=()=>{drag=null;};
+view();
+function downstreamLength(node){
+  let length=0;
+  while(node.downstream){
+    const r=reaches.get(node.downstream);length+=r.length_km;node=nodes.get(r.end);
+  }
+  return length;
+}
+// Start at a substantial confluence with enough river left to follow.
+const junction=[...nodes.values()].filter(n=>n.upstream.length>=2 && n.downstream)
+  .map(n=>({node:n,score:Math.sqrt(n.area_km2)*downstreamLength(n)}))
+  .sort((a,b)=>b.score-a.score)[0]?.node;
+const first=junction?.downstream || data.graph.reaches[0]?.id;
+if(first)select(first);else $("reachInfo").textContent="No channels reach the regional threshold.";
+const requestedLake=new URLSearchParams(location.hash.slice(1)).get("lake");
+if(requestedLake!==null && lakes.has(Number(requestedLake)))showLake(Number(requestedLake),true);
+else if(lakes.size)$("lakeInfo").textContent="Select a lake here or on the map to inspect its shoreline and flow.";
+</script></html>

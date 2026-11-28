@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/runs/
+.env
+.ruff_cache/
+.env.*
+
+# Working material from the regional and walking trials. Promote reviewed findings separately.
+/experiments/
+/docs/research/experiments.md
+/docs/research/regional-review/
+/docs/research/finalists-review/
+/docs/research/fresh-valleys/
+/docs/research/local-terrain/
+/docs/research/relief-comparison.png
+/docs/regional-atlas.png
+/docs/ordinary-lakes.png
