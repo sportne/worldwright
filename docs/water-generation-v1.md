@@ -4,6 +4,10 @@
 
 Follow rainfall downhill to find streams. Let the volume a basin can hold below its lowest escape determine when it spills. Use the narrow-outlet rule only when the generator proposes raising terrain to create an additional lake. Once flows are known, resolve a shared bed and three water levels along each channel.
 
+## Deliberately shaped valleys
+
+When a compact-world preset deliberately shapes a river valley, use the protected-channel blend by default. In the reviewed 39.0625 m grid, retain the designed cut within 78.125 m of the guide and ease into a displacement of the original ground by 156.25 m. On the outer ground the displacement fades to zero by 600 m from the guide or 60 m of rise above it. Route water again on the result and trace the target headwater and tributaries to verify the intended connection. The 1 km regional atlas follows natural drainage. It has insufficient resolution for this inner corridor. [Compact comparison](milestone-1.md#after-the-compact-world-trials)
+
 ## What to take from existing work
 
 | Reference | What it already does | Worldwright v1 decision |
