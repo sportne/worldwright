@@ -75,28 +75,26 @@ def climate_maps(settings, codes, ocean, temperature, moisture):
 
 def render(region):
     manifest = json.loads((region / "world.json").read_text(encoding="utf-8"))
-    if manifest["schema_version"] not in (1, 2, 3, 4, 5):
-        raise ValueError("Unsupported saved region version")
+    if manifest["schema_version"] != 5:
+        raise ValueError("Render reads schema 5 regions. Older regions keep their saved atlas.")
     graph = json.loads((region / "rivers.json").read_text(encoding="utf-8"))
     with np.load(region / "layers.npz", allow_pickle=False) as layers:
-        land = ~layers["ocean"] if "ocean" in layers else ~layers["water"]
-        lake_ids = layers.get("lake_id")
-        climate = None
-        if manifest["schema_version"] >= 3:
-            settings = manifest["climate"]
-            codes, temperature, moisture = (
-                layers[k] for k in ("biome_id", "temperature_c", "moisture_ratio")
-            )
-            images, scales = climate_maps(settings, codes, ~land, temperature, moisture)
-            climate = {
-                "settings": settings,
-                "images": images,
-                "scales": scales,
-                "biome": pack(codes, "u1"),
-                "temperature": pack(temperature, "<f4"),
-                "moisture": pack(moisture, "<f4"),
-                "rain": pack(layers["precipitation_mm_year"], "<f4"),
-            }
+        land = ~layers["ocean"]
+        lake_ids = layers["lake_id"]
+        settings = manifest["climate"]
+        codes, temperature, moisture = (
+            layers[k] for k in ("biome_id", "temperature_c", "moisture_ratio")
+        )
+        images, scales = climate_maps(settings, codes, ~land, temperature, moisture)
+        climate = {
+            "settings": settings,
+            "images": images,
+            "scales": scales,
+            "biome": pack(codes, "u1"),
+            "temperature": pack(temperature, "<f4"),
+            "moisture": pack(moisture, "<f4"),
+            "rain": pack(layers["precipitation_mm_year"], "<f4"),
+        }
         raw = layers["native_relief"]
         elev = layers["elevation_m"]
         fill = layers["drainage_elevation_m"] - elev
@@ -118,22 +116,13 @@ def render(region):
         "deepest": int(fill.argmax()),
         "elevation": pack(elev, "<f4"),
         "fill": pack(fill, "<f4"),
+        "climate": climate,
+        "lakeCells": pack(lake_ids, "<i4"),
+        "lakeImage": overlay(lake_ids >= 0, (39, 131, 157, 255)),
+        "living": history_view(load_history(region / "history.json.gz")),
     }
-    if manifest["schema_version"] == 4:
-        data["history"] = json.loads((region / "settlements.json").read_text(encoding="utf-8"))
-    elif manifest["schema_version"] == 5:
-        data["living"] = history_view(load_history(region / "history.json.gz"))
-    if climate is not None:
-        data["climate"] = climate
-    if lake_ids is not None:
-        data.update(
-            lakeCells=pack(lake_ids, "<i4"), lakeImage=overlay(lake_ids >= 0, (39, 131, 157, 255))
-        )
     template = Path(__file__).with_name("atlas.html").read_text(encoding="utf-8")
-    history_ui = ""
-    for key, script in (("history", "atlas-settlements.js"), ("living", "atlas-history.js")):
-        if key in data:
-            history_ui = Path(__file__).with_name(script).read_text(encoding="utf-8")
+    history_ui = Path(__file__).with_name("atlas-history.js").read_text(encoding="utf-8")
     template = template.replace("/*SETTLEMENT_UI*/", history_ui)
     payload = json.dumps(data, separators=(",", ":")).replace("<", r"\u003c")
     html = template.replace("/*REGION_DATA*/", payload)

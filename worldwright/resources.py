@@ -4,19 +4,6 @@ import numpy as np
 from scipy import ndimage as ndi
 
 CARD = ndi.generate_binary_structure(2, 1)
-CROP_DISCOUNT = 0.55
-_axis = np.arange(-4, 5)
-DISK = _axis[:, None] ** 2 + _axis[None, :] ** 2 <= 16
-
-
-def food_catchment(cell, dry):
-    """Return the accessible food area and its neighbouring waters for a settlement."""
-    y, x = divmod(int(cell), dry.shape[1])
-    window = np.s_[y - 4 : y + 5, x - 4 : x + 5]
-    origin = np.zeros(DISK.shape, bool)
-    origin[4, 4] = True
-    use = ndi.binary_propagation(origin, structure=CARD, mask=dry[window] & DISK)
-    return window, use, ndi.binary_dilation(use, CARD) & DISK
 
 
 def settlement_fields(f, graph):

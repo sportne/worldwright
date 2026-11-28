@@ -1,16 +1,12 @@
 """Regional walking and boat journeys with explicit landings and channel crossings."""
 
 from itertools import pairwise
-from math import fsum
 
 import numpy as np
 from scipy import ndimage as ndi
 from scipy.sparse import bmat, coo_matrix
 
 STEPS = ((0, 1), (1, 0), (1, 1), (1, -1))
-TRAIL_COST_FACTOR = 0.80
-ROAD_COST_FACTOR = 0.60
-ROAD_DISTINCT_JOURNEYS = 3
 
 
 def land_graph(f):
@@ -161,70 +157,3 @@ def itinerary(start, end, parents, cross, cell_count):
         path.append(cb)
     assert len(transfers) in (0, 2)
     return {"path": path, "boat": boat, "transfers": transfers, "crossings": crossings}
-
-
-def dry_route_edges(route):
-    wet = set(route["boat"]) | set(route["crossings"])
-    return [
-        (min(a, b), max(a, b)) for a, b in pairwise(route["path"]) if a not in wet and b not in wet
-    ]
-
-
-class TrailNetwork:
-    """Price fixed journeys and improve their dry edges after each phase closes."""
-
-    def __init__(self, graph):
-        self.graph = graph.copy()
-        self.graph.sort_indices()
-        self.cell_count = graph.shape[0] // 3
-        self.segments = {}
-        self.routes = []
-        self._route_edges = []
-        self._edge_prices = {}
-
-    def _dry_cost(self, edges):
-        return fsum(self._edge_prices[edge][1] for edge in edges)
-
-    def price_existing(self, phase):
-        for route, (edges, opening_dry_cost) in zip(self.routes, self._route_edges, strict=True):
-            cost = route["cost"] + (self._dry_cost(edges) - opening_dry_cost)
-            route["service_costs"].append({"phase": phase, "cost": cost})
-
-    def _set_factor(self, edge, factor):
-        u, v = edge
-        base, _ = self._edge_prices[edge]
-        price = base * factor
-        # Both dry layers refer to the same physical ground, before and after a boat leg.
-        for offset in (0, 2 * self.cell_count):
-            for a, b in ((u + offset, v + offset), (v + offset, u + offset)):
-                start, stop = self.graph.indptr[a : a + 2]
-                i = start + np.searchsorted(self.graph.indices[start:stop], b)
-                assert i < stop and self.graph.indices[i] == b
-                self.graph.data[i] = price
-        self._edge_prices[edge] = (base, price)
-
-    def finish_phase(self, phase, latest):
-        for route in latest:
-            route_id = len(self.routes) + 1
-            route.update(id=route_id, service_costs=[{"phase": phase, "cost": route["cost"]}])
-            edges = dry_route_edges(route)
-            for edge in sorted(set(edges)):
-                if edge not in self.segments:
-                    price = float(self.graph[edge])
-                    self._edge_prices[edge] = (price, price)
-                    self.segments[edge] = {"trail_phase": phase, "road_phase": None, "journeys": []}
-                self.segments[edge]["journeys"].append(route_id)
-            self._route_edges.append((edges, self._dry_cost(edges)))
-            self.routes.append(route)
-
-        for edge, segment in self.segments.items():
-            if segment["trail_phase"] == phase:
-                self._set_factor(edge, TRAIL_COST_FACTOR)
-            elif (
-                segment["road_phase"] is None and len(segment["journeys"]) >= ROAD_DISTINCT_JOURNEYS
-            ):
-                segment["road_phase"] = phase
-                self._set_factor(edge, ROAD_COST_FACTOR)
-
-    def resolved_segments(self):
-        return [{"cells": list(edge), **segment} for edge, segment in sorted(self.segments.items())]

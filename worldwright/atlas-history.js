@@ -57,7 +57,8 @@ function founding(site) {
 
 function siteInfo(site) {
   const i=yearIndex(), year=years[i];
-  const info=[siteName(site,i)+(occupied(site,i)?" · "+roles(site,i).join(", "):""), founding(site)];
+  const kinds=occupied(site,i)?roles(site,i):[];
+  const info=[siteName(site,i)+(kinds.length?" · "+kinds.join(", "):""), founding(site)];
   if(occupied(site,i)){
     const h=site.households[i];
     const before=i>0 && present(site,i-1) ? h-site.households[i-1] : null;
@@ -238,20 +239,12 @@ function step(delta){
 
 function initHistory(){
   $("historyPanel").hidden=false;
-  $("phase").hidden=true;
-  $("yearControl").hidden=false;
-  const heading=$("historyPanel").querySelector("h2 label");
-  heading.htmlFor="year";
-  heading.innerHTML='Settlement history · <span id="yearLabel"></span>';
-  $("inhabitedLabel").textContent="Places and trade routes";
-  $("householdHistory").querySelector("th").textContent="Year";
   for(const key of ["trail","boat","expedition"]){
     const {label,color,width,dash}=travelStyles[key];
     legendEntry("travelLegend",label,{"--mark-color":color,"--mark-width":width+"px","--mark-style":dash?"dashed":"solid"});
   }
   for(const [name,color] of Object.values(livelihoods))legendEntry("roleLegend",name,{"background-color":color});
   legendEntry("roleLegend","red edge: longer expedition or island",{"background-color":"#fff","border":"2px solid #a23f2b"});
-  $("roleLegend").nextElementSibling.textContent="Gold ring for a market, mine or workshop · grey cross for an abandoned site";
   for(const [index,stage] of stages.entries()){
     const max=stages[index+1]?.min_households;
     const range=max===undefined?stage.min_households+"+":stage.min_households+"–"+(max-1);

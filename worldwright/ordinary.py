@@ -33,10 +33,6 @@ def runoff_from_rain(precipitation, terrain):
     return 0.7 * np.maximum(precipitation - 0.65 * demand, 0) / 31.5576 / 1000
 
 
-def ordinary_runoff(sites, rainfall, terrain):
-    return runoff_from_rain(rainfall_grid(sites, rainfall, terrain.shape), terrain)
-
-
 def ocean_mask(terrain):
     below = terrain <= 0
     frame = below.copy()

@@ -56,9 +56,7 @@ def decision(households, net_food, stores, sites, routes, island=()):
     history.reach = {0: dict(routes[0])}
     rows = {0: {"inundated": False, "jobs": households, "net_food": net_food}}
     environment = dict.fromkeys(sites, 1.0)
-    _, choice, sponsors, _ = history.options(
-        {0: history.people[0]}, rows, environment, occupied=(0,)
-    )
+    choice, sponsors, _ = history.options({0: history.people[0]}, rows, environment, occupied=(0,))
     return history.allocate(choice), sponsors[0]
 
 
@@ -133,7 +131,6 @@ def tiny_record():
                 }
             ],
             "expedition_routes": [route],
-            "first_changed_decision": 10,
         },
         "geography": {"deposits": [{"cell": 5, "mineral": "copper", "stock": 1.0}]},
     }
@@ -153,7 +150,7 @@ class HistoryViewTests(unittest.TestCase):
         self.assertEqual(view["active_routes"], [[], [0]])
         self.assertEqual(view["deposits"], [{"cell": 5, "mineral": "copper"}])
 
-    def test_saved_history_is_byte_identical_and_renders(self):
+    def test_saved_history_is_byte_identical_and_renders_safely_inline(self):
         with tempfile.TemporaryDirectory() as folder:
             region = Path(folder)
             save_history(region / "history.json.gz", tiny_record())
@@ -168,12 +165,14 @@ class HistoryViewTests(unittest.TestCase):
                 "biomes": [{"label": "Land", "family": 0, "color": "#123456"}],
             }
             (region / "world.json").write_text(json.dumps(manifest), encoding="utf-8")
-            (region / "rivers.json").write_text('{"nodes":[],"reaches":[]}', encoding="utf-8")
+            graph = {"nodes": [], "reaches": [], "label": "elevation < 10 m"}
+            (region / "rivers.json").write_text(json.dumps(graph), encoding="utf-8")
             z = np.arange(9).reshape(3, 3)
             zeros = np.zeros_like(z)
             np.savez(
                 region / "layers.npz",
                 ocean=z == 0,
+                lake_id=np.full_like(z, -1),
                 native_relief=z,
                 elevation_m=z,
                 drainage_elevation_m=z,
@@ -184,9 +183,11 @@ class HistoryViewTests(unittest.TestCase):
                 precipitation_mm_year=zeros,
             )
             html = render(region).read_text(encoding="utf-8")
-            data, _ = json.JSONDecoder().raw_decode(html.split("const data = ", 1)[1])
+            encoded = html.split("const data = ", 1)[1]
+            data, end = json.JSONDecoder().raw_decode(encoded)
+            self.assertNotIn("<", encoded[:end])
+            self.assertEqual(data["graph"], graph)
             self.assertEqual(data["living"], history_view(tiny_record()))
-            self.assertNotIn("history", data)
             self.assertIn("const living = data.living;", html)
 
 

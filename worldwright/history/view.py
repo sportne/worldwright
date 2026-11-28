@@ -119,7 +119,6 @@ def history_view(record):
         "deposits": [
             {"cell": d["cell"], "mineral": d["mineral"]} for d in geography.get("deposits", [])
         ],
-        "first_changed_decision": choice.get("first_changed_decision"),
     }
 
 

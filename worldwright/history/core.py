@@ -1,7 +1,5 @@
 """Decadal settlement history resolved from a region's terrain, food and travel."""
 
-import hashlib
-import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -12,12 +10,6 @@ from scipy.sparse.csgraph import dijkstra
 from ..resources import CARD, food_resources, mineral_deposits, settlement_fields
 from ..travel import itinerary, travel_graph
 
-BRANCHES = {
-    "baseline": (False, False),
-    "metal": (True, False),
-    "farms": (False, True),
-    "both": (True, True),
-}
 GEOGRAPHY_LAYERS = (
     "elevation_m",
     "water",
@@ -31,7 +23,6 @@ YEARS = range(0, 1001, 10)
 TILE = 8
 RADIUS = 7
 START_FIELDS = 3
-BASE_FIELDS = 7
 ROUTE_LIMIT = 90
 MIN_DISTANCE = 6
 FOUNDER_DISTANCE = 68
@@ -45,32 +36,8 @@ CITY_HOUSEHOLDS = 500
 RNG_CHANNELS = {"weather": 617, "geography": 2301, "founding": 2303, "stock": 2309}
 
 
-def read(path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def write(path, value, indent=None):
-    path.write_text(
-        json.dumps(
-            value, allow_nan=False, separators=(",", ":"), indent=indent, default=_numpy_value
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-
-def _numpy_value(value):
-    if isinstance(value, np.generic):
-        return value.item()
-    raise TypeError(f"Unsupported JSON value: {type(value)}")
-
-
 def rng(seed, kind, *keys):
     return np.random.default_rng(np.random.SeedSequence([seed, RNG_CHANNELS[kind], *keys]))
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def clipped(value, lower, upper):
@@ -150,16 +117,6 @@ class Terrain:
                 self.founders.append(int(cell))
                 if len(self.founders) == 5:
                     break
-
-    @classmethod
-    def from_region(cls, seed, folder):
-        """Load a saved region and remember its input files for manifests."""
-        files = [folder / name for name in ("world.json", "layers.npz", "rivers.json")]
-        with np.load(files[1], allow_pickle=False) as source:
-            layers = {name: source[name] for name in GEOGRAPHY_LAYERS}
-        terrain = cls(seed, layers, read(files[2]))
-        terrain.files = files
-        return terrain
 
     def dist(self, a, b):
         ay, ax = divmod(a, self.width)
@@ -381,10 +338,8 @@ class Settlement:
 
 
 class History:
-    def __init__(self, terrain, branch):
+    def __init__(self, terrain):
         self.terrain = terrain
-        self.branch = branch
-        self.metal_enabled, self.farms_enabled = BRANCHES[branch]
         self.people = {}
         self.claims = set()
         self.reserves = {cell: deposit["stock"] for cell, deposit in terrain.deposits.items()}
@@ -618,8 +573,6 @@ class History:
         return False
 
     def industry(self, active, rows, neighbors, capacity, flows, extracted):
-        if not self.metal_enabled:
-            return
         extractors = {}
         # Each finite deposit is worked by at most one accessible settlement per step.
         licensees = {}
@@ -787,9 +740,7 @@ class History:
         for cell, site in active.items():
             row = rows[cell]
             candidate = self.terrain.candidates[cell]
-            eligible = (
-                candidate.fields if self.farms_enabled else candidate.open_fields[:BASE_FIELDS]
-            )
+            eligible = candidate.fields
             budget = max(
                 0.0, row["food"] + row["imports"] - row["exports"] - 0.92 * site.households
             )
@@ -1044,65 +995,6 @@ class History:
                 setattr(site, name, value)
         row["suppliers"] = suppliers
 
-    def new_settlements(self, active, rows, environment):
-        proposals = []
-        occupied = tuple(s for s, place in self.people.items() if not place.abandoned)
-        for a, site in active.items():
-            row = rows[a]
-            if (
-                site.households < 28
-                or site.stocks < 1.6 * COHORT
-                or site.abandoned
-                or self.year - site.last_foundation < FOUNDING_INTERVAL
-                or row["inundated"]
-                or site.households - COHORT < 19
-            ):
-                continue
-            if site.households < 0.76 * row["jobs"] and site.households < 0.75 * row["net_food"]:
-                continue
-            for b, cost in self.terrain.connections(a).items():
-                if b in self.people or cost > 57 or cost < 9:
-                    continue
-                if any(self.terrain.dist(b, other) < MIN_DISTANCE for other in occupied):
-                    continue
-                destination = self.terrain.candidates[b]
-                fields = [c for c in destination.open_fields if c not in self.claims][:START_FIELDS]
-                start = sum(self.terrain.field_yield[fields]) * environment[b]
-                start += sum(destination.pasture.values()) + sum(destination.fish.values())
-                if start < 13:
-                    continue
-                # The territorial minimum is small. Cost and a declining draw limit
-                # reliable long-range attempts while leaving possible rival districts.
-                draw = float(
-                    rng(self.terrain.seed, "founding", self.year, a, b).uniform(0.65, 1.35)
-                )
-                if draw < 1.09:
-                    continue
-                fit = min(start, 34) * draw / (11 + cost)
-                proposals.append((-fit, a, b))
-        sent = set()
-        newly = []
-        for _, a, b in sorted(proposals):
-            if (
-                a in sent
-                or b in self.people
-                or any(self.terrain.dist(b, other) < MIN_DISTANCE for other in newly)
-            ):
-                continue
-            site = self.people[a]
-            site.households -= COHORT
-            site.stocks -= 1.6 * COHORT
-            site.last_foundation = self.year
-            rows[a]["founders_out"] += COHORT
-            rows[a]["foundation_cost"] += 1.6 * COHORT
-            if site.stocks > 0.64 * site.households:
-                rows[a]["food_spoiled"] += site.stocks - 0.64 * site.households
-                site.stocks = 0.64 * site.households
-            self.found(b, a, COHORT, COHORT)
-            newly.append(b)
-            sent.add(a)
-        return newly
-
     def capture(self, rows, flows, extracted, newly):
         snapshots = []
         for cell, site in sorted(self.people.items()):
@@ -1255,7 +1147,6 @@ class History:
         return {
             "schema": 1,
             "seed": self.terrain.seed,
-            "branch": self.branch,
             "sites": [
                 {"id": a, "cell": a, "founded": s.founded, "parent": s.parent}
                 for a, s in sorted(self.people.items())

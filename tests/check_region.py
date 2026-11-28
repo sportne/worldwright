@@ -3,7 +3,6 @@
 import argparse
 import gzip
 import json
-from collections import defaultdict
 from itertools import pairwise
 from math import isclose
 from pathlib import Path
@@ -55,58 +54,6 @@ def check_ordinary(world, graph, layers):
             y, x = divmod(b["cell"], width)
             assert b["terminal"] == "frame" and (y in (0, ids.shape[0] - 1) or x in (0, width - 1))
     print(f"Seed {world['seed']} | {len(reaches)} ordinary reaches | {len(lakes)} lakes")
-
-
-def check_settlements(history, water, rivers):
-    sites = {s["id"]: s for s in history["sites"]}
-    phases = [p["id"] for p in history["phases"]]
-    dry = ~water.ravel()
-    for reach in rivers["reaches"]:
-        dry[reach["cells"]] = False
-    users = defaultdict(set)
-    opened = {}
-    for route in history["routes"]:
-        start, end = sites[route["a"]], sites[route["b"]]
-        path = route["path"]
-        assert (path[0], path[-1]) == (start["cell"], end["cell"])
-        assert max(start["phase"], end["phase"]) <= route["phase"]
-        assert route["id"] not in opened
-        opened[route["id"]] = route["phase"]
-        for a, b in pairwise(path):
-            if dry[a] and dry[b]:
-                users[tuple(sorted((a, b)))].add(route["id"])
-        costs = route["service_costs"]
-        assert [c["phase"] for c in costs] == [p for p in phases if p >= route["phase"]]
-        assert isclose(route["cost"], costs[0]["cost"])
-        assert all(b["cost"] <= a["cost"] + 1e-8 for a, b in pairwise(costs))
-
-    assert len(history["segments"]) == len(users)
-    for segment in history["segments"]:
-        key = tuple(sorted(segment["cells"]))
-        assert set(segment["journeys"]) == users.pop(key)
-        first = min(opened[r] for r in segment["journeys"])
-        road_phases = [
-            p for p in phases if p > first and sum(opened[r] <= p for r in segment["journeys"]) >= 3
-        ]
-        assert segment["trail_phase"] == first
-        assert segment["road_phase"] == min(road_phases, default=None)
-    for site in sites.values():
-        assert [h["phase"] for h in site["history"]] == [p for p in phases if p >= site["phase"]]
-    assert [flow["phase"] for flow in history["food_flows"]] == phases
-    for flow in history["food_flows"]:
-        phase = flow["phase"]
-        imports, exports = defaultdict(float), defaultdict(float)
-        for cargo in flow["shipments"]:
-            assert opened[cargo["route"]] <= phase and cargo["food_households"] >= 0
-            imports[cargo["to"]] += cargo["food_households"]
-            exports[cargo["from"]] += cargo["food_households"]
-        for site in sites.values():
-            if site["phase"] > phase:
-                continue
-            state = site["history"][phase - site["phase"]]
-            assert isclose(imports[site["id"]], state["imported_food_households"], abs_tol=1e-8)
-            assert isclose(exports[site["id"]], state["exported_food_households"], abs_tol=1e-8)
-            assert 0 <= state["households"] <= round(state["net_food_households"])
 
 
 def check_living(record, ocean):
@@ -161,72 +108,20 @@ def check_living(record, ocean):
 
 def check(region):
     world = json.loads((region / "world.json").read_text())
+    if world["schema_version"] != 5:
+        raise ValueError("The checker reads schema 5 regions")
     graph = json.loads((region / "rivers.json").read_text())
     with np.load(region / "layers.npz") as layers:
-        if world["schema_version"] == 4:
-            history = json.loads((region / "settlements.json").read_text())
-            if history["version"] == 2:
-                check_settlements(history, layers["water"], graph)
-        if world["schema_version"] == 5:
-            with gzip.open(region / "history.json.gz", "rt", encoding="utf-8") as saved:
-                check_living(json.load(saved), layers["ocean"])
-        if world["schema_version"] in (3, 4, 5):
-            codes = layers["biome_id"]
-            wet = layers["water"]
-            climate = world["climate"]
-            np.testing.assert_array_equal(codes == climate["water_code"], wet)
-            assert (codes[~wet] < len(climate["biomes"])).all()
-            for key in ("temperature_c", "precipitation_mm_year", "moisture_ratio"):
-                assert layers[key].shape == wet.shape and np.isfinite(layers[key]).all()
-        if world["schema_version"] in (2, 3, 4, 5):
-            return check_ordinary(world, graph, layers)
-        width = layers["water"].shape[1]
-        land = ~layers["water"].ravel()
-        down = layers["receiver"].ravel()
-        area = layers["contributing_km2"].ravel()
-        conditioned = layers["drainage_elevation_m"].ravel()
-        fill = conditioned - layers["elevation_m"].ravel()
-        basin = layers["basin"].ravel()
-    cells = np.arange(len(land))
-    assert (fill >= 0).all()
-    assert (conditioned[land] >= conditioned[down[land]]).all()
-    assert area[cells == down].sum() == land.sum()
-    reaches = {r["id"]: r for r in graph["reaches"]}
-    nodes = {n["cell"]: n for n in graph["nodes"]}
-    assert len(nodes) == len(graph["nodes"]) and len(reaches) == len(graph["reaches"])
-    active = land & (area >= world["river_threshold_km2"])
-    expected = set(cells[active & land[down] & (cells != down)].tolist())
-    inspected = set()
-    for reach in reaches.values():
-        path = np.asarray(reach["cells"])
-        start, end = nodes[reach["start"]], nodes[reach["end"]]
-        assert start["cell"] == path[0] and end["cell"] == path[-1]
-        assert start["downstream"] == reach["id"] and reach["id"] in end["upstream"]
-        np.testing.assert_array_equal(down[path[:-1]], path[1:])
-        assert inspected.isdisjoint(path[:-1])
-        inspected.update(path[:-1])
-    assert inspected == expected
-    for node in nodes.values():
-        seen = set()
-        cursor = node
-        while cursor["downstream"]:
-            assert cursor["cell"] not in seen
-            seen.add(cursor["cell"])
-            cursor = nodes[reaches[cursor["downstream"]]["end"]]
-        c = cursor["cell"]
-        assert c == basin[node["cell"]]
-        if cursor["terminal"] == "water":
-            assert not land[down[c]]
-        else:
-            row, col = divmod(c, width)
-            assert cursor["terminal"] == "frame" and down[c] == c
-            assert row in (0, world["shape"][0] - 1) or col in (0, width - 1)
-    row, col = divmod(int(fill.argmax()), width)
-    print(
-        f"Seed {world['seed']} | {len(reaches)} reaches | "
-        f"{sum(len(n['upstream']) >= 2 for n in nodes.values())} junctions | "
-        f"max fill {fill.max():.1f} m at ({col + 0.5}, {row + 0.5}) km"
-    )
+        with gzip.open(region / "history.json.gz", "rt", encoding="utf-8") as saved:
+            check_living(json.load(saved), layers["ocean"])
+        codes = layers["biome_id"]
+        wet = layers["water"]
+        climate = world["climate"]
+        np.testing.assert_array_equal(codes == climate["water_code"], wet)
+        assert (codes[~wet] < len(climate["biomes"])).all()
+        for key in ("temperature_c", "precipitation_mm_year", "moisture_ratio"):
+            assert layers[key].shape == wet.shape and np.isfinite(layers[key]).all()
+        check_ordinary(world, graph, layers)
 
 
 if __name__ == "__main__":

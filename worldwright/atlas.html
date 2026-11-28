@@ -25,17 +25,17 @@
 <circle id="marker" r="2.4" fill="#fff9dc" stroke="#523c27" stroke-width="1" pointer-events="none" visibility="hidden"/></svg></div>
 <div class="mapfoot"><div class="scaleRow"><span id="scale" class="scale"></span><span id="distance"></span></div><span>1 km cells</span></div></div>
 <aside><h1 id="title"></h1><p>512 × 512 km · Mapgen4-style relief</p>
-<section class="layers" id="historyPanel" hidden><h2><label for="phase">Settlement history</label></h2>
-<select id="phase"></select><div id="yearControl" hidden><input id="year" type="range" min="0" max="1000" step="10" style="width:100%"><div class="actions"><button id="yearBack" aria-label="Previous decade">◀</button><button id="yearPlay">Play</button><button id="yearNext" aria-label="Next decade">▶</button></div></div><p id="historySummary" class="caption"></p>
-<label><input id="inhabited" type="checkbox" checked> <span id="inhabitedLabel">Villages and trade routes</span></label>
+<section class="layers" id="historyPanel" hidden><h2><label for="year">Settlement history · <span id="yearLabel"></span></label></h2>
+<div id="yearControl"><input id="year" type="range" min="0" max="1000" step="10" style="width:100%"><div class="actions"><button id="yearBack" aria-label="Previous decade">◀</button><button id="yearPlay">Play</button><button id="yearNext" aria-label="Next decade">▶</button></div></div><p id="historySummary" class="caption"></p>
+<label><input id="inhabited" type="checkbox" checked> <span id="inhabitedLabel">Places and trade routes</span></label>
 <label><input id="minerals" type="checkbox"> Mineral deposits</label>
 <div class="climateKey historyKey" id="travelLegend"></div>
-<div class="climateKey" id="roleLegend"></div><small>Gold ring for a market, wayside or mine</small>
+<div class="climateKey" id="roleLegend"></div><small>Gold ring for a market, mine or workshop · grey cross for an abandoned site</small>
 <div class="climateKey sizeKey" id="sizeLegend" aria-label="Settlement sizes"></div>
 <label for="placeChoice">Inspect a place or trade route</label><select id="placeChoice"></select>
 <p id="historyInfo" class="caption" aria-live="polite"></p>
 <table id="householdHistory" class="householdHistory" hidden>
-<caption>Household history</caption><thead><tr><th scope="col">Phase</th><th scope="col">Households</th><th scope="col">Size</th></tr></thead><tbody id="householdRows"></tbody>
+<caption>Household history</caption><thead><tr><th scope="col">Year</th><th scope="col">Households</th><th scope="col">Size</th></tr></thead><tbody id="householdRows"></tbody>
 </table></section>
 <section class="layers"><h2>Map layers</h2><div id="mapStyles" hidden><label for="styleChoice">Base map</label><select id="styleChoice"><option value="relief">Shaded relief</option><option value="detailed">Detailed biomes</option><option value="grouped">Biome families</option><option value="temperature">Annual mean temperature</option><option value="moisture">Moisture ratio</option></select><div id="climateKey" class="climateKey"></div></div><div class="legend" id="reliefKey" aria-label="Land elevation from sea level to 1500 metres and higher"><small>0 m</small><i></i><small>1,500 m+</small></div><label><input id="rivers" type="checkbox" checked> <i class="key river"></i>Rivers</label>
 <label><input id="divides" type="checkbox"> <i class="key divide"></i>Major drainage divides</label>
@@ -221,7 +221,7 @@ svg.onpointerup=e=>{
 svg.onpointercancel=()=>{drag=null;};
 view();
 /*SETTLEMENT_UI*/
-if(data.history||data.living)initHistory();
+initHistory();
 function downstreamLength(node){
   let length=0;
   while(node.downstream){

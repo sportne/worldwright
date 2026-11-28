@@ -43,9 +43,8 @@ def size_rank(households):
 
 
 class ServiceHistory(History):
-    def __init__(self, terrain, mode):
-        super().__init__(terrain, "both")
-        self.mode = mode
+    def __init__(self, terrain):
+        super().__init__(terrain)
         self.service_routes_used = set()
         self.service_flows = []
 
@@ -88,13 +87,12 @@ class ServiceHistory(History):
             )
 
         options = [(penalty, provider, provider, 0.0) for provider, penalty in setup.items()]
-        if self.mode == "new":
-            options.extend(
-                (cost + penalty, provider, buyer, cost)
-                for provider, penalty in setup.items()
-                for buyer, cost in neighbors[provider].items()
-                if cost <= SERVICE_RANGE and remaining[buyer] > MIN_SHIPMENT
-            )
+        options.extend(
+            (cost + penalty, provider, buyer, cost)
+            for provider, penalty in setup.items()
+            for buyer, cost in neighbors[provider].items()
+            if cost <= SERVICE_RANGE and remaining[buyer] > MIN_SHIPMENT
+        )
 
         bookings = defaultdict(list)
         for _, provider, buyer, cost in sorted(options):
@@ -176,7 +174,6 @@ class ServiceHistory(History):
     def run(self):
         result = super().run()
         result["schema"] = 2
-        result["service_policy"] = self.mode
         result["service_routes"] = [
             self.terrain.routes[key] for key in sorted(self.service_routes_used)
         ]

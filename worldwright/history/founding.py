@@ -30,17 +30,16 @@ def charge(cost):
 
 class ChoiceHistory(ServiceHistory):
     def __init__(self, terrain):
-        super().__init__(terrain, "new")
+        super().__init__(terrain)
         land, _ = ndi.label(~terrain.ocean)
         self.land = land.ravel()
         self.main = int(self.land[terrain.founders[0]])
         self.reach = {}
         self.decisions = []
-        self.first_changed = None
         self.expedition_routes = {}
 
     def known(self, origin):
-        """Candidate sites within expedition reach, with control costs kept in ordinary range."""
+        """Candidate sites within expedition reach, keeping the 90-unit trade search costs."""
         if origin not in self.reach:
             t = self.terrain
             cost = dijkstra(t.graph, indices=origin, limit=FAR_LIMIT)
@@ -96,8 +95,8 @@ class ChoiceHistory(ServiceHistory):
         return None
 
     def options(self, active, rows, environment, occupied):
-        """Evaluate every known site for every sponsor under the control and choice rules."""
-        control, choice, sponsors = [], [], {}
+        """Evaluate every known site for every sponsor under one rule for all landmasses."""
+        choice, sponsors = [], {}
         screen_counts = {}
         for a, site in sorted(active.items()):
             row = rows[a]
@@ -122,7 +121,6 @@ class ChoiceHistory(ServiceHistory):
                 "best_island": None,
             }
             sponsors[a] = record
-            near = self.terrain.connections(a)
             for b, cost in sorted(self.known(a).items()):
                 band = "nearby" if cost <= NEAR_LIMIT else "longer"
                 island = int(self.land[b]) != self.main
@@ -154,9 +152,6 @@ class ChoiceHistory(ServiceHistory):
                     )
                     if draw < DRAW_PASS:
                         failed = "founding draw below 1.09"
-                    elif b in near and cost <= NEAR_LIMIT:
-                        # The archived control rule, evaluated on the same state.
-                        control.append((-fit, a, b, cost))
                     if failed is None and site.stocks < option["charge"]:
                         failed = "cannot fund the journey"
                     elif failed is None and option["settler_food_per_household"] <= home:
@@ -175,7 +170,7 @@ class ChoiceHistory(ServiceHistory):
                         record["best_island"] = option
                 elif island and record["best_island"] is None:
                     record["best_island"] = option
-        return control, choice, sponsors, screen_counts
+        return choice, sponsors, screen_counts
 
     def allocate(self, proposals):
         sent, newly, chosen = set(), [], []
@@ -194,12 +189,8 @@ class ChoiceHistory(ServiceHistory):
 
     def new_settlements(self, active, rows, environment):
         occupied = tuple(s for s, place in self.people.items() if not place.abandoned)
-        control, choice, sponsors, screen_counts = self.options(active, rows, environment, occupied)
-        control_pick = self.allocate(control)
+        choice, sponsors, screen_counts = self.options(active, rows, environment, occupied)
         choice_pick = self.allocate(choice)
-        changed = [(a, b) for a, b, _ in control_pick] != [(a, b) for a, b, _ in choice_pick]
-        if changed and self.first_changed is None:
-            self.first_changed = self.year
         winners = {a: (b, cost) for a, b, cost in choice_pick}
         for a, record in sponsors.items():
             if a in winners:
@@ -225,9 +216,7 @@ class ChoiceHistory(ServiceHistory):
                 "year": self.year,
                 "screen_failures": screen_counts,
                 "sponsors": list(sponsors.values()),
-                "control_rule_departures": [list(p) for p in control_pick],
                 "choice_departures": [list(p) for p in choice_pick],
-                "changed": changed,
             }
         )
 
@@ -281,7 +270,6 @@ class ChoiceHistory(ServiceHistory):
         record = super().run()
         record["founding_choice"] = {
             "mainland_landmass": self.main,
-            "first_changed_decision": self.first_changed,
             "decisions": self.decisions,
             "expedition_routes": [
                 self.expedition_routes[k] for k in sorted(self.expedition_routes)
