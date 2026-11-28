@@ -6,6 +6,19 @@ Worldwright is a standalone project for creating fictional worlds worth mapping 
 
 After setup, run `python -m worldwright generate --seed 42` from the repository root to save the region and open its atlas.
 
+## Python development
+
+With the Python 3.12 virtual environment active, run these commands from the repository root. GitHub Actions runs the same checks on pushes and pull requests.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m ruff check .
+python -m ruff format --check .
+python -m unittest discover -s tests -v
+```
+
+Use `python -m ruff format .` to apply formatting and `python -m ruff check --fix .` to apply safe lint fixes.
+
 ## Project documents
 
 - [Project objectives](docs/project-brief.md) and [open questions](docs/open-questions.md)

@@ -1,4 +1,5 @@
 """Build the offline Mapgen4 tools, using a locked checkout and local executables."""
+
 import argparse
 import hashlib
 import shutil
@@ -24,14 +25,20 @@ def output(args, cwd=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkout", type=Path, help="existing pinned Mapgen4 checkout with dependencies installed")
+    parser.add_argument(
+        "--checkout", type=Path, help="existing pinned Mapgen4 checkout with dependencies installed"
+    )
     parser.add_argument("--esbuild", default="esbuild", help="esbuild 0.25.12 executable")
     parser.add_argument("--output", type=Path, default=ROOT / "runs/atlas-tools")
     args = parser.parse_args()
     dest = args.output.absolute()
     if dest.exists():
         parser.error(f"Tool directory already exists: {dest}")
-    builder = str(Path(args.esbuild).absolute()) if Path(args.esbuild).is_file() else executable(args.esbuild)
+    builder = (
+        str(Path(args.esbuild).absolute())
+        if Path(args.esbuild).is_file()
+        else executable(args.esbuild)
+    )
     if output([builder, "--version"]) != "0.25.12":
         parser.error("Use esbuild 0.25.12")
     git, node = executable("git"), executable("node")
@@ -45,9 +52,13 @@ def main():
             if output([pnpm, "--version"]) != "9.15.9":
                 parser.error("Use pnpm 9.15.9")
             source = work / "mapgen4"
-            subprocess.run([git, "clone", "https://github.com/redblobgames/mapgen4.git", source], check=True)
+            subprocess.run(
+                [git, "clone", "https://github.com/redblobgames/mapgen4.git", source], check=True
+            )
             subprocess.run([git, "checkout", "--detach", PIN], cwd=source, check=True)
-            subprocess.run([pnpm, "install", "--frozen-lockfile", "--ignore-scripts"], cwd=source, check=True)
+            subprocess.run(
+                [pnpm, "install", "--frozen-lockfile", "--ignore-scripts"], cwd=source, check=True
+            )
         if output([git, "rev-parse", "HEAD"], source) != PIN:
             parser.error("Unexpected Mapgen4 revision")
         subprocess.run([git, "diff", "--quiet", "HEAD", "--"], cwd=source, check=True)
@@ -55,9 +66,20 @@ def main():
         stage.mkdir()
         bundle = stage / "headless.mjs"
         adapter = ROOT / "tools/mapgen-headless.ts"
-        subprocess.run([builder, "--loader=ts", "--sourcefile=mapgen-headless.ts", "--bundle",
-                        "--platform=node", "--format=esm", f"--outfile={bundle}"],
-                       input=adapter.read_bytes(), cwd=source, check=True)
+        subprocess.run(
+            [
+                builder,
+                "--loader=ts",
+                "--sourcefile=mapgen-headless.ts",
+                "--bundle",
+                "--platform=node",
+                "--format=esm",
+                f"--outfile={bundle}",
+            ],
+            input=adapter.read_bytes(),
+            cwd=source,
+            check=True,
+        )
         subprocess.run([node, bundle, "points", stage], check=True)
         if hashlib.sha256((stage / "points.data").read_bytes()).hexdigest() != POINTS:
             parser.error("Unexpected mesh fingerprint")

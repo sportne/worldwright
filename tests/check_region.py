@@ -1,4 +1,5 @@
 """Check resolved river topology against the numeric layers. Run on a saved region."""
+
 import argparse
 import json
 from pathlib import Path
@@ -36,7 +37,7 @@ def check_ordinary(world, graph, layers):
         assert r["flow_m3s"] > 0
         if r["start"] in lakes:
             outlet = lakes[r["start"]]
-            assert r["cells"][:len(outlet["outlet_cells"])] == outlet["outlet_cells"]
+            assert r["cells"][: len(outlet["outlet_cells"])] == outlet["outlet_cells"]
         seen = set()
         while b["downstream"]:
             assert b["cell"] not in seen
@@ -48,7 +49,7 @@ def check_ordinary(world, graph, layers):
             assert ocean.flat[b["cell"]]
         else:
             y, x = divmod(b["cell"], width)
-            assert b["terminal"] == "frame" and (y in (0, ids.shape[0]-1) or x in (0,width-1))
+            assert b["terminal"] == "frame" and (y in (0, ids.shape[0] - 1) or x in (0, width - 1))
     print(f"Seed {world['seed']} | {len(reaches)} ordinary reaches | {len(lakes)} lakes")
 
 
@@ -98,11 +99,13 @@ def check(region):
         else:
             row, col = divmod(c, width)
             assert cursor["terminal"] == "frame" and down[c] == c
-            assert row in (0, world["shape"][0]-1) or col in (0, width-1)
+            assert row in (0, world["shape"][0] - 1) or col in (0, width - 1)
     row, col = divmod(int(fill.argmax()), width)
-    print(f"Seed {world['seed']} | {len(reaches)} reaches | "
-          f"{sum(len(n['upstream']) >= 2 for n in nodes.values())} junctions | "
-          f"max fill {fill.max():.1f} m at ({col+.5}, {row+.5}) km")
+    print(
+        f"Seed {world['seed']} | {len(reaches)} reaches | "
+        f"{sum(len(n['upstream']) >= 2 for n in nodes.values())} junctions | "
+        f"max fill {fill.max():.1f} m at ({col + 0.5}, {row + 0.5}) km"
+    )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Generate an offline regional atlas or reopen the saved geography."""
+
 import argparse
 import subprocess
 import sys
@@ -26,13 +27,17 @@ def main():
     saved = commands.add_parser("render", help="rebuild an atlas from a saved region")
     saved.add_argument("region", type=Path)
     for command in [new, saved]:
-        command.add_argument("--no-open", action="store_true", help="write the atlas without opening a browser")
+        command.add_argument(
+            "--no-open", action="store_true", help="write the atlas without opening a browser"
+        )
     args = parser.parse_args()
     try:
         if args.command == "generate":
             region = (args.output or Path("runs/atlas") / str(args.seed)).absolute()
             if region.exists():
-                raise ValueError(f"{region} already exists. Use render to reopen it or choose a new --output.")
+                raise ValueError(
+                    f"{region} already exists. Use render to reopen it or choose a new --output."
+                )
             region.parent.mkdir(exist_ok=True, parents=True)
             with tempfile.TemporaryDirectory(dir=region.parent) as scratch:
                 stage = Path(scratch) / "region"

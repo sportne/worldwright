@@ -1,4 +1,5 @@
 """Render a self-contained atlas exclusively from a saved region."""
+
 import base64
 import io
 import json
@@ -46,18 +47,29 @@ def render(region):
     divide = np.zeros(land.shape, dtype=bool)
     divide[1:] |= major[1:] & major[:-1] & (basin[1:] != basin[:-1])
     divide[:, 1:] |= major[:, 1:] & major[:, :-1] & (basin[:, 1:] != basin[:, :-1])
-    data = dict(seed=manifest["seed"], width=raw.shape[1], height=raw.shape[0],
-                graph=graph, base=png(base), divides=overlay(divide, (89, 49, 88, 220)),
-                depressions=overlay(fill >= 1, (224, 115, 32, 185)), deepest=int(fill.argmax()),
-                elevation=pack(elev, "<f4"), fill=pack(fill, "<f4"))
+    data = dict(
+        seed=manifest["seed"],
+        width=raw.shape[1],
+        height=raw.shape[0],
+        graph=graph,
+        base=png(base),
+        divides=overlay(divide, (89, 49, 88, 220)),
+        depressions=overlay(fill >= 1, (224, 115, 32, 185)),
+        deepest=int(fill.argmax()),
+        elevation=pack(elev, "<f4"),
+        fill=pack(fill, "<f4"),
+    )
     if lake_ids is not None:
-        data.update(lakeCells=pack(lake_ids, "<i4"), lakeImage=overlay(lake_ids >= 0, (39, 131, 157, 255)))
+        data.update(
+            lakeCells=pack(lake_ids, "<i4"), lakeImage=overlay(lake_ids >= 0, (39, 131, 157, 255))
+        )
     template = Path(__file__).with_name("atlas.html").read_text(encoding="utf-8")
     payload = json.dumps(data, separators=(",", ":")).replace("<", r"<")
     html = template.replace("/*REGION_DATA*/", payload)
     target = region / "atlas.html"
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=region,
-                                     suffix=".tmp", delete=False) as temp:
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=region, suffix=".tmp", delete=False
+    ) as temp:
         name = temp.name
         try:
             temp.write(html)

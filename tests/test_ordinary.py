@@ -8,10 +8,16 @@ from worldwright.rivers import ordinary_network
 
 class OrdinaryWaterTests(unittest.TestCase):
     def setUp(self):
-        self.terrain = np.array([
-            [-1]*9, [-1,9,9,9,9,9,9,9,-1], [-1,9,0,2,1,4,3,2,-1],
-            [-1,9,9,9,9,9,9,9,-1], [-1]*9,
-        ], dtype=float)
+        self.terrain = np.array(
+            [
+                [-1] * 9,
+                [-1, 9, 9, 9, 9, 9, 9, 9, -1],
+                [-1, 9, 0, 2, 1, 4, 3, 2, -1],
+                [-1, 9, 9, 9, 9, 9, 9, 9, -1],
+                [-1] * 9,
+            ],
+            dtype=float,
+        )
         self.ocean = ocean_mask(self.terrain)
 
     def bowls(self, volume):
@@ -26,7 +32,9 @@ class OrdinaryWaterTests(unittest.TestCase):
                 for col, stage in [(2, left), (4, right)]:
                     key = water["lake_id"][2, col]
                     self.assertAlmostEqual(water["lakes"][key]["level_m"], stage)
-                self.assertAlmostEqual(water["flow"][self.ocean.ravel()].sum()*YEAR/CELL_AREA, export)
+                self.assertAlmostEqual(
+                    water["flow"][self.ocean.ravel()].sum() * YEAR / CELL_AREA, export
+                )
 
     def test_inlet_spill_and_closed_terminal(self):
         self.terrain[0, 1:4] = 9  # Bound the donor on the north so it drains into the first pit.
@@ -41,7 +49,7 @@ class OrdinaryWaterTests(unittest.TestCase):
         self.assertTrue(nodes[first]["upstream"])
         outlet = reaches[nodes[first]["downstream"]]
         self.assertEqual(outlet["end"], second)
-        self.assertAlmostEqual(outlet["flow_m3s"], .5 * CELL_AREA / YEAR)
+        self.assertAlmostEqual(outlet["flow_m3s"], 0.5 * CELL_AREA / YEAR)
         self.assertEqual(nodes[second]["terminal"], "lake")
         self.assertIsNone(nodes[second]["downstream"])
 
