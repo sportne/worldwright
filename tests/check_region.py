@@ -14,7 +14,7 @@ def check_ordinary(world, graph, layers):
     width = ids.shape[1]
     z = layers["elevation_m"]
     lakes = {lake["cell"]: lake for lake in graph["lakes"]}
-    counts = dict(zip(*np.unique(ids[ids >= 0], return_counts=True)))
+    counts = dict(zip(*np.unique(ids[ids >= 0], return_counts=True), strict=True))
     assert set(lakes) == set(counts)
     nodes = {n["cell"]: n for n in graph["nodes"]}
     reaches = {r["id"]: r for r in graph["reaches"]}

@@ -36,7 +36,7 @@ def render(region):
     graph = json.loads((region / "rivers.json").read_text(encoding="utf-8"))
     with np.load(region / "layers.npz", allow_pickle=False) as layers:
         land = ~layers["ocean"] if "ocean" in layers else ~layers["water"]
-        lake_ids = layers["lake_id"] if "lake_id" in layers else None
+        lake_ids = layers.get("lake_id")
         raw = layers["native_relief"]
         elev = layers["elevation_m"]
         fill = layers["drainage_elevation_m"] - elev
@@ -47,24 +47,24 @@ def render(region):
     divide = np.zeros(land.shape, dtype=bool)
     divide[1:] |= major[1:] & major[:-1] & (basin[1:] != basin[:-1])
     divide[:, 1:] |= major[:, 1:] & major[:, :-1] & (basin[:, 1:] != basin[:, :-1])
-    data = dict(
-        seed=manifest["seed"],
-        width=raw.shape[1],
-        height=raw.shape[0],
-        graph=graph,
-        base=png(base),
-        divides=overlay(divide, (89, 49, 88, 220)),
-        depressions=overlay(fill >= 1, (224, 115, 32, 185)),
-        deepest=int(fill.argmax()),
-        elevation=pack(elev, "<f4"),
-        fill=pack(fill, "<f4"),
-    )
+    data = {
+        "seed": manifest["seed"],
+        "width": raw.shape[1],
+        "height": raw.shape[0],
+        "graph": graph,
+        "base": png(base),
+        "divides": overlay(divide, (89, 49, 88, 220)),
+        "depressions": overlay(fill >= 1, (224, 115, 32, 185)),
+        "deepest": int(fill.argmax()),
+        "elevation": pack(elev, "<f4"),
+        "fill": pack(fill, "<f4"),
+    }
     if lake_ids is not None:
         data.update(
             lakeCells=pack(lake_ids, "<i4"), lakeImage=overlay(lake_ids >= 0, (39, 131, 157, 255))
         )
     template = Path(__file__).with_name("atlas.html").read_text(encoding="utf-8")
-    payload = json.dumps(data, separators=(",", ":")).replace("<", r"<")
+    payload = json.dumps(data, separators=(",", ":")).replace("<", r"\u003c")
     html = template.replace("/*REGION_DATA*/", payload)
     target = region / "atlas.html"
     with tempfile.NamedTemporaryFile(

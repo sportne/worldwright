@@ -1,6 +1,7 @@
 """Turn contributing area and cell receivers into directed, contiguous reaches."""
 
 import math
+from itertools import pairwise
 
 import numpy as np
 
@@ -24,9 +25,13 @@ def river_network(land, receiver, area, threshold):
             outlet = "frame"
         elif not dry[down[cell]]:
             outlet = "water"
-        nodes[cell] = dict(
-            cell=cell, terminal=outlet, upstream=[], downstream=None, area_km2=int(area.flat[cell])
-        )
+        nodes[cell] = {
+            "cell": cell,
+            "terminal": outlet,
+            "upstream": [],
+            "downstream": None,
+            "area_km2": int(area.flat[cell]),
+        }
 
     reaches = []
     for start, node in nodes.items():
@@ -45,11 +50,17 @@ def river_network(land, receiver, area, threshold):
         node["downstream"] = reach_id
         nodes[cell]["upstream"].append(reach_id)
         reaches.append(
-            dict(id=reach_id, start=start, end=cell, cells=path, length_km=round(length, 3))
+            {
+                "id": reach_id,
+                "start": start,
+                "end": cell,
+                "cells": path,
+                "length_km": round(length, 3),
+            }
         )
     if sum(len(r["cells"]) - 1 for r in reaches) != len(flowing):
         raise ValueError("River graph does not cover every channel edge")
-    return dict(nodes=list(nodes.values()), reaches=reaches)
+    return {"nodes": list(nodes.values()), "reaches": reaches}
 
 
 def ordinary_network(water, ocean, threshold):
@@ -75,9 +86,13 @@ def ordinary_network(water, ocean, threshold):
         terminal = None
         if stop:
             terminal = "lake" if cell in lakes else ("ocean" if ocean.flat[cell] else "frame")
-        nodes[cell] = dict(
-            cell=cell, terminal=terminal, upstream=[], downstream=None, area_km2=int(area[cell])
-        )
+        nodes[cell] = {
+            "cell": cell,
+            "terminal": terminal,
+            "upstream": [],
+            "downstream": None,
+            "area_km2": int(area[cell]),
+        }
     reaches = []
     for start, node in nodes.items():
         if receiver[start] == start:
@@ -94,25 +109,24 @@ def ordinary_network(water, ocean, threshold):
                 break
             cursor = end
         length = sum(
-            math.hypot(b % width - a % width, b // width - a // width)
-            for a, b in zip(path, path[1:])
+            math.hypot(b % width - a % width, b // width - a // width) for a, b in pairwise(path)
         )
         rid = f"R{start}"
         node["downstream"] = rid
         nodes[end]["upstream"].append(rid)
         reaches.append(
-            dict(
-                id=rid,
-                start=start,
-                end=end,
-                cells=path,
-                length_km=round(length, 3),
-                flow_m3s=float(flow[cursor]),
-                area_km2=int(area[cursor]),
-            )
+            {
+                "id": rid,
+                "start": start,
+                "end": end,
+                "cells": path,
+                "length_km": round(length, 3),
+                "flow_m3s": float(flow[cursor]),
+                "area_km2": int(area[cursor]),
+            }
         )
-    return dict(
-        nodes=list(nodes.values()),
-        reaches=reaches,
-        lakes=list(sorted(lakes.values(), key=lambda lake: lake["cell"])),
-    )
+    return {
+        "nodes": list(nodes.values()),
+        "reaches": reaches,
+        "lakes": sorted(lakes.values(), key=lambda lake: lake["cell"]),
+    }

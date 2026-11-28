@@ -152,7 +152,7 @@ def natural_water(terrain, ocean, runoff):
     for dy, dx in [(0, 1), (1, -1), (1, 0), (1, 1)]:
         a, b = adjacent(height.shape, dy, dx)
         diff = labels[a] != labels[b]
-        for i, j in zip(grid[a][diff].tolist(), grid[b][diff].tolist()):
+        for i, j in zip(grid[a][diff].tolist(), grid[b][diff].tolist(), strict=True):
             pair = tuple(sorted((int(pit[i]), int(pit[j]))))
             edge = (max(z[i], z[j]), i, j)
             if pair not in passes or edge < passes[pair]:
@@ -244,7 +244,7 @@ def natural_water(terrain, ocean, runoff):
         key = int(wet.min())
         lake_id[wet] = key
         losses[key] = (level - z[wet]).sum() * CELL_AREA / YEAR
-        lakes[key] = dict(cell=key, level_m=float(level), area_km2=len(wet))
+        lakes[key] = {"cell": key, "level_m": float(level), "area_km2": len(wet)}
         if pool.outlet:
             _, i, j = pool.outlet
             if root(pit[i]) != p:
@@ -255,7 +255,9 @@ def natural_water(terrain, ocean, runoff):
                 path.append(int(down[path[-1]]))
             if lake_id[path[-1]] != key:
                 raise ValueError("Spill does not meet its lake")
-            outlets[key] = path[::-1] + [int(j)]
+            path.reverse()
+            path.append(int(j))
+            outlets[key] = path
 
     # Contract each level pool to one network vertex. Rain falling on the pool
     # contributes once, and the regional storage loss is subtracted there once.
@@ -286,13 +288,13 @@ def natural_water(terrain, ocean, runoff):
     exported = flow[included & (receiver == cells)].sum()
     if not np.isclose(supply.sum(), losses.sum() + exported, rtol=1e-8, atol=1e-8):
         raise ValueError("Ordinary regional water budget failed")
-    return dict(
-        lake_id=lake_id.reshape(terrain.shape),
-        lakes=lakes,
-        down=down,
-        receiver=receiver,
-        order=order,
-        flow=flow,
-        area=area,
-        outlets=outlets,
-    )
+    return {
+        "lake_id": lake_id.reshape(terrain.shape),
+        "lakes": lakes,
+        "down": down,
+        "receiver": receiver,
+        "order": order,
+        "flow": flow,
+        "area": area,
+        "outlets": outlets,
+    }

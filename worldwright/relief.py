@@ -20,7 +20,9 @@ def terrain_image(height, land, waterline, q, threshold=128):
         (210, 199, 178),
         (244, 237, 219),
     ]
-    rgb = np.stack([np.interp(rel, stops, channel) for channel in zip(*colors)], axis=-1)
+    rgb = np.stack(
+        [np.interp(rel, stops, channel) for channel in zip(*colors, strict=True)], axis=-1
+    )
     rgb *= (1 + 0.49 * (lighting - 0.735))[..., None]
     rgb[~land] = (155, 194, 205)
     rgb[~land & ndi.binary_dilation(land)] = (114, 161, 171)

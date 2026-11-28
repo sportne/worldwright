@@ -46,7 +46,7 @@ def drainage(height, land):
     best = np.zeros(shape)
     active = np.pad(land & ~frame, 1)
     ids = np.arange(z.size).reshape(shape)
-    for step, length in zip(steps, distance):
+    for step, length in zip(steps, distance, strict=True):
         neighbor = np.clip(ids + step, 0, z.size - 1)
         with np.errstate(invalid="ignore"):
             slope = (level2d - level[neighbor]) / length
