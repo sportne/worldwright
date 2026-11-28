@@ -8,7 +8,10 @@ __pycache__/
 .env.*
 
 # Working material from the regional and walking trials. Promote reviewed findings separately.
-/experiments/
+/experiments/*
+!/experiments/living_history.py
+!/experiments/service_history.py
+!/experiments/funded_expedition.py
 /docs/research/experiments.md
 /docs/research/regional-review/
 /docs/research/finalists-review/

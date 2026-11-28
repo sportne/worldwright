@@ -28,6 +28,8 @@ Later placement should draw on those fields. A fishery needs access to suitable 
 
 ## From places to lore
 
+The next inhabited-world experiments start a history from the landscape, resources and an initial population. Over time the history should determine where settlements form, which grow into towns or cities, which lose people, and what abandoned sites remain to explore. Local productivity, migration, investment, trade and occasional shocks should be able to alter those outcomes. The four-phase atlas provides a comparison. The duration of a history, its economic rules and the criteria for a town or city remain experimental.
+
 A reusable settlement layout might host a refugee community, a former mining village, or a declining religious center. Select identities and events by their requirements, bind them to existing people and places, and record their consequences. A shared founder or disputed crossing can connect several locations. Preserve an event separately from a chronicle, rumor, or belief about it, including who makes the claim when known.
 
 Begin future lore work with curated, prepackaged modules and structured compatibility rules. Development-time AI assistance can produce material for human review. Optional local model generation could later supply occasional names and inscriptions or, at higher settings, larger histories. It would receive relevant facts, satisfy the same requirements, fall back to the library, and save the accepted result. Its setting should have no effect on mountains and rivers.
