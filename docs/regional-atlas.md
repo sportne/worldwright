@@ -27,7 +27,7 @@ The first generation also builds the mesh that every seed shares, which adds abo
 **Settlement history.** Drag the year slider, step a decade at a time, or press **Play**. The atlas opens in year 1000. Markers are sized by households and colored by each place's main food source that decade:
 
 - A gold ring marks a market, mine or workshop.
-- A red edge marks a place founded by a longer expedition or on an island.
+- A red edge marks a place founded by a longer expedition, on an island, or by survivors of a vessel that went astray.
 - A grey cross marks an abandoned site.
 
 Lines show trade routes used that decade. Select a place to see its founding, households, food, trade, stores, recent events and household count every 50 years. For a place founded by a longer expedition, the founding journey is highlighted.
@@ -46,7 +46,8 @@ Lines show trade routes used that decade. Select a place to see its founding, ho
 | Resources | Cropland, grazing, timber, fresh water and fishing come from terrain, climate and water. Seeded copper and bog-iron deposits use rock and wetness proxies. |
 | Founding groups | In year 0, a food-weighted draw places five groups of 12 households at least 68 km apart. |
 | Each decade | Weather and a seeded hazard schedule set harvests from fields, pasture and fishing, with floods, droughts, good harvests and epidemics. Food, ore, fuel and metal move along routes of up to 90 travel units. Mines, charcoal, workshops and services within 45 units provide work. Households grow, migrate, suffer losses or abandon a place. |
-| Founding choice | A crowded village with spare stores can stay, settle within 57 travel units, or fund a trip of up to 171 units to any landmass. A site must be free, well spaced, able to feed eight settler households better than home, and pass a seeded draw. The village pays 12.8 provision equivalents, plus 4.8 for every 57 units beyond 57. One score favors food and penalizes distance, so a distant site wins only when nothing nearer qualifies. |
+| Founding choice | A crowded village with spare stores can stay, settle within 57 travel units, or fund a trip of up to 171 units to any landmass. A village knows a site only if it lies within 57 units of the village, of a place it has traded with, or of an island it has heard of. A site must be free, well spaced, able to feed eight settler households better than home, and pass a seeded draw. The village pays 12.8 provision equivalents, plus 4.8 for every 57 units beyond 57. One score favors food and penalizes distance, so a distant site wins only when nothing nearer qualifies. |
+| Island discovery | A vessel on a boat trade route goes astray with a 1% chance each decade. Its survivors, 3–8 households from the sending end, come ashore at the nearest suitable island site within 150 km. Small groups often die out, but word of the island reaches home either way. A coastal town of 125 households or more sends an exploring voyage with a 2% chance each decade, and learns of the nearest island it had not heard of within 200 km. News of islands spreads one trade link per decade. |
 | Size | Hamlets have up to 12 households, villages 13–34, large villages 35–124, towns 125–499, and cities 500 or more. |
 
 The thresholds are working assumptions, not calibrated yields. [Experiments behind these rules](research/record.md)

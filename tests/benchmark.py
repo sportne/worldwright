@@ -29,6 +29,7 @@ SUMMARY = (
     "island_villages_1000",
     "longer_foundings",
     "nearby_foundings",
+    "drift_landings",
 )
 
 
@@ -54,6 +55,7 @@ def summarise(record):
         "island_villages_1000": sum(r["id"] in island for r in live),
         "longer_foundings": len(longer),
         "nearby_foundings": sum(d["band"] == "nearby" for d in departures),
+        "drift_landings": sum(d["band"] == "drift" for d in departures),
     }
 
 
@@ -90,7 +92,7 @@ def main():
             a, b = before["seconds"]["total"], new["seconds"]["total"]
             print(f"\n{seed}: {a:.1f} s -> {b:.1f} s ({a / b:.1f}x)")
             for key in SUMMARY:
-                x, y = before["summary"][key], new["summary"][key]
+                x, y = before["summary"].get(key), new["summary"].get(key)
                 print(f"  {key:26s} {x!s:>8} -> {y!s:>8}{'' if x == y else '  *'}")
 
 

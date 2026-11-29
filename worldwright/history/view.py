@@ -27,6 +27,7 @@ SITE_EVENTS = {
     "population_loss",
     "population_growth",
     "shock_impact",
+    "exploring_voyage",
 }
 
 
@@ -58,6 +59,13 @@ def history_view(record):
             site["cause"] = "founding group"
         elif departure is None:
             site["cause"] = "nearby daughter village"
+        elif departure.get("band") == "drift":
+            # Survivors of a vessel that went astray on this trade route.
+            site["cause"] = "drift landing"
+            site["island"] = True
+            site["survivors"] = departure["households_before"] - departure["households_after"]
+            if departure["route"] in index:
+                site["journey"] = index[departure["route"]]
         else:
             longer = departure["cost"] > NEAR_LIMIT
             site["cause"] = "longer expedition" if longer else "nearby daughter village"

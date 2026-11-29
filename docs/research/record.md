@@ -34,6 +34,42 @@ A short record of the completed work. Each entry says what was tried, what it sh
 
 **Founding choice.** The decision rule was frozen before the run. Each crowded village stays, settles within 57 units, or funds a trip of up to 171 units under the same rules on every landmass. The charge grows with distance beyond 57 units, and a site must feed settlers better than home. The history matched the control until year 350. Then long mainland trips filled the empty highlands. The island won in year 770 only once every mainland site within reach was taken. Four island villages lasted to year 1000. *Decided:* generator version 6 runs this history on every region and the atlas steps through it by decade. Open: a shorter reach, a protected reserve after departure, and knowledge limited to known routes.
 
+**Founding sensitivity.** Three variants were frozen before running and compared with the current rule on seeds 2129, 26319 and 48504, drawn before generation:
+
+- a 114-unit reach instead of 171
+- a reserve of 0.25 provision equivalents per remaining household that a sponsor must keep after paying
+- knowledge limited to sites within 57 units of the village or of a place it had traded or bought services from
+
+Each variant first changed a departure between years 170 and 440. All three delayed the last mainland founding:
+
+| | 2129 | 26319 | 48504 |
+| --- | ---: | ---: | ---: |
+| Current rule | 570 | 740 | 660 |
+| Reach 114 | 840 | 800 | 820 |
+| Reserve | 820 | 830 | 710 |
+| Known routes | 960 | 960 | 1000 |
+
+Households in year 1000 stayed within 3% of the current rule, except under known routes on 48504, which had 15% fewer. Islands were still settled with the shorter reach and the reserve, up to 90 years later and with fewer villages on 2129 (18 and 20, against 32). Under known routes, long expeditions roughly halved, 2129 kept 3 island villages, and 48504 had none. On 26319 no run settled an island. Wherever an island was settled, its sponsor had no qualifying nearby site at the time. *Learned:* the island result holds up to reach and reserve but depends on what villages know. *Open:* whether to adopt route-limited knowledge, which makes islands discoveries made through trade contacts rather than places everyone can see.
+
+**Island discovery.** The creator chose route-limited knowledge but did not want islands to stay rarely settled. Five frozen trials on the same seeds added ways to learn of islands. Island villages in year 1000 were:
+
+| Trial | 2129 | 26319 | 48504 |
+| --- | ---: | ---: | ---: |
+| Every site within reach known (previous rule) | 32 | 0 | 13 |
+| Route-limited knowledge alone | 3 | 0 | 0 |
+| 1. Drift landing within 15 km of a boat route, 0.5% a decade | 3 | 0 | 0 |
+| 2. Drift within 150 km | 4 | 2 | 11 |
+| 3. Drift at 1%, and word reaches home even if the group dies | 5 | 4 | 13 |
+| 4. Trial 3 plus exploring voyages from coastal towns | 6 | 4 | 13 |
+| 5. Trial 4 plus news spreading one trade link per decade | 7 | 4 | 12 |
+
+- **Trial 1:** failed because no trade route reached the islands. Every vessel that went astray was 100 km or more from an island site.
+- **Trial 2:** also tested sighting islands within 60 km of a coast. It changed nothing, because these islands lie farther offshore.
+- **Trial 3 on 48504:** a 3-household drift group in 670 died out, but its home village sent a planned expedition in 680, and others followed.
+- **Trial 5:** news reached most places by year 750, yet few more islands were settled. Mainland sites stay available until about year 960 under route-limited knowledge, and the score favors them. Island fishing villages reach about 10 households, short of the 28 needed to found more.
+
+Drift landings follow prior work: drift arrivals are rare but possible, and small accidental groups seldom persist. [Bradshaw et al., 2020](https://www.pubmed.gov/32645504/) *Decided:* adopt trial 5 as the generator default. Islands are discovered by accident, by voyage and through trade, and are settled late and sparsely.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:

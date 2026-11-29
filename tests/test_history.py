@@ -27,6 +27,7 @@ class Grid:
             for cell, fish in sites.items()
         }
         self.field_yield = np.zeros(WIDTH * WIDTH)
+        self.cells = np.array(sorted(sites), dtype=np.int64)
 
     def dist(self, a, b):
         (ay, ax), (by, bx) = divmod(a, WIDTH), divmod(b, WIDTH)
@@ -36,11 +37,17 @@ class Grid:
         return {b: cost for b, cost in self.routes.get(cell, {}).items() if cost <= 90}
 
 
-def decision(households, net_food, stores, sites, routes, island=()):
-    """Run one founding decision for a single crowded sponsor at cell 0."""
+def decision(households, net_food, stores, sites, routes, island=(), heard_of=()):
+    """Run one founding decision for a single crowded sponsor at cell 0.
+
+    heard_of lists sites that a trading partner (cell 1) has within its ordinary range.
+    """
     terrain = Grid(sites, routes)
     history = ChoiceHistory.__new__(ChoiceHistory)
     history.terrain = terrain
+    history.used, history.service_routes_used = ({(0, 1)} if heard_of else set()), set()
+    history.near = {1: np.isin(terrain.cells, list(heard_of))}
+    history.partners, history.heard = {}, {}
     history.people = {0: Settlement(0, 0, None, households, stores)}
     history.claims = set()
     history.year = next(
@@ -70,27 +77,92 @@ class FoundingChoiceTests(unittest.TestCase):
 
     def test_nearby_site_beats_a_better_fed_but_distant_one(self):
         sites = {20: 20.0, 9050: 30.0}
-        picked, record = decision(40, 40, 30, sites, {0: {20: 20.0, 9050: 120.0}})
+        routes = {0: {20: 20.0, 9050: 120.0}}
+        picked, record = decision(40, 40, 30, sites, routes, heard_of=(9050,))
         self.assertEqual(picked, [(0, 20, 20.0)])
         self.assertEqual(record["best_longer"]["destination"], 9050)
 
     def test_island_wins_only_when_nothing_nearer_qualifies(self):
         sites = {9050: 16.0}
-        picked, record = decision(40, 40, 30, sites, {0: {9050: 127.0}}, island=(9050,))
+        routes = {0: {9050: 127.0}}
+        picked, record = decision(40, 40, 30, sites, routes, island=(9050,), heard_of=(9050,))
         self.assertEqual(picked, [(0, 9050, 127.0)])
         self.assertTrue(record["best_island"]["island"])
 
     def test_village_stays_when_it_cannot_pay_for_the_voyage(self):
         sites = {9050: 16.0}
-        picked, record = decision(40, 40, 15, sites, {0: {9050: 127.0}}, island=(9050,))
+        routes = {0: {9050: 127.0}}
+        picked, record = decision(40, 40, 15, sites, routes, island=(9050,), heard_of=(9050,))
         self.assertEqual(picked, [])
         self.assertEqual(record["rejections"], {"cannot fund the journey": 1})
+
+    def test_distant_site_is_unknown_without_a_trading_partner_near_it(self):
+        picked, record = decision(40, 40, 30, {9050: 30.0}, {0: {9050: 120.0}})
+        self.assertEqual(picked, [])
+        self.assertEqual((record["known_longer"], record["best_longer"]), (0, None))
 
     def test_village_stays_when_settlers_would_eat_no_better(self):
         # Home has 3.0 food per household; eight settlers would get 20 / 8 = 2.5.
         picked, record = decision(40, 120, 30, {20: 20.0}, {0: {20: 20.0}})
         self.assertEqual(picked, [])
         self.assertEqual(record["rejections"], {"no better than staying": 1})
+
+
+class DriftLandingTests(unittest.TestCase):
+    def test_survivors_settle_the_nearest_free_island_beside_a_boat_route(self):
+        # Island sites 10 and 15 km from the boat leg along row 50; another lies 40 km away.
+        boat = [50 * WIDTH + x for x in range(30, 41)]
+        sites = {60 * WIDTH + 35: 20.0, 65 * WIDTH + 35: 20.0, 90 * WIDTH + 35: 20.0, 0: 0.0}
+        terrain = Grid(sites, {})
+        terrain.routes = {(0, 5): {"id": "0-5", "boat": boat, "cost": 40.0}}
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.terrain = terrain
+        history.people = {0: Settlement(0, 0, None, 60, 30)}
+        history.claims, history.ledger, history.heard = set(), [], {}
+        history.main = 1
+        history.land = np.ones(WIDTH * WIDTH, int)
+        history.land[[60 * WIDTH + 35, 65 * WIDTH + 35, 90 * WIDTH + 35]] = 2
+        history._taken = history._blocked = np.zeros(WIDTH * WIDTH, dtype=bool)
+        history.decade_flows = {(0, 5): {"food": 3.0}}
+        history.year = next(
+            y for y in range(10, 10**6, 10) if rng(terrain.seed, "drift", y, 0, 5).random() < 0.005
+        )
+        rows = {0: {"founders_out": 0.0, "foundation_cost": 0.0}}
+        landed = history.drift_landings(rows, [], dict.fromkeys(sites, 1.0))
+        self.assertEqual([d["destination"] for d in landed], [60 * WIDTH + 35])
+        survivors = 60 - history.people[0].households
+        self.assertTrue(3 <= survivors <= 8)
+        self.assertEqual(landed[0]["landing_provisions"], survivors)
+        self.assertEqual(history.ledger[-1]["details"]["cause"], "drift landing")
+        self.assertEqual(history.heard, {0: {60 * WIDTH + 35}})
+
+
+class IslandNewsTests(unittest.TestCase):
+    def test_news_travels_one_trade_link_per_decade(self):
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.used, history.service_routes_used = {(1, 2)}, {(2, 3)}
+        history.people = dict.fromkeys((1, 2, 3))
+        history.heard = {1: {99}}
+        history.spread_news()
+        self.assertEqual(history.heard, {1: {99}, 2: {99}})
+        history.spread_news()
+        self.assertEqual(history.heard[3], {99})
+
+    def test_a_coastal_town_voyage_finds_the_nearest_unknown_island(self):
+        terrain = Grid({0: 0.0, 20 * WIDTH + 5: 15.0, 90 * WIDTH + 5: 15.0}, {})
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.terrain, history.ledger, history.heard, history.voyages = terrain, [], {}, []
+        history.coastal = np.ones(WIDTH * WIDTH, dtype=bool)
+        history.island_sites = np.array([20 * WIDTH + 5, 90 * WIDTH + 5])
+        town = Settlement(0, 0, None, 130, 10)
+        history.year = next(
+            y for y in range(10, 10**6, 10) if rng(terrain.seed, "explore", y, 0).random() < 0.02
+        )
+        history.explore({0: town})
+        self.assertEqual(history.heard, {0: {20 * WIDTH + 5}})
+        self.assertEqual(history.ledger[-1]["type"], "exploring_voyage")
+        history.explore({0: Settlement(0, 0, None, 100, 10)})
+        self.assertEqual(len(history.voyages), 1)  # villages below town size never sail
 
 
 def tiny_record():

@@ -49,6 +49,7 @@ function roles(site, i) {
 
 function founding(site) {
   if(site.cause==="founding group")return "One of the founding groups in year 0.";
+  if(site.cause==="drift landing")return "Founded in "+site.founded+" by "+countLabel(Math.round(site.survivors),"household")+" from "+site.parent+" whose vessel went astray on a trade route and came ashore on this island.";
   let text="Founded in "+site.founded+" by households from "+site.parent;
   if(site.cause==="longer expedition")text+=" on a longer expedition of "+site.journey_cost.toFixed(1)+" travel units";
   if(site.island)text+=", across the sea to an island";
@@ -244,7 +245,7 @@ function initHistory(){
     legendEntry("travelLegend",label,{"--mark-color":color,"--mark-width":width+"px","--mark-style":dash?"dashed":"solid"});
   }
   for(const [name,color] of Object.values(livelihoods))legendEntry("roleLegend",name,{"background-color":color});
-  legendEntry("roleLegend","red edge: longer expedition or island",{"background-color":"#fff","border":"2px solid #a23f2b"});
+  legendEntry("roleLegend","red edge: longer expedition, island or drift landing",{"background-color":"#fff","border":"2px solid #a23f2b"});
   for(const [index,stage] of stages.entries()){
     const max=stages[index+1]?.min_households;
     const range=max===undefined?stage.min_households+"+":stage.min_households+"–"+(max-1);

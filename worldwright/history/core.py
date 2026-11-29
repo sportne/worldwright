@@ -34,7 +34,14 @@ FOOD_PER_FIELD = 13
 MIN_SHIPMENT = 0.025
 TOWN_HOUSEHOLDS = 125
 CITY_HOUSEHOLDS = 500
-RNG_CHANNELS = {"weather": 617, "geography": 2301, "founding": 2303, "stock": 2309}
+RNG_CHANNELS = {
+    "weather": 617,
+    "geography": 2301,
+    "founding": 2303,
+    "stock": 2309,
+    "drift": 2311,
+    "explore": 2313,
+}
 
 
 def rng(seed, kind, *keys):
@@ -1257,6 +1264,7 @@ class History:
                         quantity=quantity,
                         remaining=self.reserves[deposit],
                     )
+            self.decade_flows = flows
             newly = self.new_settlements(active, rows, environmental)
             for cell, site in active.items():
                 self.roles(cell, site, rows[cell], peers[cell])
