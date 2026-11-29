@@ -187,6 +187,97 @@ Against the expectations, only 71853's great plague reached more than half the p
 
 Against the expectations, the great plague crossed the region and took decades to recover from on two seeds of three, epidemics spread 20–42% further where 10–40% was expected, and abandonment doubled on one seed. *Decided:* the generator adopts trial 3's rules: epidemics along last decade's trade, service, migration, raid and refugee links, one great plague per history between years 600 and 900 that also passes between neighbours, and recurrences over the following 60 years. It reproduces the trial exactly on seeds 3170, 40411 and 71853. Plague is recorded as its own hazard. On the benchmark seeds plague killed 3,100–12,200 households, year-1000 households fell 6–11%, and generation time did not change. On review seed 2129 the great plague of 790 reached only 31 places, but a recurrence in 840 reached 527 of 753 and killed 12%. [Trial 1 plague map](../../runs/people-groups/disease1/plague.png) · [Trial 2 map](../../runs/people-groups/disease2/plague.png) · [Trial 3 map](../../runs/people-groups/disease3/plague.png) (workspace only)
 
+**Coalitions and conquest (conflict trial 4).** Raids in the generator are one village's party against its nearest foreign neighbour. Large war parties do not need a government: Turkana raids drew about 315 men from several settlements, and segmentary peoples massed their segments against other peoples ([survey](survey.md#conflict-and-political-organization)). A frozen trial on the current generator added allies. Each place of the raiders' people within 30 travel units joined with a 50% chance, and each place of the target's people within 30 units joined the defence with the same chance. Forces were a fifth of the households of each side, and losses fell on every contingent. A second variant added conquest: when a winning force was at least twice the defence, the target's survivors fled, and the surviving fighters settled the place for good. The join chance and force ratio are assumptions.
+
+| To year 1000 | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Raids won, current → coalitions | 151 of 283 → 176 of 326 | 273 of 503 → 250 of 481 | 378 of 695 → 307 of 680 |
+| Raid deaths: current, coalitions, conquest | 1,060, 3,542, 3,342 | 2,081, 5,032, 5,445 | 2,803, 7,949, 7,619 |
+| Conquests, settlers | 55, 3,866 | 113, 8,516 | 119, 8,548 |
+| Refugees: current, conquest | 1,660, 3,478 | 3,144, 5,956 | 4,302, 7,876 |
+| Places whose majority changed, 600 → 1000: current, conquest | 12, 18 | 39, 62 | 47, 61 |
+| Households in year 1000: current, conquest | 68,535, 71,337 | 96,607, 80,511 | 74,567, 70,721 |
+
+- **Coalitions mass on both sides:** a raid drew on average 5 places, and forces of 55–62 households met defences of 37–45. Because the defenders' kin also gathered, raids succeeded no more often, but deaths rose 2.4–3.3 times, since every contingent took losses.
+- **Conquest moves people, not frontiers:** 55–119 places were conquered per seed and 3,900–8,500 households settled them. But each people took about as much as it lost, so majority places per people stayed within 25 of the current history, and blocked villages changed by −6% to +3%. Conquest moves crowding around the region; it does not add land.
+- **Deaths and flight rise:** raid deaths reached 4.7–10.8% of year-1000 households with conquest, and refugees roughly doubled. On 40411 year-1000 households fell 17%.
+
+Against the expectations, coalitions were the expected size and frontiers barely moved, but raids did not succeed more often, conquest neither shifted territory by more than 30 places nor relieved crowding, and deaths reached 5–15% on two seeds. *Open:* whether to adopt coalitions or conquest, and whether lasting territorial change needs something that accumulates advantage, such as polities that keep what they take. [Conquest map](../../runs/people-groups/conflict4/conquests.png) (workspace only)
+
+**Polities (polity trial 1), a failure.** A frozen trial adapted Gavrilets, Anderson & Turchin's (2010) chiefly cycling to places, with its formulas checked against the paper's appendix ([survey](survey.md#conflict-and-political-organization)). Each place belonged to a polity tree with at most 6 subordinates per place, passing a fifth of its total households-as-resources to its superior. Each decade a chief's death let each direct subordinate break away with a 50% chance, subordinates could secede, and each chief could attack its weakest neighbouring polity within 30 travel units, with success probability Fᵢ / (Fᵢ + Fⱼ) and the paper's staged battles. Every battle killed a share of every place in both polities, 5% times the less likely outcome's probability. Places of one polity stopped raiding each other. A second variant made daughter villages join their sponsor's polity. The cost scale, loser effect and breakaway share are assumptions.
+
+| To year 1000 | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Wars, places conquered | 3,291, 6,769 | 4,647, 10,091 | 4,302, 9,062 |
+| War deaths | 16,548 | 28,225 | 26,978 |
+| Households in year 1000, current → polities | 68,535 → 37,771 | 96,607 → 47,126 | 74,567 → 40,070 |
+| Significant chiefdoms, average years significant | 284, 25 | 275, 28 | 288, 26 |
+| Largest polity's share of places after year 700 | 4–13% | 6–17% | 6–13% |
+| With colonies: polities in year 1000, largest | 1, 784 places | 4, 630 places | 13, 229 places |
+
+- **Chiefly cycling appeared:** about 280 significant chiefdoms formed per seed and stayed significant 25–28 years on average, up to 160–340 years, close to the paper's under 55–68. Polities took in places of other peoples: 20–55% of a large polity's places had another majority people.
+- **War killed half the region:** charging every battle to every place in both polities made large polities bleed with each of 30–45 wars a decade. Year-1000 households fell 45–51%, far beyond any historical estimate in the survey.
+- **Hierarchies became chains:** attaching conquered places under the nearest member with an open slot built trees 26–45 levels deep, where the paper's stay at 2–3.
+- **Polities did not form territories:** members of different polities interleaved across the map, and chief places clustered.
+- **Colonies merged everything:** with daughters joining their sponsor's polity, one polity held all 784 places of 3170 by year 1000.
+
+Against the expectations, chiefdoms formed and cycled as expected, polities crossed peoples, and raids fell by more than half. But war deaths were catastrophic, and colonies made polities follow peoples less, not more. *Open:* a second polity trial that charges war only to the places that fight, keeps hierarchies to two or three levels within a day's reach of the chief, and lets parts cut off from their chief secede, as the paper does. [Polity map](../../runs/people-groups/polity1/polities.png) (workspace only)
+
+**Polities over 3,000 years, and contiguous territories (polity trial 2).** At the creator's request, a frozen trial ran polity trial 1, daughters starting independent, to year 3000, alongside the current generator, and a variant added the paper's contiguity rule: a place with no chain of its polity's places, each within 30 travel units of the next, to its chief broke away with the places under it. Extending the run left the first 1,000 years exactly as in trial 1.
+
+| | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Households in year 3000: current, polities, contiguous | 182,382, 83,326, 81,656 | 224,116, 95,273, 94,340 | 181,837, 64,490, 71,360 |
+| War deaths 1000–3000: polities, contiguous | 535,014, 499,584 | 675,797, 689,571 | 587,276, 582,197 |
+| Significant chiefdoms to 3000, average years: polities, contiguous | 956, 31; 1,114, 33 | 958, 35; 1,119, 33 | 914, 32; 1,110, 31 |
+| Polities in year 3000: polities, contiguous | 17, 42 | 16, 36 | 53, 34 |
+| Largest polity in year 3000: polities, contiguous | 224, 88 places | 206, 192 places | 470, 176 places |
+| Places that broke away when cut off | – | – | 3,152; 3,072; 4,242 on the three seeds |
+
+- **A steady state of endless war:** after year 1000, wars killed about 3–4% of households every decade, and births refilled them. Households grew slowly but stayed at 35–56% of the current generator's from year 1500 on, while the current history kept growing.
+- **Cycling continued:** about 950 significant chiefdoms formed per seed without contiguity and 1,110 with it, each significant for 31–35 years on average and up to 320–570. No polity held more than half of a region for more than 40 years.
+- **Longer runs consolidated territory:** without contiguity, by year 3000 the largest polities held broad regions, up to 470 places, 53% of 71853.
+- **Contiguity made regional blocks, not small polities:** polities formed clearer territories, and 3,000–4,200 places broke away when cut off. On two seeds there were more and smaller polities in year 3000, but on 71853 fewer. The largest still held 10–23% of places at most century marks, and war deaths did not fall.
+
+Against the expectations, the longer run matched trial 1 to year 1000 and households stayed mostly within 40–60% of the current generator's, though they fell to 35% on 71853. Cycling continued, and no polity dominated for long. Contiguity did not keep polities below 10% of places or reduce war deaths. *Open:* war costs charged to every place, and hierarchies of 5–17 average levels, remain from trial 1. [Polity maps](../../runs/people-groups/polity2/polities.png) (workspace only)
+
+**Chiefdoms, kingdoms and empires (polity trial 3).** At the creator's go-ahead, a frozen trial replaced trial 1's open-ended trees with administration. Each decade a polity's structure was rebuilt from its places. The capital and each provincial seat governed a district of the polity's places within 30 travel units, about half a day, of at most 43 places in two levels. If the capital was a town, every other town in the polity became a seat, linked to the capital or another seat within 60 units, about a day. Places and towns that fit nowhere broke away. Polities without seats were chiefdoms, or city-states with a town capital; with seats they were kingdoms, and empires if two majority peoples each held at least 20% of their places. A ruler's death let each direct subordinate of the capital break away with a 50% chance, or 20% in a kingdom. Wars and secession followed trial 1. Two variants charged war either to every place of both polities or only to the place attacked and the attacker's places within 30 units of it. Chiefdoms have two levels of decision-making and states three or more ([Wright 1977](https://wiki.santafe.edu/images/4/4c/Wright_1977.pdf)), states reach beyond a day's round trip by delegating ([Spencer 2014](https://www.sociostudies.org/journal/articles/242734/)), and states before 1800 lasted about 200 years on average ([MOROS](https://pmc.ncbi.nlm.nih.gov/articles/PMC10691336/)). The kingdom breakaway chance is an assumption.
+
+| To year 3000 | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| First kingdom (year) | 870 | 910 | 810 |
+| Kingdoms formed, average and longest years as kingdoms | 2,140, 51, 760 | 2,298, 52, 600 | 1,888, 49, 740 |
+| Largest polity's highest share of places | 36% | 27% | 25% |
+| Kingdoms and empires in year 3000 | 54, 10 | 57, 14 | 46, 13 |
+| Households in year 3000: current, fighting places, every place | 182,382, 142,082, 119,704 | 224,116, 172,292, 147,597 | 181,837, 146,541, 127,929 |
+| War deaths: fighting places, every place | 137,801, 273,538 | 159,068, 293,950 | 140,993, 244,888 |
+
+Figures in the first four rows are for the fighting-places variant; every-place was similar.
+
+- **Kingdoms and empires formed on every seed:** the first kingdoms appeared around years 810–910, once towns grew, and by year 3000 each region held 46–57 kingdoms and 10–14 empires among about 200 polities.
+- **But they stayed small and short-lived:** kingdoms lasted about 50 years on average, up to 600–760. About 70% ended by breaking apart and most of the rest by conquest. The largest polity held at most 25–36% of a region, and only 16–32 decades out of 300 above 20%. In year 3000 the largest held 24–35 places, mostly towns serving as seats.
+- **Administration spared lives:** with war charged to fighting places, households reached 77–81% of the current generator's by year 3000, against 35–56% in polity trial 2. Even charging every place, small polities kept households at 66–70%.
+- **Endless small wars:** about 140–200 wars a decade, almost all between small neighbours.
+
+Against the expectations, kingdoms and empires formed on every seed and the largest polity sometimes held over 20% of a region. Kingdoms came a century or more later than expected and lasted about 50 years, not 100–300. With every-place costs households stayed higher than expected. *Open:* why kingdoms break apart so often, perhaps because a ruler's death tests every seat and subchief at once and every polity attacks a neighbour each decade, and whether the generator should adopt kingdoms. [Kingdom maps](../../runs/people-groups/polity3/polities.png) (workspace only)
+
+**Steadier kingdoms (polity trial 4).** At the creator's request, a frozen trial tested two reasons kingdoms might break apart, on polity trial 3's fighting-places variant. With *succession*, a kingdom's ruler's death caused a succession crisis only 30% of the time, and only a crisis let subordinates break away. With *pressure*, a polity attacked only if one of its villages was blocked that decade or its power was at least twice its weakest neighbour's. A third variant combined both. Father-to-son succession goes with longer reigns ([dynasties study](https://www.cambridge.org/core/product/5C02DCBEA731533340E3D6B144C32924/core-reader)), and Gavrilets, Anderson & Turchin found larger polities more stable with well-defined succession. The crisis chance and strength threshold are assumptions.
+
+| To year 3000: trial 3 → succession, pressure, both | 3170 | 40411 | 71853 |
+| --- | --- | --- | --- |
+| Average years as a kingdom | 51 → 60, 52, 61 | 52 → 66, 51, 66 | 49 → 64, 50, 58 |
+| Longest | 760 → 760, 740, 1,070 | 600 → 1,110, 640, 1,240 | 740 → 1,090, 510, 1,050 |
+| Wars | 42,192 → 36,790, 37,607, 32,446 | 58,714 → 54,069, 51,459, 42,513 | 55,557 → 49,534, 45,445, 41,040 |
+| Households in year 3000 | 142,082 → 143,823, 141,603, 142,901 | 172,292 → 177,645, 180,614, 184,209 | 146,541 → 147,951, 149,481, 152,551 |
+| Largest polity's most places | 73, 46, 51 with the three variants | 58, 89, 105 | 52, 41, 62 |
+
+- **Succession helped a little:** kingdoms lasted 58–66 years on average instead of about 50, and the longest over 1,000 years. Still 55–63% of kingdoms ended by breaking apart.
+- **Pressure barely reduced war:** wars fell only 11–18%, because nearly every polity had a blocked village or a much weaker neighbour once the land was full. Households rose by 0–5%, to 78–82% of the current generator's.
+- **Both together gave larger kingdoms:** the largest polity reached 51–105 places, and by year 3000 broad regional kingdoms showed on the map. No polity held more than 30% of a region for more than 5 decades.
+- **The average hides the large kingdoms:** a diagnostic on 3170 with both changes followed 1,822 kingdoms. 502 lasted 10 years or less, and kingdoms with a single seat lasted 20 years at the median, often flickering as a town crossed 125 households. The 131 kingdoms that ever held 10 or more seats lasted 142 years on average (median 90), and 19 of them 300 years or more, near the 200 years of historical states.
+
+Against the expectations, neither change reached its target on its own, and together they did not keep a polity above 30% of a region for 30 decades. Kingdoms of ten or more seats did last about as long as historical states. *Open:* whether to adopt polities with administration, settled succession and war under pressure, and whether the atlas should label only kingdoms with several seats. [Steadier kingdom maps](../../runs/people-groups/polity4/polities.png) (workspace only)
+
 **Why founding stops.** On the same seeds run to year 3000, foundings fell from 102–212 per 500 years before year 1000 to 0–4 in 1000–1499, then to almost none. The founding code works as written, but two rules run the region out of sites.
 
 - **Few candidate sites:** sites are chosen once, before people arrive, one per 8 km tile at most. A site needs fresh water within 2 km, flat ground, and enough starter food from open fields, pasture and fish. Only 28–33% of land tiles had one. About 30% of tiles lacked fresh water within 2 km, and 33–38% had too little open land, because 62–81% of cropland is wooded and wooded fields do not count. Existing villages clear woodland, but no village can be founded in it. The broad empty lowlands on the maps are mostly these wooded tiles.
