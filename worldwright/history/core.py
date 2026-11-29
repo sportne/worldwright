@@ -47,6 +47,7 @@ RNG_CHANNELS = {
     "drift": 2311,
     "explore": 2313,
     "scout": 2317,
+    "raid": 2333,
 }
 
 
@@ -458,6 +459,7 @@ class Settlement:
     previous_peak: float = 0.0
     last_foundation: int = -100
     flood_until: int = 0
+    abandoned_in: int = -1
 
 
 class History:
@@ -470,6 +472,9 @@ class History:
         self.snapshots = []
         self.used = set()
         self.service_before = set()
+        # Founding year and sponsor of each site's first village, later resettlements,
+        # and each new village's households and stores on arrival.
+        self.first, self.resettlements, self.starters = {}, {}, {}
         self.year = 0
         for cell in terrain.founders:
             self.found(cell, None, 12, 10)
@@ -502,6 +507,10 @@ class History:
             previous_households=people,
             previous_peak=people,
         )
+        if cell in self.people:
+            self.resettlements.setdefault(cell, []).append({"year": self.year, "parent": parent})
+        else:
+            self.first[cell] = (self.year, parent)
         self.people[cell] = site
         details = {}
         if parent is not None and candidate.kind != "open":
@@ -523,8 +532,10 @@ class History:
             field_cells=sorted(fields),
             cause="founding cohort" if parent is None else "provisioned daughter settlement",
             site_kind=candidate.kind,
+            resettled=cell in self.resettlements,
             **details,
         )
+        self.starters[cell] = (site.households, site.stocks)
         return site
 
     def active_pairs(self, active):
@@ -1134,6 +1145,7 @@ class History:
                 )
                 site.households = 0.0
                 site.abandoned = True
+                site.abandoned_in = self.year
                 self.claims.difference_update(site.fields)
                 site.fields.clear()
         for cell, site in active.items():
@@ -1234,8 +1246,8 @@ class History:
                     "stocks_before": 0.0,
                     "consumption": 0.0,
                     "unmet": 0.0,
-                    "starter_households": site.households if cell in newly else 0.0,
-                    "starter_provisions": site.stocks if cell in newly else 0.0,
+                    "starter_households": self.starters[cell][0] if cell in newly else 0.0,
+                    "starter_provisions": self.starters[cell][1] if cell in newly else 0.0,
                 }
             record = {
                 **row,
@@ -1384,11 +1396,12 @@ class History:
                 {
                     "id": a,
                     "cell": a,
-                    "founded": s.founded,
-                    "parent": s.parent,
+                    "founded": self.first[a][0],
+                    "parent": self.first[a][1],
                     "kind": self.terrain.candidates[a].kind,
+                    **({"resettlements": self.resettlements[a]} if a in self.resettlements else {}),
                 }
-                for a, s in sorted(self.people.items())
+                for a in sorted(self.people)
             ],
             "routes": [self.terrain.routes[key] for key in sorted(self.used)],
             "snapshots": self.snapshots,

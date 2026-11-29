@@ -84,6 +84,14 @@ def check_living(record, ocean):
                 assert shares is None or isclose(sum(shares), 1.0, abs_tol=1e-3)
             assert row["households"] == 0 or not row["abandoned"] or row["households"] < 1e-6
         census[snap["year"]] = rows
+    # Raids after founding can change a sponsor's households later in the same decade.
+    raided = {}
+    for e in record["events"]:
+        if e["type"] in ("raid", "place_seized"):
+            d = e["details"]
+            raided.setdefault(e["year"], set()).update(
+                {e["site"], d.get("raider"), d.get("refuge")}
+            )
     departures = 0
     for decision in record["founding_choice"]["decisions"]:
         for d in decision["departures"]:
@@ -91,8 +99,13 @@ def check_living(record, ocean):
                 census[decision["year"]][d["sponsor"]],
                 census[decision["year"]][d["destination"]],
             )
-            assert sites[d["destination"]]["parent"] == d["sponsor"]
-            assert isclose(sponsor["households"], d["households_after"], abs_tol=1e-6)
+            site = sites[d["destination"]]
+            assert site["parent"] == d["sponsor"] or {
+                "year": decision["year"],
+                "parent": d["sponsor"],
+            } in site.get("resettlements", [])
+            if d["sponsor"] not in raided.get(decision["year"], ()):
+                assert isclose(sponsor["households"], d["households_after"], abs_tol=1e-6)
             assert village["starter_households"] == d["households_before"] - d["households_after"]
             assert isclose(
                 d["stores_before"]
@@ -103,7 +116,9 @@ def check_living(record, ocean):
                 abs_tol=1e-9,
             )
             departures += 1
-    assert departures == sum(s["parent"] is not None for s in sites.values())
+    assert departures == sum(
+        (s["parent"] is not None) + len(s.get("resettlements", [])) for s in sites.values()
+    )
     final = [r for r in census[1000].values() if not r["abandoned"]]
     print(
         f"Seed {record['seed']} | {len(sites)} places founded | {len(final)} occupied in year 1000 | "

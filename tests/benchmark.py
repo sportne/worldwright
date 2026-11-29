@@ -30,6 +30,9 @@ SUMMARY = (
     "longer_foundings",
     "nearby_foundings",
     "drift_landings",
+    "raids",
+    "places_seized",
+    "resettlements",
 )
 
 
@@ -56,6 +59,9 @@ def summarise(record):
         "longer_foundings": len(longer),
         "nearby_foundings": sum(d["band"] == "nearby" for d in departures),
         "drift_landings": sum(d["band"] == "drift" for d in departures),
+        "raids": sum(e["type"] == "raid" for e in record["events"]),
+        "places_seized": sum(e["type"] == "place_seized" for e in record["events"]),
+        "resettlements": sum(len(s.get("resettlements", [])) for s in record["sites"]),
     }
 
 

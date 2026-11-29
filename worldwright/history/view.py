@@ -29,6 +29,7 @@ SITE_EVENTS = {
     "population_growth",
     "shock_impact",
     "exploring_voyage",
+    "raid",
 }
 
 
@@ -45,11 +46,11 @@ def history_view(record):
     """Return per-decade series, routes and site events small enough to embed in the atlas."""
     years = [snapshot["year"] for snapshot in record["snapshots"]]
     choice = record.get("founding_choice", {})
-    departures = {
-        d["destination"]: {**d, "year": decision["year"]}
-        for decision in choice.get("decisions", [])
-        for d in decision["departures"]
-    }
+    # A resettled site is described by the departure that first founded it.
+    departures = {}
+    for decision in choice.get("decisions", []):
+        for d in decision["departures"]:
+            departures.setdefault(d["destination"], {**d, "year": decision["year"]})
     routes = {route["id"]: route for route in record["routes"]}
     routes.update({route["id"]: route for route in choice.get("expedition_routes", [])})
     order = sorted(routes)
@@ -65,6 +66,8 @@ def history_view(record):
             site["kind"] = entry["kind"]
         if entry.get("kind") == "well":
             site["well_households"] = WELL_HOUSEHOLDS
+        if entry.get("resettlements"):
+            site["resettlements"] = [[r["year"], r["parent"]] for r in entry["resettlements"]]
         if entry["parent"] is None:
             site["cause"] = "founding group"
         elif departure is None:
@@ -148,4 +151,6 @@ def brief(event):
         return {"hazard": details.get("hazard")}
     if event["type"] == "settlement_founded":
         return {"parent": details.get("parent"), "cause": details.get("cause")}
+    if event["type"] == "raid":
+        return {"outcome": details.get("outcome"), "raider": details.get("raider")}
     return {}

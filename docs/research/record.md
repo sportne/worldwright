@@ -89,6 +89,57 @@ Two further frozen trials used the same seeds and ran to year 3000. Extending th
 
 *Decided:* the generator records descent, identity and marriage mixing under the trial 2 rules, as a layer that changes no decision, so that conflict can build on it. Marriage and assimilation now run as array steps over all places. With the people fields removed, the saved history for seed 2129 equals the one without the layer. In its year 1000, 218 of 783 places had mixed descent but only 26 had mixed identity. The layer costs about 1.2 seconds per world, and the history file grew by 4%. The atlas can colour places by the people they identify with, and lists each place's identity and descent. *Open:* new peoples need real separation, which today's histories rarely produce.
 
+**Where peoples meet.** A probe of the current history on seeds 3170, 40411 and 71853 counted places with a place of another majority people within 12 km. Trade links were too sparse to show contact, and food and work shortfalls stayed below 0.5% of households. From about year 600, peoples touched along clear frontiers. In year 1000, 78–146 frontier places held 9–15% of households, and each people had about 70–100 small groups cut off from its main body. Once the land filled, nearly every crowded village that wanted to found a daughter found no site: 478, 690 and 620 villages in year 1000, of which 56–105 sat on a frontier.
+
+**Raids (conflict trial 1).** A frozen trial let those blocked villages raid. Each decade a blocked village raided with a 10% chance, doubled in drought, choosing the nearest place of another people within 30 travel units. A raid succeeded with probability A / (A + 1.5 D) for raider and defender households A and D. Success killed 10% of the defenders, sent 25% of the rest fleeing to the nearest place of their own people, took half their stores and killed 2% of the raiders. Failure killed 5% of the raiders and 2% of the defenders. No land was seized. Prior work links harvest failure to war ([Zhang et al., 2011](https://pmc.ncbi.nlm.nih.gov/articles/PMC3198350)), defensive aggregation to 13th-century Mesa Verde depopulation ([Palonka, 2011](https://www.cambridge.org/core/books/defensive-architecture-and-the-depopulation-of-the-mesa-verde-region-utahcolorado-in-the-thirteenth-century-ad/9175B17D00C140553669D4FA3FD5FFD3)), and refugee movement to safe places along networks ([Flee](https://bura.brunel.ac.uk/bitstream/2438/19394/1/FullText.pdf)). Estimates of war's share of deaths in small-scale societies run from near zero to about 14% and are contested ([overview](https://ourworldindata.org/ethnographic-and-archaeological-evidence-on-violent-deaths)). No source gave raid sizes or losses, so those values are assumptions.
+
+| To year 1000 | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Raids, won | 333, 178 | 530, 276 | 803, 382 |
+| Places raided | 94 | 145 | 167 |
+| Killed, defenders + raiders | 886 + 842 | 1,301 + 1,186 | 2,469 + 2,216 |
+| Refugees | 1,615 | 2,386 | 4,142 |
+| Households in year 1000, without → with raids | 75,810 → 73,844 | 100,143 → 99,370 | 88,401 → 85,748 |
+
+- **Frontier raiding, from year 500:** raids began as the land filled and peaked in the 800s. They concentrated along frontiers, and each raided place was raided 3.5–4.8 times on average. Raids exceeded the expected 100–400 on two seeds.
+- **Raiders died almost as often as defenders:** losses scaled with the whole raiding village, often hundreds of households, rather than with a raiding party. This was a design flaw.
+- **Little lasting change:** raid deaths equalled 2.3–5.5% of year-1000 households, and year-1000 households fell 0.8–3.0%. Only 0–4 places were abandoned within 30 years of a raid. Almost every refugee found a place of their own people. Blocked villages fell by only 1–5%, because raids took no land. Majority territories differed by up to 24 places, mostly because the histories diverged.
+
+**Seizure and flight (conflict trial 2).** A second frozen trial kept trial 1 and changed three things. A fifth of the raiding village formed the party, which lost 5% on success and 20% on failure. A successful raid that left 12 households or fewer seized the place: the rest fled, and 8 raiding households settled it with the raiders' peoples. A place under 30 households that suffered a second successful raid within 30 years fled whole to the nearest larger place of its own people and was abandoned. Raiding parties range from 4–25 men who rarely die (Nyangatom) to about 315 warriors (Turkana) ([Mathew & Boyd](https://pmc.ncbi.nlm.nih.gov/articles/PMC8977660)), and highland Papua New Guinea clans still fight to take land ([DevPolicy](https://devpolicy.org/enga-tribal-violence-20240925/)). The party share and losses are assumptions.
+
+| To year 1000 | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Raids, won | 299, 156 | 481, 236 | 758, 359 |
+| Killed, defenders + raiders | 902 + 524 | 1,209 + 764 | 2,489 + 1,481 |
+| Places seized | 13 | 15 | 29 |
+| Places abandoned by flight | 14 | 30 | 43 |
+| Frontier places in year 1000, current → trial 2 | 78 → 80 | 129 → 82 | 146 → 77 |
+| Households in year 1000, current → trial 2 | 75,810 → 73,955 | 100,143 → 98,934 | 88,401 → 85,425 |
+
+- **Raiders still died often:** their deaths fell from 91–95% of the defenders' deaths in trial 1 to 58–63%, short of the expected half. About half of all raids failed, and each failure cost a fifth of a large village's party.
+- **Seizures moved places, not frontiers:** 13–29 places changed hands, but each people lost about as many as it took. Majority places at year 1000 differed from the current history by at most 16 for any people.
+- **Flight emptied the frontiers:** 14–43 places were abandoned by flight, and on two seeds frontier places fell by about half. Abandoned sites are never resettled, so raided frontiers became empty buffer zones. Refugees rose to 1,905–5,112 households, and almost all reached their own people.
+- **Little change in total:** year-1000 households fell 1.2–3.4%. Blocked villages fell only 1–5%, so raids still relieved little crowding.
+
+**Resettlement after 20 years.** At the creator's suggestion, a frozen trial let a site abandoned for any reason be settled again 20 years after abandonment, under the ordinary founding rules, with a new lineage from its sponsor. The wait is the creator's choice: reoccupation gaps range from decades to centuries ([King 2023](https://discovery.ucl.ac.uk/10183801/1/An%20archaeology%20of%20interruption%20%20Expulsion%20and%20hiatus%20in%20Southern%20Africa%20s%20long%20past.pdf)). Buffer zones between warring groups are documented, as between the Dakota and Chippewa (Hickerson 1965) and in [Southwestern no-man's lands](https://www.archaeologysouthwest.org/pdf/asw_29-1_Borck_No-Mans-Land.pdf), and they shrink as population density rises ([Golitko 2025](https://link.springer.com/article/10.1007/s10816-025-09760-2)). It ran on the current history and on conflict trial 2.
+
+| To year 1000 | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Resettled, without raids | 22 | 19 | 13 |
+| Resettled, with raids | 34 | 43 | 39 |
+| Places abandoned by flight, resettled | 10 of 22 | 21 of 32 | 20 of 47 |
+| Seized, trial 2 → with resettlement | 13 → 36 | 15 → 35 | 29 → 43 |
+| Frontier places: current, trial 2, with resettlement | 78, 80, 81 | 129, 82, 112 | 146, 77, 101 |
+
+- **Sites fill as soon as they open:** the median site stood empty exactly 20 years, because so many crowded villages want land. Without raids, abandoned sites at year 1000 fell by half or more, and households stayed within 1% of the current history.
+- **Buffer zones partly refill:** 43–66% of the places abandoned by flight were resettled by year 1000. Frontier places came back to within 20% of the current history on two seeds, and to 31% below it on 71853.
+- **Resettled hamlets are easy prey:** new villages of 8 households fall within reach of seizure, so seizures rose to 35–43 per seed. Raids stayed within 8% of trial 2.
+- **The raiders gain ground:** on 40411 and 71853, the raiders' people resettled more fled places than the people that fled, 14 against 7 and 12 against 8. On 3170 it was the reverse, 3 against 6. Majority places changed between year 600 and 1000 on 11–39 places.
+
+Against the expectations, resettlement without raids changed little, as expected, but buffer zones refilled less, raids did not rise, and the raiders' people took more of the refilled land than expected.
+
+*Decided:* the generator adopts raids with raiding parties, seizure and flight, and the 20-year resettlement of abandoned sites, exactly as tested. On seeds 3170, 40411 and 71853 it reproduces the trial's raids, seizures, flights, resettlements, households and places. The saved record keeps each site's first founding and lists its resettlements. Benchmark worlds had 79–615 raids and 21–55 resettlements, and generation time did not change measurably. As in the trial, drift landings use only island sites never settled, and a resettled village inherits the site's earlier raids and heard-of sites. On review seed 2129, sites that cannot hold a village were resettled again and again, two of them seven times, each abandoned after repeated losses. *Open:* whether a site that failed should stay empty longer, and whether new hamlets need protection near a frontier. [Trial 1 map](../../runs/people-groups/conflict1/raids.png) · [Trial 2 map](../../runs/people-groups/conflict2/raids.png) · [Resettlement map](../../runs/people-groups/conflict3/raids.png) (workspace only)
+
 **Why founding stops.** On the same seeds run to year 3000, foundings fell from 102–212 per 500 years before year 1000 to 0–4 in 1000–1499, then to almost none. The founding code works as written, but two rules run the region out of sites.
 
 - **Few candidate sites:** sites are chosen once, before people arrive, one per 8 km tile at most. A site needs fresh water within 2 km, flat ground, and enough starter food from open fields, pasture and fish. Only 28–33% of land tiles had one. About 30% of tiles lacked fresh water within 2 km, and 33–38% had too little open land, because 62–81% of cropland is wooded and wooded fields do not count. Existing villages clear woodland, but no village can be founded in it. The broad empty lowlands on the maps are mostly these wooded tiles.

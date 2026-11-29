@@ -44,6 +44,8 @@ VOYAGE_CHANCE = 0.02
 VOYAGE_KM = 200
 SCOUT_HOUSEHOLDS = 28
 SCOUT_CHANCE = 0.05
+# An abandoned site can be settled again this many years after it was abandoned.
+RESETTLE_YEARS = 20
 # Cell offsets closer than the minimum settlement spacing.
 _SPAN = np.arange(-MIN_DISTANCE, MIN_DISTANCE + 1)
 _DY, _DX = (d.ravel() for d in np.meshgrid(_SPAN, _SPAN, indexing="ij"))
@@ -144,7 +146,7 @@ class ChoiceHistory(ServiceHistory):
         """Grid masks of settled cells and of cells too close to an occupied place."""
         t = self.terrain
         taken = np.zeros(t.size, dtype=bool)
-        taken[list(self.people)] = True
+        taken[[c for c in self.people if not self.reopened(c)]] = True
         blocked = np.zeros(t.size, dtype=bool)
         if occupied:
             y, x = np.divmod(np.asarray(occupied, dtype=np.int64), t.width)
@@ -152,6 +154,13 @@ class ChoiceHistory(ServiceHistory):
             inside = (yy >= 0) & (yy < t.height) & (xx >= 0) & (xx < t.width)
             blocked[(yy * t.width + xx)[inside]] = True
         return taken, blocked
+
+    def reopened(self, cell):
+        """Whether a site was abandoned long enough ago to be settled again."""
+        site = self.people.get(cell)
+        return (
+            site is not None and site.abandoned and self.year - site.abandoned_in >= RESETTLE_YEARS
+        )
 
     def starter_food(self, cell, environment):
         c = self.terrain.candidates[cell]
@@ -267,7 +276,7 @@ class ChoiceHistory(ServiceHistory):
         for _, a, b, cost in sorted(proposals):
             if (
                 a in sent
-                or b in self.people
+                or (b in self.people and not self.reopened(b))
                 or b in newly
                 or any(self.terrain.dist(b, other) < MIN_DISTANCE for other in newly)
             ):

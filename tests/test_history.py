@@ -8,6 +8,12 @@ from scipy.sparse import block_diag, csr_matrix
 
 from worldwright.atlas import render
 from worldwright.history import charge, history_view, load_history, save_history, searches
+from worldwright.history.conflict import (
+    KILLED_ON_SUCCESS,
+    PARTY_KILLED_ON_FAILURE,
+    PARTY_SHARE,
+    ConflictHistory,
+)
 from worldwright.history.core import (
     CLEAR_WOODLAND,
     COHORT,
@@ -18,7 +24,13 @@ from worldwright.history.core import (
     Settlement,
     rng,
 )
-from worldwright.history.founding import DRAW_PASS, NEAR_LIMIT, SCOUT_CHANCE, ChoiceHistory
+from worldwright.history.founding import (
+    DRAW_PASS,
+    NEAR_LIMIT,
+    RESETTLE_YEARS,
+    SCOUT_CHANCE,
+    ChoiceHistory,
+)
 from worldwright.history.peoples import (
     MARRIAGE_EXCHANGE,
     PeopleHistory,
@@ -136,6 +148,7 @@ class DriftLandingTests(unittest.TestCase):
         history.terrain = terrain
         history.people = {0: Settlement(0, 0, None, 60, 30)}
         history.claims, history.ledger, history.heard = set(), [], {}
+        history.first, history.resettlements, history.starters = {}, {}, {}
         history.main = 1
         history.land = np.ones(WIDTH * WIDTH, int)
         history.land[[60 * WIDTH + 35, 65 * WIDTH + 35, 90 * WIDTH + 35]] = 2
@@ -216,6 +229,7 @@ class PioneerAndWellTests(unittest.TestCase):
         terrain.timber[[1, 2]] = True
         history = History.__new__(History)
         history.terrain, history.ledger, history.claims = terrain, [], set()
+        history.first, history.resettlements, history.starters = {}, {}, {}
         history.people = {0: Settlement(0, 0, None, 60, sponsor_stores)}
         history.year = 10
         site = history.found(9050, 0, COHORT, COHORT)
@@ -303,11 +317,81 @@ class PeopleTests(unittest.TestCase):
         history = PeopleHistory.__new__(PeopleHistory)
         history.terrain, history.ledger, history.claims, history.year = terrain, [], set(), 0
         history.people, history.descent, history.identity, history.peoples = {}, {}, {}, 2
+        history.first, history.resettlements, history.starters = {}, {}, {}
         history.found(9, None, 12, 10)
         history.identity[9] = np.array([0.2, 0.8])
         history.found(12, 9, COHORT, COHORT)
         np.testing.assert_allclose(history.descent[12], [0.0, 1.0])
         np.testing.assert_allclose(history.identity[12], [0.2, 0.8])
+
+
+class Draw:
+    """A seeded draw that always returns the same value."""
+
+    def __init__(self, value):
+        self.value = value
+
+    def random(self):
+        return self.value
+
+
+class ConflictTests(unittest.TestCase):
+    def history(self, sizes, peoples):
+        """Places 0, 10, 20... in a row, 10 travel units apart, with the given majorities."""
+        cells = [10 * k for k in range(len(sizes))]
+        routes = {a: {b: abs(a - b) * 1.0 for b in cells if b != a} for a in cells}
+        terrain = Grid(dict.fromkeys(cells, 20.0), routes)
+        history = ConflictHistory.__new__(ConflictHistory)
+        history.terrain, history.ledger, history.claims, history.year = terrain, [], set(), 500
+        history.won, history._majority = {}, {}
+        history.people = {
+            c: Settlement(c, 0, None, h, 10.0) for c, h in zip(cells, sizes, strict=True)
+        }
+        history.descent = {c: np.eye(2)[p] for c, p in zip(cells, peoples, strict=True)}
+        history.identity = {c: d.copy() for c, d in history.descent.items()}
+        return history
+
+    def test_a_failed_raid_costs_the_party_not_the_whole_village(self):
+        history = self.history([100, 40], [0, 1])
+        history.raid(0, 10, Draw(0.99))
+        self.assertAlmostEqual(
+            history.people[0].households, 100 - PARTY_KILLED_ON_FAILURE * PARTY_SHARE * 100
+        )
+        self.assertEqual(history.ledger[-1]["details"]["outcome"], "repelled")
+
+    def test_a_successful_raid_sends_refugees_to_their_own_people(self):
+        history = self.history([100, 40, 50], [0, 1, 1])
+        history.raid(0, 10, Draw(0.0))
+        details = history.ledger[-1]["details"]
+        self.assertEqual((details["outcome"], details["refuge"]), ("raided", 20))
+        self.assertAlmostEqual(details["killed"], KILLED_ON_SUCCESS * 40)
+        self.assertAlmostEqual(history.people[20].households, 50 + details["fled"])
+
+    def test_a_raid_that_leaves_a_hamlet_seizes_it(self):
+        history = self.history([100, 13, 50], [0, 1, 1])
+        history.raid(0, 10, Draw(0.0))
+        self.assertEqual(history.people[10].households, COHORT)
+        self.assertEqual(history.majority(10), 0)
+        self.assertEqual([e["type"] for e in history.ledger], ["place_seized", "raid"])
+
+    def test_a_small_place_raided_twice_within_30_years_flees_to_a_larger_kin_place(self):
+        history = self.history([100, 25, 10, 60], [0, 1, 1, 1])
+        history.won[10] = [480]
+        history.raid(0, 10, Draw(0.0))
+        self.assertTrue(history.people[10].abandoned)
+        self.assertEqual(history.people[10].abandoned_in, 500)
+        abandoned, raid = history.ledger
+        self.assertEqual(abandoned["details"]["cause"], "flight after repeated raids")
+        self.assertEqual(raid["details"]["outcome"], "fled")
+        self.assertGreater(history.people[30].households, 60)  # not the smaller place at 20
+
+    def test_an_abandoned_site_reopens_after_twenty_years(self):
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.people = {5: Settlement(5, 0, None, 0.0, 0.0, abandoned=True, abandoned_in=700)}
+        history.year = 700 + RESETTLE_YEARS - 10
+        self.assertFalse(history.reopened(5))
+        history.year = 700 + RESETTLE_YEARS
+        self.assertTrue(history.reopened(5))
 
 
 def tiny_record():

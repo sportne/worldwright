@@ -69,6 +69,7 @@ function founding(site) {
   text+=".";
   if(site.kind==="pioneer")text+=" The settlers cleared their first fields from woodland.";
   if(site.kind==="well")text+=" With no lake or river nearby, the village relies on a well that can supply at most "+countLabel(site.well_households,"household")+".";
+  for(const [year,parent] of site.resettlements ?? [])text+=" Resettled in "+year+" by households from "+parent+".";
   return text;
 }
 
@@ -87,7 +88,8 @@ function siteInfo(site) {
   const recent=living.events.filter(e=>e.site===site.id && e.year<=year && e.type!=="settlement_founded").slice(-5);
   if(recent.length){
     info.push("","Recent events");
-    for(const e of recent)info.push(e.year+" · "+e.type.replaceAll("_"," ")+(e.hazard?" ("+e.hazard.replaceAll("_"," ")+")":""));
+    const raidText={raided:"raided by",repelled:"repelled raiders from",seized:"seized by",fled:"fled after a raid by"};
+    for(const e of recent)info.push(e.year+" · "+(e.type==="raid"?raidText[e.outcome]+" "+e.raider:e.type.replaceAll("_"," ")+(e.hazard?" ("+e.hazard.replaceAll("_"," ")+")":"")));
   }
   return info.join("\n");
 }
