@@ -268,14 +268,20 @@ class Terrain:
         return self.travel[cell]
 
     def search_inputs(self):
+        if getattr(self, "_compact", None) is None:
+            self._compact = searches.compact(self.graph, self.cells, self.size, self.deposit_cells)
+        small, used, targets, ore_at = self._compact
         return (
-            self.graph,
+            small,
             self.crossings,
             self.cells,
             self.size,
             self.deposit_cells,
             self.search_limit,
             ROUTE_LIMIT,
+            used,
+            targets,
+            ore_at,
         )
 
     def store(self, result):

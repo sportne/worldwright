@@ -200,7 +200,11 @@ class SearchTests(unittest.TestCase):
         for a in range(3):
             land[a, a + 1] = land[a + 1, a] = 1.0
         graph = block_diag((csr_matrix(land), csr_matrix((4, 4)), csr_matrix((4, 4))), format="csr")
-        inputs = (graph, {}, np.arange(4), 4, np.array([3]), 2.5, 1.5)
+        cells, deposits = np.arange(4), np.array([3])
+        compacted = searches.compact(graph, cells, 4, deposits)
+        self.assertEqual(compacted[0].shape, (4, 4))  # only the walking layer has edges
+        small, used, targets, ore_at = compacted
+        inputs = (small, {}, cells, 4, deposits, 2.5, 1.5, used, targets, ore_at)
         cell, (far, costs), reachable, paths, ore = searches.search(inputs, 1)
         self.assertEqual((cell, far.tolist(), costs.tolist()), (1, [0, 2, 3], [1.0, 1.0, 2.0]))
         self.assertEqual(reachable, {0: 1.0, 2: 1.0})

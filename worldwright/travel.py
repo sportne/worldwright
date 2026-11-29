@@ -132,14 +132,21 @@ def travel_graph(f, hydro):
     ), cross
 
 
-def itinerary(start, end, parents, cross, cell_count):
+def itinerary(start, end, parents, cross, cell_count, node_ids=None):
+    """Follow search predecessors back from end, then describe the journey.
+
+    node_ids maps the search's node numbers to the full travel graph when the search
+    ran on a compacted copy of it.
+    """
     nodes = [end]
     while nodes[-1] != start:
         pred = int(parents[nodes[-1]])
         assert pred >= 0
         nodes.append(pred)
     nodes.reverse()
-    path = [start]
+    if node_ids is not None:
+        nodes = node_ids[nodes].tolist()
+    path = [nodes[0]]
     boat = []
     transfers = []
     crossings = []
