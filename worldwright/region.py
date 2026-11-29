@@ -98,7 +98,7 @@ def _generate(seed, dest):
         "moisture_ratio": moisture,
         "biome_id": biome,
     }
-    # The thousand-year history reads the same in-memory layers that were just saved.
+    # The settlement history reads the same in-memory layers that were just saved.
     record = regional_history(seed, geography, graph)
     lap("history")
     save_history(dest / "history.json.gz", record)
@@ -122,7 +122,7 @@ def _generate(seed, dest):
             "metres_per_native_unit": metres_per_unit,
             "river_threshold_km2": CHANNEL_AREA,
             "water_preset": "ordinary-atlas-1km-v1",
-            "settlement_history": "Decadal founding-choice history, years 0-1000. history.json.gz holds every census, route, event and founding decision.",
+            "settlement_history": "Decadal settlement history, years 0-1500. history.json.gz holds every census, route, event and founding decision.",
             "drainage": "Ordinary runoff on terrain D8 catchments with nested natural lake storage and spill. Filled drainage layers describe potential flow to the exterior.",
             "relief": settings,
             "runtime": {

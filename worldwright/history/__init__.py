@@ -8,6 +8,7 @@ from .core import Terrain
 from .disease import DiseaseHistory
 from .founding import ChoiceHistory, charge
 from .peoples import PeopleHistory
+from .polities import PolityHistory
 from .services import ServiceHistory
 from .view import history_view
 
@@ -16,6 +17,7 @@ __all__ = [
     "ConflictHistory",
     "DiseaseHistory",
     "PeopleHistory",
+    "PolityHistory",
     "ServiceHistory",
     "Terrain",
     "charge",
@@ -27,9 +29,9 @@ __all__ = [
 
 
 def regional_history(seed, layers, hydro):
-    """Run the founding-choice history, with its peoples, raids and disease, on a region."""
+    """Run the founding-choice history, with its peoples, raids, disease and polities."""
     terrain = Terrain(seed, layers, hydro)
-    record = DiseaseHistory(terrain).run()
+    record = PolityHistory(terrain).run()
     record["geography"] = terrain.shared_record()
     return record
 

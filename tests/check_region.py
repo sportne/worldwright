@@ -61,7 +61,8 @@ def check_living(record, ocean):
     width = ocean.shape[1]
     sites = {s["id"]: s for s in record["sites"]}
     years = [snap["year"] for snap in record["snapshots"]]
-    assert years == list(range(0, 1001, 10))
+    end = years[-1]
+    assert years == list(range(0, end + 1, 10))
     for site in sites.values():
         assert not ocean.flat[site["id"]]
         parent = sites.get(site["parent"])
@@ -84,7 +85,7 @@ def check_living(record, ocean):
                 assert shares is None or isclose(sum(shares), 1.0, abs_tol=1e-3)
             assert row["households"] == 0 or not row["abandoned"] or row["households"] < 1e-6
         census[snap["year"]] = rows
-    # Raids after founding can change a sponsor's households later in the same decade.
+    # Raids and wars after founding can change a sponsor's households later in the decade.
     raided = {}
     for e in record["events"]:
         if e["type"] in ("raid", "place_seized"):
@@ -92,6 +93,8 @@ def check_living(record, ocean):
             raided.setdefault(e["year"], set()).update(
                 {e["site"], d.get("raider"), d.get("refuge")}
             )
+        if e["type"] in ("war", "rebellion"):
+            raided.setdefault(e["year"], set()).update(e["details"]["struck"])
     departures = 0
     for decision in record["founding_choice"]["decisions"]:
         for d in decision["departures"]:
@@ -119,9 +122,9 @@ def check_living(record, ocean):
     assert departures == sum(
         (s["parent"] is not None) + len(s.get("resettlements", [])) for s in sites.values()
     )
-    final = [r for r in census[1000].values() if not r["abandoned"]]
+    final = [r for r in census[end].values() if not r["abandoned"]]
     print(
-        f"Seed {record['seed']} | {len(sites)} places founded | {len(final)} occupied in year 1000 | "
+        f"Seed {record['seed']} | {len(sites)} places founded | {len(final)} occupied in year {end} | "
         f"{sum(r['households'] for r in final):,.0f} households"
     )
 

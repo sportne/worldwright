@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +40,7 @@ from worldwright.history.peoples import (
     blend,
     marriage_partners,
 )
+from worldwright.history.polities import PolityHistory
 
 WIDTH = 100
 
@@ -393,6 +395,84 @@ class ConflictTests(unittest.TestCase):
         self.assertFalse(history.reopened(5))
         history.year = 700 + RESETTLE_YEARS
         self.assertTrue(history.reopened(5))
+
+
+class PolityTests(unittest.TestCase):
+    def history(self, sizes, routes, peoples=None):
+        """A polity of the given places with the first as its capital."""
+        terrain = Grid(dict.fromkeys(sizes, 20.0), routes)
+        history = PolityHistory.__new__(PolityHistory)
+        history.terrain = terrain
+        history.people = {c: Settlement(c, 0, None, h, 0.0) for c, h in sizes.items()}
+        history.parent, history.children, history.seats = {}, defaultdict(list), {}
+        history.pid, history.members_of, history._majority, history.vassals = {}, {}, {}, {}
+        history.identity = {c: np.eye(2)[(peoples or {}).get(c, 0)] for c in sizes}
+        capital = next(iter(sizes))
+        history.make(capital, list(sizes))
+        return history, capital
+
+    def test_a_town_capital_rules_other_towns_as_seats_and_each_centre_a_district(self):
+        # Capital 0 and town 50 are 40 units apart; place 60 is 40 from the town, within a
+        # kingdom's longer reach; 90 is 50 from the town, out of reach.
+        routes = {
+            0: {50: 40.0, 60: 70.0, 90: 89.0},
+            50: {0: 40.0, 60: 40.0, 90: 50.0},
+            60: {0: 70.0, 50: 40.0},
+            90: {0: 89.0, 50: 50.0},
+        }
+        history, capital = self.history({0: 200, 50: 150, 60: 20, 90: 20}, routes)
+        broke = history.rebuild(capital)
+        self.assertEqual(history.seats[0], {50})
+        self.assertEqual((history.parent[50], history.parent[60]), (0, 50))
+        self.assertEqual(broke, [[90]])
+        self.assertEqual(history.kind(0), "kingdom")
+
+    def test_a_taken_capital_becomes_a_vassal_seat_whatever_its_size(self):
+        # Village capital 0 takes the whole polity of village 50, which holds place 60.
+        routes = {0: {50: 40.0}, 50: {0: 40.0, 60: 20.0}, 60: {50: 20.0}}
+        history, capital = self.history({0: 60, 50: 40, 60: 20}, routes)
+        history.make(50, [50, 60])
+        history.absorb(0, [50, 60])
+        broke = history.rebuild(0)
+        self.assertEqual((history.vassals[0], history.seats[0], broke), ({50}, {50}, []))
+        self.assertEqual(
+            (history.role(50), history.parent[60], history.kind(0)), ("vassal", 50, "kingdom")
+        )
+
+    def test_a_much_weaker_neighbour_submits_without_battle(self):
+        terrain = Grid({0: 20.0, 50: 20.0}, {0: {50: 20.0}, 50: {0: 20.0}})
+        history = PolityHistory.__new__(PolityHistory)
+        history.terrain, history.ledger, history.year = terrain, [], 500
+        history.people = {
+            0: Settlement(0, 0, None, 200, 0.0, previous_peak=200),
+            50: Settlement(50, 0, None, 20, 0.0),
+        }
+        history.parent, history.children, history.seats = {}, defaultdict(list), {}
+        history.pid, history.members_of, history._majority, history.vassals = {}, {}, {}, {}
+        history.identity = {0: np.eye(2)[0], 50: np.eye(2)[1]}
+        history.total, history.total0 = {}, {}
+        for c in (0, 50):
+            history.make(c, [c])
+        history.year = next(
+            y for y in range(500, 10**6, 10) if rng(terrain.seed, "polity", y, 0, 2).random() < 0.9
+        )
+        history.war(0, blocked={0})
+        self.assertEqual(history.ledger[-1]["type"], "submission")
+        self.assertEqual((history.pid[50], history.people[50].households), (0, 20))
+
+    def test_a_village_capital_has_no_seats(self):
+        routes = {0: {50: 40.0}, 50: {0: 40.0}}
+        history, capital = self.history({0: 60, 50: 150}, routes)
+        broke = history.rebuild(capital)
+        self.assertEqual((history.seats[0], broke), (set(), [[50]]))
+        self.assertEqual(history.kind(0), "chiefdom")
+
+    def test_a_kingdom_of_two_peoples_is_an_empire_and_its_places_do_not_raid_each_other(self):
+        routes = {0: {50: 40.0, 60: 20.0}, 50: {0: 40.0, 60: 30.0}, 60: {0: 20.0, 50: 30.0}}
+        history, capital = self.history({0: 200, 50: 150, 60: 20}, routes, peoples={50: 1})
+        history.rebuild(capital)
+        self.assertEqual(history.kind(0), "empire")
+        self.assertFalse(history.may_raid(60, 50))
 
 
 class DiseaseTests(unittest.TestCase):

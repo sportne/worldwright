@@ -43,6 +43,10 @@ class ConflictHistory(PeopleHistory):
     def live(self, cell):
         return cell in self.people and not self.people[cell].abandoned
 
+    def may_raid(self, a, b):
+        """Whether village a may raid place b, beyond being a living foreign neighbour."""
+        return True
+
     def new_settlements(self, active, rows, environment):
         newly = super().new_settlements(active, rows, environment)
         self._majority = {}
@@ -61,6 +65,7 @@ class ConflictHistory(PeopleHistory):
                 and self.live(b)
                 and b not in raided
                 and self.majority(b) != own
+                and self.may_raid(a, b)
             )
             if not targets:
                 continue

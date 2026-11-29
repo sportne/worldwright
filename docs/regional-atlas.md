@@ -6,7 +6,7 @@ From the repository root, with the environment below active, run one command. It
 python -m worldwright generate --seed 42
 ```
 
-The default destination is `runs/atlas/42`. Use `--output <new-directory>` to choose another. Seeds range from 0 to 2147483647. Generation takes 25–45 seconds, most of it the settlement history. It writes to a new directory and publishes it once the data and atlas are ready. Add `--no-open` for a batch run.
+The default destination is `runs/atlas/42`. Use `--output <new-directory>` to choose another. Seeds range from 0 to 2147483647. Generation takes 45–70 seconds, most of it the settlement history. It writes to a new directory and publishes it once the data and atlas are ready. Add `--no-open` for a batch run.
 
 A saved `atlas.html` works offline on its own. To rebuild it after changing its presentation, run `python -m worldwright render runs/atlas/42`.
 
@@ -24,7 +24,7 @@ The first generation also builds the mesh that every seed shares, which adds abo
 
 ## What the atlas shows
 
-**Settlement history.** Drag the year slider, step a decade at a time, or press **Play**. The atlas opens in year 1000. Markers are sized by households and colored by each place's main food source that decade:
+**Settlement history.** Drag the year slider, step a decade at a time, or press **Play**. The atlas opens in year 1500. Markers are sized by households and colored by each place's main food source that decade:
 
 - A gold ring marks a market, mine or workshop.
 - A red edge marks a place founded by a longer expedition, on an island, or by survivors of a vessel that went astray.
@@ -52,6 +52,7 @@ Lines show trade routes used that decade. Select a place to see its founding, ho
 | Peoples | Each founding group starts a people. Every place records two shares over the peoples. Descent follows daughter villages and migrants, and identity then takes one step each decade towards the local majority. Linked places within 30 travel units exchange 10% of both each decade through marriage. Peoples change no decision except through raids. |
 | Raids | A crowded village that finds no site to found raids with a 10% chance each decade, doubled in drought, against the nearest place of another majority people within 30 travel units. A fifth of its households go. A raid succeeds with probability A / (A + 1.5 D), for raider and defender households A and D. Success kills 10% of the defenders, sends a quarter of the rest to the nearest place of their own people, and takes half the stores. A place left with 12 households or fewer is seized for 8 of the raiders' households, and a place under 30 households raided successfully twice within 30 years flees whole to a larger place of its own people. |
 | Disease | Each scheduled epidemic starts at the living place nearest its centre, within its radius, and spreads along the links places used in the previous decade: trade, services, migration, raids and refugees. Each link carries it with a 40% chance. One great plague per history arrives at a linked port in a decade between 600 and 900, crossing links with an 80% chance and passing to neighbours within 12 km with 50%, and kills 30–60% wherever it reaches. Smaller waves may return over the next 60 years, killing 10–20%. |
+| Polities | Every place belongs to a polity ruled from a capital. The capital, and in a kingdom each provincial seat, governs a district of the polity's places in at most two levels of six, within 30 travel units, or 45 in a polity with seats. A town capital makes the polity's other towns seats, linked within 60 travel units, and the capital of a whole polity taken in war or by submission becomes a vassal seat whatever its size. Each place passes a fifth of its households and tribute upward. Each decade a ruler may die, causing a crisis in which subordinates may break away, always in a chiefdom and 30% of the time in a kingdom. Subordinates may rebel. A polity with a blocked village, or at least twice as strong as its weakest neighbour, may attack it in stages, conquering border places up to the capital, with odds by power squared. A neighbour at least three times weaker submits without battle. Battles kill people at the place attacked and the attacker's places near it. Polities are chiefdoms, city-states, kingdoms with seats, or empires of several peoples. |
 | Abandonment | A place below 7 households for two decades is abandoned, and its households join nearby places. Any abandoned site can be settled again 20 years after it was abandoned. |
 | Size | Hamlets have up to 12 households, villages 13–34, large villages 35–124, towns 125–499, and cities 500 or more. |
 
@@ -64,7 +65,7 @@ The thresholds are working assumptions, not calibrated yields. [Experiments behi
 | `world.json` | Schema 5: seed, generator version, relief and climate settings, biome catalogue, coordinate frame and software versions |
 | `layers.npz` | Relief, metric elevation, filled drainage surface, ocean, water and lake masks, temperature, precipitation, moisture and biome IDs |
 | `rivers.json` | River reaches, junctions, discharge and lakes |
-| `history.json.gz` | Every decade's census for each place, including its descent and identity shares, routes and cargo, the event ledger, each founding decision with its alternatives, founders, deposits and hazards |
+| `history.json.gz` | Every decade's census for each place, including its descent and identity shares and its polity, routes and cargo, the event ledger, each founding decision with its alternatives, founders, deposits and hazards |
 | `atlas.html` | The self-contained atlas built from the files above |
 
 Check a saved region with `python tests/check_region.py runs/atlas/42`.

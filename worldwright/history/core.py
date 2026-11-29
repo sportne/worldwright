@@ -21,7 +21,7 @@ GEOGRAPHY_LAYERS = (
     "temperature_c",
     "moisture_ratio",
 )
-YEARS = range(0, 1001, 10)
+YEARS = range(0, 1501, 10)
 TILE = 8
 RADIUS = 7
 START_FIELDS = 3
@@ -49,6 +49,7 @@ RNG_CHANNELS = {
     "scout": 2317,
     "raid": 2333,
     "disease": 2339,
+    "polity": 2341,
 }
 
 

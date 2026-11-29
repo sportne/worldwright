@@ -19,14 +19,14 @@ from worldwright.region import generate  # noqa: E402
 
 SUMMARY = (
     "places_founded",
-    "occupied_1000",
-    "households_1000",
-    "town_size_1000",
-    "city_size_1000",
-    "abandoned_1000",
+    "occupied_end",
+    "households_end",
+    "town_size_end",
+    "city_size_end",
+    "abandoned_end",
     "first_longer_expedition",
     "first_island_founding",
-    "island_villages_1000",
+    "island_villages_end",
     "longer_foundings",
     "nearby_foundings",
     "drift_landings",
@@ -36,6 +36,10 @@ SUMMARY = (
     "great_plague_year",
     "plague_deaths",
     "epidemic_deaths",
+    "wars",
+    "submissions",
+    "kingdoms_end",
+    "largest_polity_end",
 )
 
 
@@ -58,14 +62,14 @@ def summarise(record):
     longer = [d["year"] for d in departures if d["band"] == "longer"]
     return {
         "places_founded": len(record["sites"]),
-        "occupied_1000": len(live),
-        "households_1000": round(sum(r["households"] for r in live)),
-        "town_size_1000": sum(125 <= r["households"] < 500 for r in live),
-        "city_size_1000": sum(r["households"] >= 500 for r in live),
-        "abandoned_1000": len(final["sites"]) - len(live),
+        "occupied_end": len(live),
+        "households_end": round(sum(r["households"] for r in live)),
+        "town_size_end": sum(125 <= r["households"] < 500 for r in live),
+        "city_size_end": sum(r["households"] >= 500 for r in live),
+        "abandoned_end": len(final["sites"]) - len(live),
         "first_longer_expedition": min(longer, default=None),
         "first_island_founding": min((d["year"] for d in departures if d["island"]), default=None),
-        "island_villages_1000": sum(r["id"] in island for r in live),
+        "island_villages_end": sum(r["id"] in island for r in live),
         "longer_foundings": len(longer),
         "nearby_foundings": sum(d["band"] == "nearby" for d in departures),
         "drift_landings": sum(d["band"] == "drift" for d in departures),
@@ -75,6 +79,10 @@ def summarise(record):
         "great_plague_year": record.get("disease", {}).get("great_plague_year"),
         "plague_deaths": round(deaths("plague")),
         "epidemic_deaths": round(deaths("epidemic")),
+        "wars": sum(e["type"] == "war" for e in record["events"]),
+        "submissions": sum(e["type"] == "submission" for e in record["events"]),
+        "kingdoms_end": sum(p["kind"] in ("kingdom", "empire") for p in final.get("polities", [])),
+        "largest_polity_end": max((p["places"] for p in final.get("polities", [])), default=None),
     }
 
 

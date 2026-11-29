@@ -1,0 +1,440 @@
+"""Polities: chiefdoms, city-states, kingdoms and empires.
+
+Every place belongs to a polity with a capital. Each decade a polity's structure is rebuilt
+from its places. The capital, and in a kingdom each provincial seat, governs a district of
+the polity's places within DISTRICT_COST travel units, about half a day, in at most two
+levels of SPAN places each. If the capital is a town, every other town in the polity
+becomes a seat, linked to the capital or to another seat within SEAT_COST, about a day.
+Places that fit nowhere break away. In a polity with seats, districts reach LONG_REACH,
+about three-quarters of a day. When a polity takes or receives the submission of a whole
+neighbour, the neighbour's capital becomes a vassal seat, whatever its size, and keeps
+governing its district. Each place passes a share THETA of its households and the tribute it
+receives to its superior, and a polity's power is its capital's total.
+
+Each decade a ruler may die, which in a chiefdom always lets subordinates break away and
+in a kingdom does so only in a succession crisis. Subordinates may secede. A polity under
+pressure, with a blocked village or a much weaker neighbour, may attack its weakest
+neighbour in stages, after Gavrilets, Anderson & Turchin (2010), with odds by power squared.
+A neighbour SUBMIT_RATIO times weaker submits without battle. Battles kill people only at the
+place attacked and the attacker's places near it. Places of one polity do not raid
+each other. The trials behind these rules are summarised in docs/research/record.md.
+"""
+
+import math
+from collections import Counter, defaultdict
+
+from .core import TOWN_HOUSEHOLDS, rng
+from .disease import DiseaseHistory
+
+THETA, SPAN = 0.2, 6
+# Win probability is power to ALPHA; attack and secession weigh costs DELTA by BETA.
+ALPHA, BETA, DELTA = 2.0, 1.0, 0.05
+# Loser effect: a defender's chance to repel falls by this share at each later stage.
+GAMMA = 0.2
+DISTRICT_COST, SEAT_COST = 30, 60
+# District reach in a polity with seats, where governors administer more than a chief.
+LONG_REACH = 45
+# A neighbour this many times weaker than an attacker submits without battle.
+SUBMIT_RATIO = 3.0
+DISTRICT_PLACES = SPAN + SPAN * SPAN
+# A ruler's death each decade, for 20 years in power on average.
+RULER_DEATH = 1 - math.exp(-10 / 20)
+SUCCESSION_CRISIS = 0.3
+BREAKAWAY = {"chiefdom": 0.5, "city-state": 0.5, "kingdom": 0.2, "empire": 0.2}
+PRESSURE_RATIO = 2.0
+INF = float("inf")
+
+
+class PolityHistory(DiseaseHistory):
+    def __init__(self, terrain):
+        self.pid, self.members_of = {}, {}
+        self.parent, self.children, self.seats = {}, defaultdict(list), {}
+        self.vassals = {}
+        self.total, self.total0 = {}, {}
+        self._polity_seen = 0
+        super().__init__(terrain)
+
+    # Membership
+    def cost(self, a, b):
+        return self.terrain.connections(a).get(b, INF)
+
+    def town(self, c):
+        return self.people[c].households >= TOWN_HOUSEHOLDS
+
+    def make(self, capital, cells):
+        """Make capital the head of a polity of cells, taking them from their polities."""
+        for c in cells:
+            old = self.pid.get(c)
+            if old is not None and old in self.members_of:
+                self.members_of[old].discard(c)
+            self.pid[c] = capital
+        self.members_of[capital] = set(cells) | {capital}
+        self.pid[capital] = capital
+
+    def leave(self, c):
+        """A place leaves its polity; a capital that leaves frees all its places."""
+        p = self.pid.get(c)
+        if p is None:
+            return
+        if p == c:
+            members = self.members_of.pop(p, set())
+            self.pid.pop(c, None)
+            for m in sorted(members - {c}):
+                if self.live(m):
+                    self.make(m, [m])
+        else:
+            self.pid.pop(c, None)
+            if p in self.members_of:
+                self.members_of[p].discard(c)
+            self.parent.pop(c, None)
+
+    def found(self, cell, parent, people, provisions):
+        site = super().found(cell, parent, people, provisions)
+        if cell in self.pid:
+            self.leave(cell)
+        self.make(cell, [cell])
+        return site
+
+    def polities(self):
+        return sorted(p for p in self.members_of if self.live(p) and self.pid.get(p) == p)
+
+    def may_raid(self, a, b):
+        return self.pid.get(a) != self.pid.get(b)
+
+    # Structure
+    def rebuild(self, p):
+        """Districts and seats from membership. Returns the groups that break away."""
+        members = sorted(c for c in self.members_of.get(p, ()) if self.live(c))
+        for c in members:
+            self.parent.pop(c, None)
+            self.children.pop(c, None)
+        self.seats[p] = set()
+        if p not in members:
+            return []
+        self.parent[p] = None
+        member_set = set(members)
+        vassals = {v for v in self.vassals.get(p, ()) if v in member_set and v != p}
+        self.vassals[p] = vassals
+        candidates = [
+            c for c in members if c != p and (c in vassals or (self.town(p) and self.town(c)))
+        ]
+        centres, seat_parent, loose = [p], {}, []
+        if candidates:
+            placed, kids = {p}, Counter()
+            pending = sorted(candidates, key=lambda t: (self.cost(p, t), t))
+            progress = True
+            while pending and progress:
+                progress, rest = False, []
+                for t in pending:
+                    options = sorted(
+                        (self.cost(q, t), q)
+                        for q in placed
+                        if kids[q] < SPAN and self.cost(q, t) <= SEAT_COST
+                    )
+                    if options:
+                        q = options[0][1]
+                        seat_parent[t] = q
+                        kids[q] += 1
+                        placed.add(t)
+                        progress = True
+                    else:
+                        rest.append(t)
+                pending = rest
+            loose = pending
+            centres = [p, *seat_parent]
+        reach = LONG_REACH if seat_parent else DISTRICT_COST
+        district = {k: [] for k in centres}
+        others = sorted(
+            (c for c in members if c not in district and c not in loose),
+            key=lambda c: (-self.people[c].households, c),
+        )
+        unplaced = []
+        for c in others:
+            options = sorted(
+                (self.cost(k, c), k)
+                for k in centres
+                if len(district[k]) < DISTRICT_PLACES and self.cost(k, c) <= reach
+            )
+            if options:
+                district[options[0][1]].append(c)
+            else:
+                unplaced.append(c)
+        width = self.terrain.width
+        for k, places in district.items():
+            subs = places[:SPAN]
+            for s in subs:
+                self.parent[s] = k
+                self.children[k].append(s)
+            load = Counter()
+            for v in places[SPAN:]:
+                vy, vx = divmod(v, width)
+                s = min(
+                    (s for s in subs if load[s] < SPAN),
+                    key=lambda s: (math.hypot(s // width - vy, s % width - vx), s),
+                )
+                load[s] += 1
+                self.parent[v] = s
+                self.children[s].append(v)
+        for t, q in seat_parent.items():
+            self.parent[t] = q
+            self.children[q].append(t)
+        self.seats[p] = set(seat_parent)
+        groups = {t: [t] for t in loose}
+        alone = []
+        for c in unplaced:
+            options = sorted(
+                (self.cost(t, c), t) for t in loose if self.cost(t, c) <= DISTRICT_COST
+            )
+            if options:
+                groups[options[0][1]].append(c)
+            else:
+                alone.append(c)
+        return list(groups.values()) + [[c] for c in alone]
+
+    def settle(self, p):
+        """Rebuild a polity, and every group that breaks away from it."""
+        queue = [p]
+        while queue:
+            q = queue.pop()
+            for group in self.rebuild(q):
+                self.make(group[0], group)
+                if len(group) > 1:
+                    queue.append(group[0])
+                else:
+                    self.parent[group[0]] = None
+                    self.children.pop(group[0], None)
+
+    def subtree(self, c):
+        out, stack = [], [c]
+        while stack:
+            x = stack.pop()
+            out.append(x)
+            stack.extend(self.children.get(x, ()))
+        return out
+
+    def split(self, c):
+        """A subordinate leaves with the places under it, as a new polity."""
+        group = self.subtree(c)
+        old = self.pid[c]
+        self.make(c, group)
+        self.settle(old)
+        self.settle(c)
+
+    def totals(self, p):
+        for x in reversed(self.subtree(p)):
+            site = self.people[x]
+            kids = self.children.get(x, ())
+            self.total[x] = site.households + THETA * sum(self.total[k] for k in kids)
+            self.total0[x] = max(site.households, site.previous_peak) + THETA * sum(
+                self.total0[k] for k in kids
+            )
+
+    def kind(self, p):
+        if self.seats.get(p):
+            peoples = Counter(self.majority(c) for c in self.members_of[p])
+            n = len(self.members_of[p])
+            return "empire" if sum(v / n >= 0.2 for v in peoples.values()) >= 2 else "kingdom"
+        return "city-state" if self.town(p) else "chiefdom"
+
+    def role(self, c):
+        p = self.pid.get(c)
+        if p == c:
+            return "capital"
+        if c in self.seats.get(p, ()):
+            return "vassal" if c in self.vassals.get(p, ()) else "seat"
+        return "place"
+
+    def battle(self, attacker, target, c, struck=None):
+        """Kill a share c of the place attacked and of the attacker's places near it.
+
+        Places that lost households are added to struck.
+        """
+        near = [m for m in self.members_of[attacker] if self.cost(m, target) <= DISTRICT_COST]
+        lost = 0.0
+        for x in {target, *near}:
+            if self.live(x):
+                lost += self.people[x].households * c
+                self.people[x].households *= 1 - c
+                if struck is not None:
+                    struck.add(x)
+        return lost
+
+    # The decade's politics, after founding and raids
+    def new_settlements(self, active, rows, environment):
+        newly = super().new_settlements(active, rows, environment)
+        self.politics()
+        return newly
+
+    def cleanup(self):
+        """Abandoned places leave their polity; seized places start anew."""
+        changed = set()
+        for e in self.ledger[self._polity_seen :]:
+            if e["type"] in ("settlement_abandoned", "place_seized"):
+                changed.add(e["site"])
+        self._polity_seen = len(self.ledger)
+        for c in sorted(changed):
+            self.leave(c)
+            if self.live(c):
+                self.make(c, [c])
+
+    def politics(self):
+        self.cleanup()
+        for p in self.polities():
+            self.settle(p)
+        self.total, self.total0 = {}, {}
+        for p in self.polities():
+            self.totals(p)
+        self.successions()
+        self.secessions()
+        self.total, self.total0 = {}, {}
+        for p in self.polities():
+            self.settle(p)
+            self.totals(p)
+        blocked = {s["sponsor"] for s in self.decisions[-1]["sponsors"] if s["choice"] == "stay"}
+        for i in self.polities():
+            if self.pid.get(i) == i and self.live(i):
+                self.war(i, blocked)
+
+    def successions(self):
+        for p in self.polities():
+            kids = sorted(self.children.get(p, ()))
+            if not kids:
+                continue
+            kind = self.kind(p)
+            draw = rng(self.terrain.seed, "polity", self.year, p, 0)
+            if draw.random() >= RULER_DEATH:
+                continue
+            if kind in ("kingdom", "empire") and draw.random() >= SUCCESSION_CRISIS:
+                continue
+            left = []
+            for s in kids:
+                if draw.random() < BREAKAWAY[kind] and self.pid.get(s) == p:
+                    self.split(s)
+                    left.append(s)
+            self.event("succession_crisis", p, polity_kind=kind, broke_away=left)
+
+    def secessions(self):
+        """Subordinates of each capital, judged on the decade's starting powers."""
+        for p in self.polities():
+            for s in sorted(self.children.get(p, ())):
+                if self.pid.get(s) != p or s not in self.total or p not in self.total:
+                    continue
+                fs, fr = self.total[s], self.total[p] - THETA * self.total[s]
+                pr = fr**ALPHA / (fr**ALPHA + fs**ALPHA)
+                draw = rng(self.terrain.seed, "polity", self.year, s, 1)
+                attempt = (1 - pr) * math.exp(-BETA * DELTA * pr) * fs / self.total0[s]
+                if draw.random() >= attempt:
+                    continue
+                master = draw.random() < pr
+                struck = set()
+                deaths = self.battle(p, s, DELTA * (1 - pr) if master else DELTA * pr, struck)
+                if not master:
+                    self.split(s)
+                self.event(
+                    "rebellion",
+                    s,
+                    polity=p,
+                    succeeded=not master,
+                    deaths=deaths,
+                    struck=sorted(struck),
+                )
+
+    def absorb(self, i, cells):
+        """Polity i takes cells. The capital of any whole polity taken becomes a vassal seat."""
+        cells = list(cells)
+        whole = {
+            c
+            for c in cells
+            if self.pid.get(c) == c
+            and len(self.members_of.get(c, ())) >= 2
+            and self.members_of[c] <= set(cells)
+        }
+        self.vassals.setdefault(i, set()).update(whole)
+        for c in cells:
+            if self.pid.get(c) in self.members_of:
+                self.members_of[self.pid[c]].discard(c)
+            self.pid[c] = i
+            self.members_of[i].add(c)
+
+    def war(self, i, blocked):
+        mine = self.members_of[i]
+        border = sorted(
+            {
+                b
+                for m in mine
+                for b, cost in self.terrain.connections(m).items()
+                if cost <= DISTRICT_COST and b not in mine and b in self.pid and self.live(b)
+            }
+        )
+        if not border:
+            return
+        rivals = {self.pid[b] for b in border}
+        for q in rivals | {i}:
+            if q not in self.total:
+                self.totals(q)
+        j = min(rivals, key=lambda r: (self.total[r], r))
+        # Only a polity with a blocked village, or one at least twice as strong, goes to war.
+        if not mine & blocked and self.total[i] < PRESSURE_RATIO * self.total[j]:
+            return
+        fi, fj = self.total[i], self.total[j]
+        p = fi**ALPHA / (fi**ALPHA + fj**ALPHA)
+        draw = rng(self.terrain.seed, "polity", self.year, i, 2)
+        if draw.random() >= p * math.exp(-BETA * DELTA * (1 - p)) * fi / self.total0[i]:
+            return
+        if fi >= SUBMIT_RATIO * fj:
+            places = sorted(self.members_of[j])
+            self.absorb(i, places)
+            self.members_of.pop(j, None)
+            self.settle(i)
+            self.event("submission", j, overlord=i, places=len(places))
+            self.totals(i)
+            return
+        target = max(
+            (b for b in border if self.pid[b] == j), key=lambda b: (self.total.get(b, 0.0), -b)
+        )
+        lost, last, stage, struck = 0.0, None, 0, set()
+        while True:
+            if draw.random() >= (1 - p) * (1 - GAMMA) ** stage:
+                lost += self.battle(i, target, DELTA * (1 - p), struck)
+                last = target
+                if self.parent.get(target) is None:
+                    break
+                target, stage = self.parent[target], stage + 1
+            else:
+                lost += self.battle(i, target, DELTA * p, struck)
+                break
+        taken = []
+        if last is not None:
+            taken = self.subtree(last) if last != j else sorted(self.members_of[j])
+            self.absorb(i, taken)
+            if last == j:
+                self.members_of.pop(j, None)
+            self.settle(i)
+            if j in self.members_of and self.pid.get(j) == j:
+                self.settle(j)
+        self.event(
+            "war",
+            j,
+            attacker=i,
+            places_taken=len(taken),
+            annexed=last == j,
+            deaths=lost,
+            struck=sorted(struck),
+        )
+        for q in {i, j}:
+            if q in self.members_of and self.pid.get(q) == q and self.live(q):
+                self.totals(q)
+
+    # Record
+    def capture(self, rows, flows, extracted, newly):
+        super().capture(rows, flows, extracted, newly)
+        snapshot = self.snapshots[-1]
+        for row in snapshot["sites"]:
+            if not row["abandoned"] and row["id"] in self.pid:
+                row["polity"] = self.pid[row["id"]]
+                row["polity_role"] = self.role(row["id"])
+        snapshot["polities"] = [
+            {"capital": p, "kind": self.kind(p), "places": len(self.members_of[p])}
+            for p in self.polities()
+            if len(self.members_of[p]) >= 2
+        ]

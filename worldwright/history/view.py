@@ -1,4 +1,4 @@
-"""Reduce a saved thousand-year history to what the atlas draws for each decade."""
+"""Reduce a saved settlement history to what the atlas draws for each decade."""
 
 from .core import WELL_HOUSEHOLDS
 from .founding import NEAR_LIMIT
@@ -30,7 +30,13 @@ SITE_EVENTS = {
     "shock_impact",
     "exploring_voyage",
     "raid",
+    "war",
+    "rebellion",
+    "succession_crisis",
+    "submission",
 }
+POLITY_KINDS = ["chiefdom", "city-state", "kingdom", "empire"]
+POLITY_ROLES = {"place": 0, "seat": 1, "capital": 2, "vassal": 3}
 
 
 def tenth(value):
@@ -87,11 +93,18 @@ def history_view(record):
             key = f"{min(cell, departure['sponsor'])}-{max(cell, departure['sponsor'])}"
             if key in index and (longer or departure["island"]):
                 site["journey"] = index[key]
-        site.update({name: [] for name in SERIES}, roles=[], identity=[], descent=[])
+        site.update(
+            {name: [] for name in SERIES},
+            roles=[],
+            identity=[],
+            descent=[],
+            polity=[],
+            polity_role=[],
+        )
         position[cell] = len(sites)
         sites.append(site)
 
-    active = []
+    active, polities = [], []
     for snapshot in record["snapshots"]:
         present = set()
         for row in snapshot["sites"]:
@@ -102,10 +115,18 @@ def history_view(record):
             site["roles"].append(sum(bit for name, bit in ROLE_BITS.items() if row.get(name)))
             for name in ("identity", "descent"):
                 site[name].append(percent(row.get(name)))
+            site["polity"].append(row.get("polity"))
+            site["polity_role"].append(POLITY_ROLES.get(row.get("polity_role")))
         for site in sites:
             if site["id"] not in present:
-                for name in (*SERIES, "roles", "identity", "descent"):
+                for name in (*SERIES, "roles", "identity", "descent", "polity", "polity_role"):
                     site[name].append(None)
+        polities.append(
+            [
+                [p["capital"], POLITY_KINDS.index(p["kind"]), p["places"]]
+                for p in snapshot.get("polities", [])
+            ]
+        )
         active.append(
             sorted(
                 {
@@ -142,6 +163,8 @@ def history_view(record):
             {"cell": d["cell"], "mineral": d["mineral"]} for d in geography.get("deposits", [])
         ],
         "peoples": record.get("peoples", []),
+        "polity_kinds": POLITY_KINDS,
+        "polities": polities,
     }
 
 
@@ -153,4 +176,12 @@ def brief(event):
         return {"parent": details.get("parent"), "cause": details.get("cause")}
     if event["type"] == "raid":
         return {"outcome": details.get("outcome"), "raider": details.get("raider")}
+    if event["type"] == "war":
+        return {"attacker": details.get("attacker"), "taken": details.get("places_taken")}
+    if event["type"] == "rebellion":
+        return {"polity": details.get("polity"), "succeeded": details.get("succeeded")}
+    if event["type"] == "submission":
+        return {"overlord": details.get("overlord"), "places": details.get("places")}
+    if event["type"] == "succession_crisis":
+        return {"lost": len(details.get("broke_away", []))}
     return {}

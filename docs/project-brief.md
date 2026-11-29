@@ -46,4 +46,4 @@ Python is the expected starting language. Native kernels, another language's gen
 | 3 — Modular lore | Compatible identities, shared histories, and attributed accounts |
 | 4 — 3D realization | A downstream compiler realizes selected world data as explorable terrain |
 
-The sequence is provisional. Interactive editing, feature locking, selective regeneration, more extensive historical simulation, multiple spaces, and optional local models remain future possibilities. The offline regional atlas includes relief, ordinary water, annual climate, biomes and a thousand-year settlement history. See the [research record](research/record.md) for what has been tried and decided.
+The sequence is provisional. Interactive editing, feature locking, selective regeneration, more extensive historical simulation, multiple spaces, and optional local models remain future possibilities. The offline regional atlas includes relief, ordinary water, annual climate, biomes and a 1,500-year settlement history. See the [research record](research/record.md) for what has been tried and decided.

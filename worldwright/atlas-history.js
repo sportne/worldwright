@@ -7,6 +7,19 @@ const livelihoods = {crop:["farming","#bc6619"], grazing:["herding","#74448c"], 
 const peoples = living.peoples ?? [];
 const peopleColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#5c6b73","#d17aa5","#7a5c3e"];
 const peopleName = k => "People "+String.fromCharCode(65+k);
+const polityKinds = living.polity_kinds ?? [];
+const polityYears = living.polities ?? [];
+const polityColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#d17aa5","#7a5c3e","#1b998b","#f46036","#5c6b73"];
+const polityCache = {};
+function politiesAt(i){
+  if(!polityCache[i]){
+    const list=[...(polityYears[i] ?? [])].sort((a,b)=>b[2]-a[2]||a[0]-b[0]);
+    const byCapital=Object.fromEntries(list.map(([c,k,n])=>[c,{kind:polityKinds[k],places:n}]));
+    const colour=Object.fromEntries(list.slice(0,polityColors.length).map(([c],n)=>[c,polityColors[n]]));
+    polityCache[i]={list,byCapital,colour};
+  }
+  return polityCache[i];
+}
 const travelStyles = {
   trail: {label:"Trade route used this decade", color:"#8a4b70", width:1.1},
   boat: {label:"Boat passage", color:"#204d78", width:1.6, dash:"4 2"},
@@ -84,12 +97,25 @@ function siteInfo(site) {
     info.push("Local food this decade · "+Object.entries(livelihoods).map(([good,[name]])=>name+" "+site[good][i].toFixed(1)).join(" · "));
     info.push("Food imports "+site.imports[i].toFixed(1)+" · exports "+site.exports[i].toFixed(1)+" · stores "+site.stocks[i].toFixed(1));
     if(site.identity?.[i])info.push("Identifies as "+sharesText(site.identity[i])+" · descends from "+sharesText(site.descent[i]));
+    const capital=site.polity?.[i];
+    const polity=capital!=null?politiesAt(i).byCapital[capital]:null;
+    if(polity){
+      const role=site.polity_role[i];
+      const where=role===2?"Capital of a "+polity.kind:(role===1?"Provincial seat of the "+polity.kind:role===3?"Vassal seat of the "+polity.kind:"Part of the "+polity.kind)+" ruled from "+capital;
+      info.push(where+" · "+countLabel(polity.places,"place"));
+    }
   }
   const recent=living.events.filter(e=>e.site===site.id && e.year<=year && e.type!=="settlement_founded").slice(-5);
   if(recent.length){
     info.push("","Recent events");
     const raidText={raided:"raided by",repelled:"repelled raiders from",seized:"seized by",fled:"fled after a raid by"};
-    for(const e of recent)info.push(e.year+" · "+(e.type==="raid"?raidText[e.outcome]+" "+e.raider:e.type.replaceAll("_"," ")+(e.hazard?" ("+e.hazard.replaceAll("_"," ")+")":"")));
+    const describe=e=>e.type==="raid"?raidText[e.outcome]+" "+e.raider
+      :e.type==="war"?"attacked by the polity of "+e.attacker+(e.taken?", losing "+countLabel(e.taken,"place"):", and held")
+      :e.type==="rebellion"?(e.succeeded?"broke away from ":"rebelled against ")+e.polity
+      :e.type==="submission"?"submitted to the polity of "+e.overlord+" with "+countLabel(e.places,"place")
+      :e.type==="succession_crisis"?"succession crisis"+(e.lost?", "+countLabel(e.lost,"subordinate")+" broke away":"")
+      :e.type.replaceAll("_"," ")+(e.hazard?" ("+e.hazard.replaceAll("_"," ")+")":"");
+    for(const e of recent)info.push(e.year+" · "+describe(e));
   }
   return info.join("\n");
 }
@@ -167,8 +193,10 @@ function villageMarker(site, i){
     }
     const main=mainLivelihood(site,i);
     const edge=site.island||site.cause==="longer expedition"?"#a23f2b":"white";
-    const people=$("placeColour").value==="people"?majorityPeople(site,i):null;
-    const fill=people!==null?peopleColors[people%peopleColors.length]:main?livelihoods[main][1]:"#4b5c51";
+    const mode=$("placeColour").value;
+    const people=mode==="people"?majorityPeople(site,i):null;
+    const fill=mode==="polity"?(politiesAt(i).colour[site.polity?.[i]] ?? "#a8a79e")
+      :people!==null?peopleColors[people%peopleColors.length]:main?livelihoods[main][1]:"#4b5c51";
     svgMark(group,"circle",{r:radius,fill,stroke:edge,"stroke-width":site.island?1.1:.7});
   }
   svgMark(group,"circle",{r:4,fill:"transparent"});
@@ -218,6 +246,12 @@ function showHistory(){
     countLabel(active.length,"trade route")+" used this decade"];
   const ruins=visible.length-live.length;
   if(ruins)lines.push(countLabel(ruins,"abandoned site"));
+  if(polityYears.length){
+    const count=Object.fromEntries(polityKinds.map(k=>[k,0]));
+    for(const [,k] of polityYears[i] ?? [])count[polityKinds[k]]++;
+    lines.push(countLabel(count.kingdom,"kingdom")+" · "+countLabel(count.empire,"empire")+" · "+countLabel(count["city-state"],"city-state")+" · "+countLabel(count.chiefdom,"chiefdom"));
+  }
+  if($("placeColour").value==="polity")colourLegend();
   $("historySummary").textContent=lines.join("\n");
   const choice=$("placeChoice"), prior=choice.value;
   choice.replaceChildren(new Option("Choose a place or route",""));
@@ -256,6 +290,10 @@ function colourLegend(){
   $("roleLegend").replaceChildren();
   if($("placeColour").value==="people"){
     for(const p of peoples)legendEntry("roleLegend",peopleName(p.id)+" · founding group at "+p.founder,{"background-color":peopleColors[p.id%peopleColors.length]});
+  }else if($("placeColour").value==="polity"){
+    const {list,colour}=politiesAt(yearIndex());
+    for(const [c,k,n] of list.slice(0,polityColors.length))legendEntry("roleLegend",capitalize(polityKinds[k])+" ruled from "+c+" · "+countLabel(n,"place"),{"background-color":colour[c]});
+    legendEntry("roleLegend","other polities and independent places",{"background-color":"#a8a79e"});
   }else{
     for(const [name,color] of Object.values(livelihoods))legendEntry("roleLegend",name,{"background-color":color});
   }
@@ -277,6 +315,7 @@ function initHistory(){
   }
   colourLegend();
   $("placeColourRow").hidden=!peoples.length;
+  $("placeColour").querySelector('option[value="polity"]').hidden=!polityYears.length;
   $("placeColour").onchange=()=>{colourLegend();showHistory();};
   for(const [index,stage] of stages.entries()){
     const max=stages[index+1]?.min_households;
