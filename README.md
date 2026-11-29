@@ -24,7 +24,7 @@ Use `python -m ruff format .` to apply formatting and `python -m ruff check --fi
 - [Project objectives](docs/project-brief.md) and [open questions](docs/open-questions.md)
 - [Atlas commands and rules](docs/regional-atlas.md)
 - [Experiments, findings and decisions](docs/research/record.md) and the [prior-work survey](docs/research/survey.md)
-- [Next session](docs/next-session.md)
+- [Next session](docs/next-session.md) and [backlog](docs/backlog.md)
 
 The repository tracks the generator, its tests and the lasting record of decisions. Research runs and working scripts stay in the untracked `runs/` and `experiments/` folders.
 

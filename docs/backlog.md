@@ -1,0 +1,26 @@
+# Backlog
+
+Things to look into later, in no fixed order. When one is picked up, check prior work first, and record what was learned and decided in the [research record](research/record.md).
+
+## Climate and biomes
+
+- **Deserts and polar environments.** Tried so far: dry steppe, alpine terrain and a cold-north, warm-south gradient. Open: true deserts, tundra and polar landscapes.
+- **Swamps and marshes.** Open: wetlands where the ground stays saturated or floods regularly, even inside a forest or grassland region.
+- **Tropical rainforest and jungle.** The atlas has warm forest and humid warm forest. Open: a distinctly tropical rainforest, and what makes a place feel like dense jungle at ground level.
+- **Seasons and regional climate variety.** Tried: seeded climate, moisture and exaggerated latitude effects. Open: seasonal temperature, rainfall and freezing cycles.
+
+## Settlement history
+
+- **Independent settlement and migration.** Villagers now choose among staying, settling nearby or a longer expedition. On 9022 they settled the island once the mainland within reach was full. Open: how sensitive that is to how far villages look, what they keep, and what they know. See the [next session](next-session.md).
+- **Conflict, institutions and refuge.** Open: political, religious and economic disputes that change who controls land or crossings, interrupt trade, displace communities, and give people reasons to found new settlements.
+- **Innovation and economic change.** Tried: mines opening and deposits running out. Open: techniques discovered and spreading between communities, and a once-ordinary resource becoming valuable as a result.
+- **Disease and boom–bust histories.** Epidemics and local collapses already occur. Open: disease spreading along travel routes, and wider booms or prolonged declines across several connected towns.
+- **Trails evolving into roads.** The earlier four-phase atlas turned trails used by three trade routes into cheaper roads. That went with it. Route costs in the history never change. Open: worn trails and built roads that grow with traffic and change who trades with whom.
+- **Famine and changing harvests.** Harvests vary by weather and hazards each decade, and shortages already push households to move. Open: famine and longer-term rises or falls in productivity as drivers of migration, including harvest trouble in one place for a set time, land going out of use and coming back, and annual harvests with storage instead of decades.
+- **Money, wealth and power.** Trade is tracked only as goods and labor. Open: what money as an abstraction reveals about a settlement's wealth and power, and how that affects migration, movement and the consolidation of labor. This includes migrants arriving from outside the region, since today emigrants simply leave.
+- **Abandonment.** A place is emptied after two decades below seven households, and abandoned sites are never resettled. Open: whether that rule is right, how sensitive the histories are to it, and when people should return to an old site.
+
+## Lore and exploration
+
+- **Cultures and connected lore.** Open: shared histories, customs, institutions, legends and mysteries that link several places, and communities that remember the same event differently.
+- **Ground-level exploration and 3D realization.** Local terrain prototypes were viewed earlier, and their tooling has since been removed. Open: how different biomes feel to travel through, whether some terrain needs exaggeration, and how a downstream game turns the resolved world into an explorable landscape.
