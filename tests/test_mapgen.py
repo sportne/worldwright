@@ -60,3 +60,19 @@ LAND_9001 = "b3ea880ba5c5b6c3795deb3a511520e763de1a894f7f1221d071fcab73339959"
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MeshCacheTests(unittest.TestCase):
+    def test_saved_mesh_loads_with_the_same_arrays(self):
+        import tempfile
+        from pathlib import Path
+
+        m = small_mesh(80)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "mesh.npz"
+            m.save(path)
+            loaded = mapgen.Mesh.load(path)
+        for name in mapgen.CACHED:
+            np.testing.assert_array_equal(getattr(loaded, name), getattr(m, name))
+        np.testing.assert_array_equal(loaded.locate(mapgen.RASTER), m.locate(mapgen.RASTER))
+        np.testing.assert_array_equal(loaded.centroids, m.centroids)

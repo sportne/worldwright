@@ -14,7 +14,10 @@ and hash-int, and the 2D simplex noise follows the simplex-noise package
 
 import heapq
 import math
+import os
+import tempfile
 from functools import cache
+from pathlib import Path
 
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -38,6 +41,20 @@ MOUNTAIN_SLOPE = 16
 RAIN = {"raininess": 0.9, "rain_shadow": 0.5, "evaporation": 0.5}
 RIVER_FLOW = 0.2
 MASK = 0xFFFFFFFF
+RASTER = 512
+# Bump when the mesh construction changes so stale caches are ignored.
+MESH_CACHE = f"mesh-v1-{MESH_SEED}-{SPACING}-{MOUNTAIN_SPACING}-{RASTER}.npz"
+CACHED = (
+    "points",
+    "triangles",
+    "neighbors",
+    "region_start",
+    "region_neighbors",
+    "boundary_t",
+    "peaks",
+    "peak_hops",
+    "pixel_triangles",
+)
 
 
 def hash_int(x):
@@ -213,15 +230,11 @@ class Mesh:
         tri = Delaunay(points)
         self.triangles = tri.simplices.astype(np.int64)
         self.neighbors = tri.neighbors.astype(np.int64)
-        self.centroids = points[self.triangles].mean(axis=1)
-        self.locate = tri.find_simplex
-        self.transform = tri.transform
+        self.pixel_triangles = tri.find_simplex(pixel_centres(RASTER)).astype(np.int64)
+        self._derived()
         n = len(points)
         corners = self.triangles.ravel()
         owners = np.repeat(np.arange(len(self.triangles)), 3)
-        self.region_triangles = coo_matrix(
-            (np.ones(corners.size), (corners, owners)), shape=(n, len(self.triangles))
-        ).tocsr()
         edges = np.concatenate([self.triangles[:, [0, 1]], self.triangles[:, [1, 2]]])
         edges = np.concatenate([edges, self.triangles[:, [2, 0]]])
         edges = np.unique(np.sort(edges, axis=1), axis=0)
@@ -242,10 +255,71 @@ class Mesh:
         )
         self.peak_hops = dijkstra(graph.tocsr(), indices=self.peaks, unweighted=True, min_only=True)
 
+    def _derived(self):
+        self.centroids = self.points[self.triangles].mean(axis=1)
+        corners = self.triangles.ravel()
+        owners = np.repeat(np.arange(len(self.triangles)), 3)
+        self.region_triangles = coo_matrix(
+            (np.ones(corners.size), (corners, owners)),
+            shape=(len(self.points), len(self.triangles)),
+        ).tocsr()
+
+    def locate(self, size):
+        if size == RASTER:
+            return self.pixel_triangles
+        return Delaunay(self.points).find_simplex(pixel_centres(size)).astype(np.int64)
+
+    def save(self, path):
+        arrays = {name: getattr(self, name) for name in CACHED}
+        fd, temp = tempfile.mkstemp(dir=path.parent, suffix=".npz")
+        os.close(fd)
+        try:
+            np.savez(temp, exterior=self.exterior, **arrays)
+            os.replace(temp, path)
+        finally:
+            Path(temp).unlink(missing_ok=True)
+
+    @classmethod
+    def load(cls, path):
+        m = cls.__new__(cls)
+        with np.load(path, allow_pickle=False) as saved:
+            for name in CACHED:
+                setattr(m, name, saved[name])
+            m.exterior = int(saved["exterior"])
+        m._derived()
+        return m
+
+
+def pixel_centres(size):
+    y, x = np.indices((size, size))
+    return np.stack(((x + 0.5) * EXTENT / size, (y + 0.5) * EXTENT / size), axis=-1).reshape(-1, 2)
+
+
+def cache_dir():
+    root = os.environ.get("WORLDWRIGHT_CACHE")
+    return Path(root) if root else Path.home() / ".cache" / "worldwright"
+
 
 @cache
 def mesh():
-    """The shared mesh used by every seed: boundary, mountain peak and fill points."""
+    """The shared mesh used by every seed, built once and then read from the local cache."""
+    path = cache_dir() / MESH_CACHE
+    if path.is_file():
+        try:
+            return Mesh.load(path)
+        except (OSError, KeyError, ValueError):
+            pass
+    m = build_mesh()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        m.save(path)
+    except OSError:
+        pass
+    return m
+
+
+def build_mesh():
+    """Boundary, mountain peak and fill points on the fixed mesh seed."""
     random = rand_float(MESH_SEED)
     inner, outer = boundary_points(SPACING * math.sqrt(2))
     mountains = poisson_fill(inner, MOUNTAIN_SPACING, 30, random)
@@ -372,14 +446,21 @@ def height_raster(m, elevation_r, elevation_t, receiver, channel, size=512):
     """Sample the folded ridge-and-valley surface at the centre of each 1 km cell."""
     folds = ELEVATION["mountain_folds"]
     folded = (1.0 - folds * np.sqrt(np.maximum(0, elevation_t.astype(float)))) * elevation_t
-    y, x = np.indices((size, size))
-    pixel = np.stack(((x + 0.5) * EXTENT / size, (y + 0.5) * EXTENT / size), axis=-1).reshape(-1, 2)
-    t = m.locate(pixel)
+    pixel = pixel_centres(size)
+    t = m.locate(size)
     if (t < 0).any():
         raise ValueError("Mesh does not cover the raster")
-    T = m.transform[t]
-    bary = np.einsum("nij,nj->ni", T[:, :2], pixel - T[:, 2])
-    bary = np.column_stack([bary, 1 - bary.sum(axis=1)])
+    a, b, c = (m.points[m.triangles[t, k]] for k in range(3))
+    det = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+    w0 = (
+        (b[:, 1] - c[:, 1]) * (pixel[:, 0] - c[:, 0])
+        + (c[:, 0] - b[:, 0]) * (pixel[:, 1] - c[:, 1])
+    ) / det
+    w1 = (
+        (c[:, 1] - a[:, 1]) * (pixel[:, 0] - c[:, 0])
+        + (a[:, 0] - c[:, 0]) * (pixel[:, 1] - c[:, 1])
+    ) / det
+    bary = np.column_stack([w0, w1, 1 - w0 - w1])
     opposite = bary.argmin(axis=1)
     rows = np.arange(len(t))
     corner = m.triangles[t]

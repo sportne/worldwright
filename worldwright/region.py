@@ -2,12 +2,13 @@
 
 import json
 import platform
+import time
 
 import numpy as np
 import scipy
 
 from .climate import climate_settings, regional_climate
-from .history import regional_history, save_history
+from .history import regional_history, save_history, searches
 from .hydrology import drainage
 from .mapgen import relief
 from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
@@ -22,8 +23,28 @@ def write_json(path, value):
 
 
 def generate(seed, dest):
+    """Generate a region into dest and return the seconds spent in each stage."""
+    # The history's search workers start now and are ready by the time it begins.
+    started = searches.start()
+    try:
+        return _generate(seed, dest)
+    finally:
+        if started:
+            searches.stop()
+
+
+def _generate(seed, dest):
+    timings = {}
+    clock = [time.perf_counter()]
+
+    def lap(stage):
+        now = time.perf_counter()
+        timings[stage] = now - clock[0]
+        clock[0] = now
+
     climate = climate_settings(seed)
     raw, rain, sites, settings = relief(seed, climate["wind_angle_deg"], WIDTH)
+    lap("relief")
     if not np.isfinite(raw).all():
         raise ValueError("Incomplete relief raster")
     heights = raw.astype(np.float64)
@@ -47,8 +68,10 @@ def generate(seed, dest):
     runoff = runoff_from_rain(precipitation, terrain)
     water = natural_water(terrain, ocean, runoff)
     graph = ordinary_network(water, ocean, CHANNEL_AREA)
+    lap("water")
     wet = ocean | (water["lake_id"] >= 0)
     temperature, moisture, biome = regional_climate(climate, terrain, precipitation, wet)
+    lap("climate")
     np.savez_compressed(
         dest / "layers.npz",
         native_relief=raw,
@@ -65,6 +88,7 @@ def generate(seed, dest):
         contributing_km2=area,
         basin=basin,
     )
+    lap("layers")
     geography = {
         "elevation_m": terrain,
         "water": wet,
@@ -75,7 +99,9 @@ def generate(seed, dest):
         "biome_id": biome,
     }
     # The thousand-year history reads the same in-memory layers that were just saved.
-    save_history(dest / "history.json.gz", regional_history(seed, geography, graph))
+    record = regional_history(seed, geography, graph)
+    lap("history")
+    save_history(dest / "history.json.gz", record)
     write_json(dest / "rivers.json", graph)
     write_json(
         dest / "world.json",
@@ -106,3 +132,5 @@ def generate(seed, dest):
             },
         },
     )
+    lap("save")
+    return timings

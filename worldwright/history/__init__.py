@@ -31,7 +31,7 @@ def regional_history(seed, layers, hydro):
 def save_history(path, record):
     text = json.dumps(record, allow_nan=False, separators=(",", ":"), default=_plain)
     # A fixed timestamp keeps the compressed file identical across repeat runs.
-    with gzip.GzipFile(path, "wb", compresslevel=6, mtime=0) as target:
+    with gzip.GzipFile(path, "wb", compresslevel=3, mtime=0) as target:
         target.write(text.encode("utf-8"))
 
 

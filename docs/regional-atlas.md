@@ -6,7 +6,7 @@ From the repository root, with the environment below active, run one command. It
 python -m worldwright generate --seed 42
 ```
 
-The default destination is `runs/atlas/42`. Use `--output <new-directory>` to choose another. Seeds range from 0 to 2147483647. Generation takes about six minutes, most of it the settlement history. It writes to a new directory and publishes it once the data and atlas are ready. Add `--no-open` for a batch run.
+The default destination is `runs/atlas/42`. Use `--output <new-directory>` to choose another. Seeds range from 0 to 2147483647. Generation takes 15–20 seconds, most of it the settlement history. It writes to a new directory and publishes it once the data and atlas are ready. Add `--no-open` for a batch run.
 
 A saved `atlas.html` works offline on its own. To rebuild it after changing its presentation, run `python -m worldwright render runs/atlas/42`.
 
@@ -19,6 +19,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
+
+The first generation also builds the mesh that every seed shares, which adds about 17 seconds. It is saved as a 30 MB file in `~/.cache/worldwright`. Set `WORLDWRIGHT_CACHE` to use another folder. The history runs its travel searches in up to eight background processes. Set `WORLDWRIGHT_WORKERS=1` to run everything in one process. That gives the same files, more slowly. `python tests/benchmark.py --out times.json` times each stage on three fixed seeds.
 
 ## What the atlas shows
 

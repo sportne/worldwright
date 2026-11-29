@@ -1,0 +1,98 @@
+"""Time region generation on fixed seeds and summarise what each history produced.
+
+Usage: python tests/benchmark.py --out bench.json [--seeds 9022 9001 41] [--baseline old.json]
+Regions are generated into a temporary folder and deleted afterwards.
+"""
+
+import argparse
+import json
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from worldwright.atlas import render  # noqa: E402
+from worldwright.history import load_history  # noqa: E402
+from worldwright.region import generate  # noqa: E402
+
+SUMMARY = (
+    "places_founded",
+    "occupied_1000",
+    "households_1000",
+    "town_size_1000",
+    "city_size_1000",
+    "abandoned_1000",
+    "first_longer_expedition",
+    "first_island_founding",
+    "island_villages_1000",
+    "longer_foundings",
+    "nearby_foundings",
+)
+
+
+def summarise(record):
+    final = record["snapshots"][-1]
+    live = [r for r in final["sites"] if not r["abandoned"]]
+    departures = [
+        {**d, "year": x["year"]}
+        for x in record["founding_choice"]["decisions"]
+        for d in x["departures"]
+    ]
+    island = {d["destination"] for d in departures if d["island"]}
+    longer = [d["year"] for d in departures if d["band"] == "longer"]
+    return {
+        "places_founded": len(record["sites"]),
+        "occupied_1000": len(live),
+        "households_1000": round(sum(r["households"] for r in live)),
+        "town_size_1000": sum(125 <= r["households"] < 500 for r in live),
+        "city_size_1000": sum(r["households"] >= 500 for r in live),
+        "abandoned_1000": len(final["sites"]) - len(live),
+        "first_longer_expedition": min(longer, default=None),
+        "first_island_founding": min((d["year"] for d in departures if d["island"]), default=None),
+        "island_villages_1000": sum(r["id"] in island for r in live),
+        "longer_foundings": len(longer),
+        "nearby_foundings": sum(d["band"] == "nearby" for d in departures),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seeds", nargs="+", type=int, default=[9022, 9001, 41])
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--baseline", type=Path)
+    args = parser.parse_args()
+    results = {}
+    for seed in args.seeds:
+        with tempfile.TemporaryDirectory() as folder:
+            region = Path(folder)
+            start = time.perf_counter()
+            timings = generate(seed, region)
+            t = time.perf_counter()
+            render(region)
+            timings["render"] = time.perf_counter() - t
+            timings["total"] = time.perf_counter() - start
+            summary = summarise(load_history(region / "history.json.gz"))
+        results[seed] = {
+            "seconds": {k: round(v, 2) for k, v in timings.items()},
+            "summary": summary,
+        }
+        print(seed, results[seed]["seconds"], flush=True)
+        print(seed, summary, flush=True)
+    args.out.write_text(json.dumps(results, indent=2) + "\n")
+    if args.baseline:
+        old = json.loads(args.baseline.read_text())
+        for seed, new in results.items():
+            before = old.get(str(seed))
+            if not before:
+                continue
+            a, b = before["seconds"]["total"], new["seconds"]["total"]
+            print(f"\n{seed}: {a:.1f} s -> {b:.1f} s ({a / b:.1f}x)")
+            for key in SUMMARY:
+                x, y = before["summary"][key], new["summary"][key]
+                print(f"  {key:26s} {x!s:>8} -> {y!s:>8}{'' if x == y else '  *'}")
+
+
+if __name__ == "__main__":
+    main()

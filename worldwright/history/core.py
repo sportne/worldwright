@@ -1,14 +1,15 @@
 """Decadal settlement history resolved from a region's terrain, food and travel."""
 
+import threading
 from collections import defaultdict
 from dataclasses import dataclass, field
 
 import numpy as np
 from scipy import ndimage as ndi
-from scipy.sparse.csgraph import dijkstra
 
 from ..resources import CARD, food_resources, mineral_deposits, settlement_fields
-from ..travel import itinerary, travel_graph
+from ..travel import travel_graph
+from . import searches
 
 GEOGRAPHY_LAYERS = (
     "elevation_m",
@@ -100,6 +101,10 @@ class Terrain:
         self.travel = {}
         self.routes = {}
         self.ore_access = {}
+        # One bounded search per place serves trade (ROUTE_LIMIT) and any longer reach.
+        self.search_limit = ROUTE_LIMIT
+        self.far = {}
+        self.pending = {}
         self.shocks = self.make_shocks(fields)
         self.shocks_by_year = {
             year: [
@@ -254,32 +259,100 @@ class Terrain:
 
     def connections(self, cell):
         if cell not in self.travel:
-            cost, parent = dijkstra(
-                self.graph, indices=cell, limit=ROUTE_LIMIT, return_predecessors=True
-            )
-            mixed = cost[self.cells + 2 * self.size] < cost[self.cells]
-            ends = self.cells + mixed * 2 * self.size
-            reachable = {}
-            for i in np.flatnonzero((cost[ends] > 0) & np.isfinite(cost[ends])):
-                other = int(self.cells[i])
-                price = float(cost[ends[i]])
-                key = pair(cell, other)
-                if key not in self.routes:
-                    path = itinerary(cell, int(ends[i]), parent, self.crossings, self.size)
-                    self.routes[key] = {
-                        "id": route_id(key),
-                        "a": cell,
-                        "b": other,
-                        "cost": price,
-                        **path,
-                    }
-                reachable[other] = price
-            self.travel[cell] = reachable
-            dry_ore = cost[self.deposit_cells]
-            self.ore_access[cell] = {
-                int(self.deposit_cells[i]): float(dry_ore[i]) for i in np.flatnonzero(dry_ore <= 15)
-            }
+            future = self.pending.pop(cell, None)
+            # A background search that has not started is cheaper to run here than to wait for.
+            if future is not None and not future.cancel():
+                self.store(future.result())
+            else:
+                self.store(searches.search(self.search_inputs(), cell))
         return self.travel[cell]
+
+    def search_inputs(self):
+        return (
+            self.graph,
+            self.crossings,
+            self.cells,
+            self.size,
+            self.deposit_cells,
+            self.search_limit,
+            ROUTE_LIMIT,
+        )
+
+    def store(self, result):
+        cell, far, reachable, paths, ore = result
+        self.far[cell] = far
+        self.travel[cell] = reachable
+        self.ore_access[cell] = ore
+        for other, path in paths.items():
+            key = cell, other
+            self.routes[key] = {
+                "id": route_id(key),
+                "a": cell,
+                "b": other,
+                "cost": reachable[other],
+                **path,
+            }
+
+    def prepare_searches(self, first=()):
+        """Queue every candidate site's search with the background workers.
+
+        The history takes each result when the site is first settled. Settlement spreads
+        out from the founders, so the nearest sites are queued first. A thread submits the
+        work so the history never waits for it. Without workers the searches run on demand.
+        """
+        self.pending = {}
+        self._owns_pool = searches.start()
+        pool = searches.pool()
+        if pool is None:
+            return
+        self._shared = searches.Shared(*self.search_inputs())
+        spec = self._shared.spec
+        y, x = np.divmod(self.cells, self.width)
+        fy, fx = np.divmod(np.asarray(first or self.cells[:1], dtype=np.int64), self.width)
+        spread = ((y[:, None] - fy) ** 2 + (x[:, None] - fx) ** 2).min(axis=1)
+        order = [int(c) for c in self.cells[np.argsort(spread, kind="stable")]]
+        self._closing = threading.Event()
+
+        def submit_all():
+            for cell in order:
+                if self._closing.is_set():
+                    return
+                try:
+                    self.pending[cell] = pool.submit(searches.search_task, spec, cell)
+                except RuntimeError:
+                    return
+
+        self._feeder = threading.Thread(target=submit_all, daemon=True)
+        self._feeder.start()
+
+    def trace(self, origin, destination, known_cost):
+        """Trace a journey's path, in a worker when one is available."""
+        args = (origin, destination, known_cost)
+        pool, shared = searches.pool(), getattr(self, "_shared", None)
+        if pool is not None and shared is not None:
+            try:
+                return pool.submit(searches.trace_task, shared.spec, *args)
+            except RuntimeError:
+                pass
+        return searches.trace(self.search_inputs(), *args)
+
+    def cancel_searches(self):
+        if getattr(self, "_closing", None) is not None:
+            self._closing.set()
+            self._feeder.join()
+            self._closing = None
+        for future in self.pending.values():
+            future.cancel()
+        self.pending = {}
+
+    def finish_searches(self):
+        self.cancel_searches()
+        if getattr(self, "_owns_pool", False):
+            searches.stop()
+            self._owns_pool = False
+        if getattr(self, "_shared", None) is not None:
+            self._shared.close()
+            self._shared = None
 
     def shared_record(self):
         screen = [
@@ -599,15 +672,33 @@ class History:
             for a in workshops
             for b, cost in ([(a, 0.0)] + sorted(neighbors[a].items()))
         )
+        # A workshop's suppliers and ore sources stay fixed within a decade.
+        supply = {}
         for _, shop, buyer in options:
             if demand[buyer] < 0.15 or rows[shop]["labor"] < 0.40:
                 continue
-            providers = [(shop, 0.0)] + sorted(neighbors[shop].items(), key=lambda r: (r[1], r[0]))
-            ore_options = sorted(
-                (travel + dist, seller, deposit)
-                for seller, travel in providers
-                for dist, deposit in extractors.get(seller, ())
-            )
+            if shop not in supply:
+                near = sorted(neighbors[shop].items(), key=lambda r: (r[1], r[0]))
+                providers = [(shop, 0.0), *near]
+                ores = sorted(
+                    (travel + dist, seller, deposit)
+                    for seller, travel in providers
+                    for dist, deposit in extractors.get(seller, ())
+                )
+                # Fuel, labor and reserves only fall during the decade, so a supplier
+                # that cannot fill the smallest batch now never will.
+                fuels = [
+                    (site, distance)
+                    for site, distance in providers
+                    if min(
+                        active[site].fuel,
+                        rows[site]["labor"] / (0.38 + distance / 80),
+                    )
+                    / 1.45
+                    >= 0.15
+                ]
+                supply[shop] = fuels, ores
+            providers, ore_options = supply[shop]
             if not ore_options:
                 continue
             in_shop = rows[shop]
@@ -616,6 +707,8 @@ class History:
             )
             if buyer != shop:
                 work_remaining = min(work_remaining, capacity[pair(shop, buyer)])
+            if work_remaining < 0.15:
+                continue
             for _, ore_site, deposit in ore_options:
                 ore_yield = self.terrain.deposits[deposit]["output_per_worker"]
                 ore_effort = 1 / ore_yield + neighbors[ore_site].get(shop, 0.0) / 74
@@ -632,6 +725,9 @@ class History:
                     if fuel_site != shop:
                         fuel = min(fuel, capacity[pair(fuel_site, shop)])
                     amount = min(input_limit, fuel / 1.45)
+                    # Later limits only lower the batch, so a small one can stop here.
+                    if amount < 0.15:
+                        continue
                     # Combine and reserve all workers and freight when two legs use
                     # a common producer or route, including local ore and fuel use.
                     worker_per = defaultdict(float)
@@ -1115,6 +1211,21 @@ class History:
         )
 
     def run(self):
+        self.terrain.prepare_searches(first=self.terrain.founders)
+        try:
+            record = self._run()
+            # Searches for sites nobody settled are no longer needed. Dropping them
+            # frees the workers for any journeys still being traced.
+            self.terrain.cancel_searches()
+            return self.collect(record)
+        finally:
+            self.terrain.finish_searches()
+
+    def collect(self, record):
+        """Gather any work still running in the background into the finished record."""
+        return record
+
+    def _run(self):
         self.capture({}, {}, {}, set(self.people))
         for self.year in YEARS[1:]:
             active = {k: v for k, v in self.people.items() if not v.abandoned}

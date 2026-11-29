@@ -4,9 +4,10 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+from scipy.sparse import block_diag, csr_matrix
 
 from worldwright.atlas import render
-from worldwright.history import charge, history_view, load_history, save_history
+from worldwright.history import charge, history_view, load_history, save_history, searches
 from worldwright.history.core import COHORT, Candidate, Settlement, rng
 from worldwright.history.founding import DRAW_PASS, NEAR_LIMIT, ChoiceHistory
 
@@ -18,7 +19,8 @@ class Grid:
 
     def __init__(self, sites, routes):
         self.seed = 7
-        self.width = WIDTH
+        self.width = self.height = WIDTH
+        self.size = WIDTH * WIDTH
         self.routes = routes
         self.candidates = {
             cell: Candidate(cell, (), (), {}, {cell: fish}, (), fish)
@@ -53,7 +55,7 @@ def decision(households, net_food, stores, sites, routes, island=()):
     history.land = np.ones(WIDTH * WIDTH, int)
     for cell in island:
         history.land[cell] = 2
-    history.reach = {0: dict(routes[0])}
+    history.reach = {0: history.reach_arrays(dict(routes[0]))}
     rows = {0: {"inundated": False, "jobs": households, "net_food": net_food}}
     environment = dict.fromkeys(sites, 1.0)
     choice, sponsors, _ = history.options({0: history.people[0]}, rows, environment, occupied=(0,))
@@ -189,6 +191,31 @@ class HistoryViewTests(unittest.TestCase):
             self.assertEqual(data["graph"], graph)
             self.assertEqual(data["living"], history_view(tiny_record()))
             self.assertIn("const living = data.living;", html)
+
+
+class SearchTests(unittest.TestCase):
+    def test_search_traces_each_route_once_and_reads_shared_inputs(self):
+        # A walking line 0-1-2-3 with unit steps; layers 1 and 2 stay empty.
+        land = np.zeros((4, 4))
+        for a in range(3):
+            land[a, a + 1] = land[a + 1, a] = 1.0
+        graph = block_diag((csr_matrix(land), csr_matrix((4, 4)), csr_matrix((4, 4))), format="csr")
+        inputs = (graph, {}, np.arange(4), 4, np.array([3]), 2.5, 1.5)
+        cell, (far, costs), reachable, paths, ore = searches.search(inputs, 1)
+        self.assertEqual((cell, far.tolist(), costs.tolist()), (1, [0, 2, 3], [1.0, 1.0, 2.0]))
+        self.assertEqual(reachable, {0: 1.0, 2: 1.0})
+        self.assertEqual(list(paths), [2])
+        self.assertEqual(paths[2]["path"], [1, 2])
+        self.assertEqual(ore, {3: 2.0})
+        shared = searches.Shared(*inputs)
+        try:
+            again = searches.search_task(shared.spec, 1)
+        finally:
+            searches._attached.clear()
+            shared.close()
+        self.assertEqual(again[2:], (reachable, paths, ore))
+        trip = searches.trace(inputs, 1, 3, 2.0)
+        self.assertEqual((trip["id"], trip["path"], trip["cost"]), ("1-3", [1, 2, 3], 2.0))
 
 
 if __name__ == "__main__":

@@ -2,14 +2,12 @@
 
 Island and mainland sites share one rule: the base founding screen and score, extended
 past the 57-unit range with an outfitting charge that depends only on route cost.
-Research protocol: runs/founding-choice/9022/design.md in the research workspace.
+The seed 9022 trial behind this rule is summarised in docs/research/record.md.
 """
 
 import numpy as np
 from scipy import ndimage as ndi
-from scipy.sparse.csgraph import dijkstra
 
-from ..travel import itinerary
 from .core import COHORT, FOUNDING_INTERVAL, MIN_DISTANCE, START_FIELDS, pair, rng, route_id
 from .services import ServiceHistory
 
@@ -21,6 +19,11 @@ FOOD_CAP = 34
 DRAW_PASS = 1.09
 SETUP = 0.6 * COHORT
 BASE_CHARGE = 1.6 * COHORT
+# Cell offsets closer than the minimum settlement spacing.
+_SPAN = np.arange(-MIN_DISTANCE, MIN_DISTANCE + 1)
+_DY, _DX = (d.ravel() for d in np.meshgrid(_SPAN, _SPAN, indexing="ij"))
+_NEAR = _DY**2 + _DX**2 < MIN_DISTANCE**2
+SPACING_DY, SPACING_DX = _DY[_NEAR], _DX[_NEAR]
 
 
 def charge(cost):
@@ -31,6 +34,7 @@ def charge(cost):
 class ChoiceHistory(ServiceHistory):
     def __init__(self, terrain):
         super().__init__(terrain)
+        terrain.search_limit = FAR_LIMIT
         land, _ = ndi.label(~terrain.ocean)
         self.land = land.ravel()
         self.main = int(self.land[terrain.founders[0]])
@@ -39,36 +43,43 @@ class ChoiceHistory(ServiceHistory):
         self.expedition_routes = {}
 
     def known(self, origin):
-        """Candidate sites within expedition reach, keeping the 90-unit trade search costs."""
+        """Candidate sites within expedition reach, keeping the 90-unit trade search costs.
+
+        Returns cell IDs in ascending order, their costs, whether each is on an island,
+        and the counts of known sites by band.
+        """
         if origin not in self.reach:
             t = self.terrain
-            cost = dijkstra(t.graph, indices=origin, limit=FAR_LIMIT)
-            ends = np.minimum(cost[t.cells], cost[t.cells + 2 * t.size])
-            reach = {
-                int(c): float(v)
-                for c, v in zip(t.cells, ends, strict=True)
-                if 0 < v <= FAR_LIMIT and c != origin
-            }
-            reach.update(t.connections(origin))
-            self.reach[origin] = reach
+            t.connections(origin)
+            cells, costs = t.far[origin]
+            self.reach[origin] = self.reach_arrays(
+                dict(zip(cells.tolist(), costs.tolist(), strict=True))
+            )
         return self.reach[origin]
 
-    def route(self, origin, destination):
-        t = self.terrain
-        cost, parents = dijkstra(
-            t.graph, indices=origin, limit=FAR_LIMIT + 1, return_predecessors=True
-        )
-        end = destination
-        if cost[destination + 2 * t.size] < cost[destination]:
-            end = destination + 2 * t.size
-        path = itinerary(origin, end, parents, t.crossings, t.size)
-        return {
-            "id": route_id(pair(origin, destination)),
-            "a": origin,
-            "b": destination,
-            "cost": float(cost[end]),
-            **path,
+    def reach_arrays(self, reach):
+        cells = np.array(sorted(reach), dtype=np.int64)
+        costs = np.array([reach[c] for c in cells.tolist()], dtype=float)
+        island = self.land[cells] != self.main
+        counts = {
+            "known_nearby": int((costs <= NEAR_LIMIT).sum()),
+            "known_longer": int((costs > NEAR_LIMIT).sum()),
+            "known_island": int(island.sum()),
         }
+        return cells, costs, island, counts
+
+    def availability(self, occupied):
+        """Grid masks of settled cells and of cells too close to an occupied place."""
+        t = self.terrain
+        taken = np.zeros(t.size, dtype=bool)
+        taken[list(self.people)] = True
+        blocked = np.zeros(t.size, dtype=bool)
+        if occupied:
+            y, x = np.divmod(np.asarray(occupied, dtype=np.int64), t.width)
+            yy, xx = y[:, None] + SPACING_DY, x[:, None] + SPACING_DX
+            inside = (yy >= 0) & (yy < t.height) & (xx >= 0) & (xx < t.width)
+            blocked[(yy * t.width + xx)[inside]] = True
+        return taken, blocked
 
     def starter_food(self, cell, environment):
         c = self.terrain.candidates[cell]
@@ -98,6 +109,7 @@ class ChoiceHistory(ServiceHistory):
         """Evaluate every known site for every sponsor under one rule for all landmasses."""
         choice, sponsors = [], {}
         screen_counts = {}
+        taken, blocked = self.availability(occupied)
         for a, site in sorted(active.items()):
             row = rows[a]
             reason = self.screened(site, row)
@@ -112,33 +124,34 @@ class ChoiceHistory(ServiceHistory):
                 "net_food": row["net_food"],
                 "jobs": row["jobs"],
                 "home_food_per_household": home,
-                "known_nearby": 0,
-                "known_longer": 0,
-                "known_island": 0,
                 "rejections": {},
                 "best_nearby": None,
                 "best_longer": None,
                 "best_island": None,
             }
             sponsors[a] = record
-            for b, cost in sorted(self.known(a).items()):
+            cells, costs, islands, counts = self.known(a)
+            record.update(counts)
+            close = costs < MIN_COST
+            settled = taken[cells] & ~close
+            crowded = blocked[cells] & ~close & ~settled
+            for reason, mask in (
+                ("closer than 9 units", close),
+                ("occupied", settled),
+                ("too close to an occupied place", crowded),
+            ):
+                if mask.any():
+                    record["rejections"][reason] = int(mask.sum())
+            # Only free sites can found a village, so only they are scored.
+            for i in np.flatnonzero(~(close | settled | crowded)).tolist():
+                b, cost, island = int(cells[i]), float(costs[i]), bool(islands[i])
                 band = "nearby" if cost <= NEAR_LIMIT else "longer"
-                island = int(self.land[b]) != self.main
-                record[f"known_{band}"] += 1
-                record["known_island"] += island
                 option = {"destination": b, "cost": cost, "band": band, "island": island}
                 failed = None
-                if cost < MIN_COST:
-                    failed = "closer than 9 units"
-                elif b in self.people:
-                    failed = "occupied"
-                elif any(self.terrain.dist(b, o) < MIN_DISTANCE for o in occupied):
-                    failed = "too close to an occupied place"
-                if failed is None:
-                    food = self.starter_food(b, environment)
-                    option["starter_food"] = food
-                    if food < MIN_FOOD:
-                        failed = "starter food below 13"
+                food = self.starter_food(b, environment)
+                option["starter_food"] = food
+                if food < MIN_FOOD:
+                    failed = "starter food below 13"
                 if failed is None:
                     draw = float(
                         rng(self.terrain.seed, "founding", self.year, a, b).uniform(0.65, 1.35)
@@ -239,11 +252,11 @@ class ChoiceHistory(ServiceHistory):
             self.found(b, a, COHORT, COHORT)
             newly.append(b)
             if cost > NEAR_LIMIT or int(self.land[b]) != self.main:
-                route = self.route(a, b)
-                self.expedition_routes[route["id"]] = route
+                key = route_id(pair(a, b))
+                self.expedition_routes[key] = self.terrain.trace(a, b, cost)
                 self.ledger[-1]["details"].update(
                     cause="funded longer expedition" if cost > NEAR_LIMIT else "nearby island",
-                    route=route["id"],
+                    route=key,
                     route_cost=cost,
                 )
             departures.append(
@@ -265,6 +278,12 @@ class ChoiceHistory(ServiceHistory):
             )
         self.decisions[-1]["departures"] = departures
         return newly
+
+    def collect(self, record):
+        for key, route in self.expedition_routes.items():
+            if hasattr(route, "result"):
+                self.expedition_routes[key] = route.result()
+        return super().collect(record)
 
     def run(self):
         record = super().run()
