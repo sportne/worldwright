@@ -525,18 +525,20 @@ def tiny_record():
 
     return {
         "sites": [
-            {"id": 0, "founded": 0, "parent": None},
-            {"id": 9050, "founded": 10, "parent": 0},
+            {"id": 0, "founded": 0, "parent": None, "kind": "open"},
+            {"id": 9050, "founded": 10, "parent": 0, "kind": "open"},
         ],
         "routes": [],
         "snapshots": [
-            {"year": 0, "sites": [row(0, 12)], "routes": []},
+            {"year": 0, "sites": [row(0, 12)], "routes": [], "polities": []},
             {
                 "year": 10,
                 "sites": [row(0, 30, market=True), row(9050, 8)],
                 "routes": [{"id": "0-9050", "from": 0, "to": 9050, "food": 1.0}],
+                "polities": [],
             },
         ],
+        "peoples": [],
         "events": [{"year": 10, "site": 9050, "type": "settlement_founded", "details": {}}],
         "founding_choice": {
             "decisions": [

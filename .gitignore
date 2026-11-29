@@ -5,6 +5,7 @@ __pycache__/
 /runs/
 .env
 .ruff_cache/
+.claude/
 .env.*
 
 # Local research workspace. Findings worth keeping go in docs/research/record.md.

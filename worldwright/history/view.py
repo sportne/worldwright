@@ -68,9 +68,9 @@ def history_view(record):
         cell = entry["id"]
         departure = departures.get(cell)
         site = {"id": cell, "founded": entry["founded"], "parent": entry["parent"]}
-        if entry.get("kind", "open") != "open":
+        if entry["kind"] != "open":
             site["kind"] = entry["kind"]
-        if entry.get("kind") == "well":
+        if entry["kind"] == "well":
             site["well_households"] = WELL_HOUSEHOLDS
         if entry.get("resettlements"):
             site["resettlements"] = [[r["year"], r["parent"]] for r in entry["resettlements"]]
@@ -124,7 +124,7 @@ def history_view(record):
         polities.append(
             [
                 [p["capital"], POLITY_KINDS.index(p["kind"]), p["places"]]
-                for p in snapshot.get("polities", [])
+                for p in snapshot["polities"]
             ]
         )
         active.append(
@@ -162,7 +162,7 @@ def history_view(record):
         "deposits": [
             {"cell": d["cell"], "mineral": d["mineral"]} for d in geography.get("deposits", [])
         ],
-        "peoples": record.get("peoples", []),
+        "peoples": record["peoples"],
         "polity_kinds": POLITY_KINDS,
         "polities": polities,
     }

@@ -1,6 +1,6 @@
 # Next session · Letting kingdoms mature
 
-Every region runs a 1,500-year history. Overland scouts, woodland pioneers and well villages fill most land, and every place records the peoples it descends from and identifies with. Crowded frontier villages raid places of other peoples, seize hamlets and drive small places to flee, and abandoned sites can be settled again after 20 years. Epidemics travel with trade and people, and each history has one great plague with recurrences. A world takes about 28–45 seconds to generate. [Research record](research/record.md#thousand-year-histories) · [Open questions](open-questions.md) · [Backlog](backlog.md)
+Every region runs a 1,500-year history. Overland scouts, woodland pioneers and well villages fill most land, and every place records the peoples it descends from and identifies with. Crowded frontier villages raid places of other peoples, seize hamlets and drive small places to flee, and abandoned sites can be settled again after 20 years. Epidemics travel with trade and people, and each history has one great plague with recurrences. A world takes about 28–45 seconds to generate. [Research record](research/record.md#settlement-histories) · [Open questions](open-questions.md) · [Backlog](backlog.md)
 
 ## Copy-ready prompt
 

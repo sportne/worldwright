@@ -76,13 +76,13 @@ def summarise(record):
         "raids": sum(e["type"] == "raid" for e in record["events"]),
         "places_seized": sum(e["type"] == "place_seized" for e in record["events"]),
         "resettlements": sum(len(s.get("resettlements", [])) for s in record["sites"]),
-        "great_plague_year": record.get("disease", {}).get("great_plague_year"),
+        "great_plague_year": record["disease"]["great_plague_year"],
         "plague_deaths": round(deaths("plague")),
         "epidemic_deaths": round(deaths("epidemic")),
         "wars": sum(e["type"] == "war" for e in record["events"]),
         "submissions": sum(e["type"] == "submission" for e in record["events"]),
-        "kingdoms_end": sum(p["kind"] in ("kingdom", "empire") for p in final.get("polities", [])),
-        "largest_polity_end": max((p["places"] for p in final.get("polities", [])), default=None),
+        "kingdoms_end": sum(p["kind"] in ("kingdom", "empire") for p in final["polities"]),
+        "largest_polity_end": max((p["places"] for p in final["polities"]), default=None),
     }
 
 

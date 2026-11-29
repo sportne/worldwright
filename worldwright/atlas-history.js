@@ -4,16 +4,16 @@ const stages = living.stages;
 const bits = living.role_bits;
 const sites = living.sites;
 const livelihoods = {crop:["farming","#bc6619"], grazing:["herding","#74448c"], fishing:["fishing","#106f91"]};
-const peoples = living.peoples ?? [];
+const peoples = living.peoples;
 const peopleColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#5c6b73","#d17aa5","#7a5c3e"];
 const peopleName = k => "People "+String.fromCharCode(65+k);
-const polityKinds = living.polity_kinds ?? [];
-const polityYears = living.polities ?? [];
+const polityKinds = living.polity_kinds;
+const polityYears = living.polities;
 const polityColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#d17aa5","#7a5c3e","#1b998b","#f46036","#5c6b73"];
 const polityCache = {};
 function politiesAt(i){
   if(!polityCache[i]){
-    const list=[...(polityYears[i] ?? [])].sort((a,b)=>b[2]-a[2]||a[0]-b[0]);
+    const list=[...polityYears[i]].sort((a,b)=>b[2]-a[2]||a[0]-b[0]);
     const byCapital=Object.fromEntries(list.map(([c,k,n])=>[c,{kind:polityKinds[k],places:n}]));
     const colour=Object.fromEntries(list.slice(0,polityColors.length).map(([c],n)=>[c,polityColors[n]]));
     polityCache[i]={list,byCapital,colour};
@@ -248,7 +248,7 @@ function showHistory(){
   if(ruins)lines.push(countLabel(ruins,"abandoned site"));
   if(polityYears.length){
     const count=Object.fromEntries(polityKinds.map(k=>[k,0]));
-    for(const [,k] of polityYears[i] ?? [])count[polityKinds[k]]++;
+    for(const [,k] of polityYears[i])count[polityKinds[k]]++;
     lines.push(countLabel(count.kingdom,"kingdom")+" · "+countLabel(count.empire,"empire")+" · "+countLabel(count["city-state"],"city-state")+" · "+countLabel(count.chiefdom,"chiefdom"));
   }
   if($("placeColour").value==="polity")colourLegend();

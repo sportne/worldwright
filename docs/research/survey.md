@@ -46,7 +46,7 @@ WorldEngine's precipitation code combines spatial noise with temperature and nor
 
 ## Conflict and political organization
 
-Raids in the history are each one village's party attacking its nearest foreign neighbour. Nothing mobilizes fighters across communities, holds territory, or takes tribute, which is why conflict kills fewer people than epidemics. These sources bear on the next step. [Raid trials](record.md#thousand-year-histories)
+Raids in the history are each one village's party attacking its nearest foreign neighbour. Nothing mobilizes fighters across communities, holds territory, or takes tribute, which is why conflict kills fewer people than epidemics. These sources bear on the next step. [Raid trials](record.md#settlement-histories)
 
 | Source | Transferable idea | Boundary for Worldwright |
 | --- | --- | --- |
