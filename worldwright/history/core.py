@@ -48,6 +48,7 @@ RNG_CHANNELS = {
     "explore": 2313,
     "scout": 2317,
     "raid": 2333,
+    "disease": 2339,
 }
 
 
@@ -591,7 +592,7 @@ class History:
         for cell, site in active.items():
             start = site.households
             for shock, strength in effects[cell]:
-                if shock["type"] == "epidemic" and shock["year"] == self.year:
+                if shock["type"] in ("epidemic", "plague") and shock["year"] == self.year:
                     loss = site.households * strength
                     site.households -= loss
                     self.event(

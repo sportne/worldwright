@@ -5,6 +5,7 @@ import json
 
 from .conflict import ConflictHistory
 from .core import Terrain
+from .disease import DiseaseHistory
 from .founding import ChoiceHistory, charge
 from .peoples import PeopleHistory
 from .services import ServiceHistory
@@ -13,6 +14,7 @@ from .view import history_view
 __all__ = [
     "ChoiceHistory",
     "ConflictHistory",
+    "DiseaseHistory",
     "PeopleHistory",
     "ServiceHistory",
     "Terrain",
@@ -25,9 +27,9 @@ __all__ = [
 
 
 def regional_history(seed, layers, hydro):
-    """Run the founding-choice history, with its peoples and their raids, on a region."""
+    """Run the founding-choice history, with its peoples, raids and disease, on a region."""
     terrain = Terrain(seed, layers, hydro)
-    record = ConflictHistory(terrain).run()
+    record = DiseaseHistory(terrain).run()
     record["geography"] = terrain.shared_record()
     return record
 

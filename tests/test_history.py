@@ -24,6 +24,7 @@ from worldwright.history.core import (
     Settlement,
     rng,
 )
+from worldwright.history.disease import DiseaseHistory
 from worldwright.history.founding import (
     DRAW_PASS,
     NEAR_LIMIT,
@@ -392,6 +393,39 @@ class ConflictTests(unittest.TestCase):
         self.assertFalse(history.reopened(5))
         history.year = 700 + RESETTLE_YEARS
         self.assertTrue(history.reopened(5))
+
+
+class DiseaseTests(unittest.TestCase):
+    def test_an_epidemic_follows_links_and_not_mere_nearness(self):
+        history = DiseaseHistory.__new__(DiseaseHistory)
+        adjacency = {1: {2}, 2: {1, 3}, 3: {2}}
+        self.assertEqual(history.spread(1, adjacency, 0.4, Draw(0.0)), [1, 2, 3])
+        self.assertEqual(history.spread(1, adjacency, 0.4, Draw(0.99)), [1])
+        # A place with no links is safe from an epidemic, however close.
+        self.assertEqual(history.spread(4, adjacency, 0.4, Draw(0.0)), [4])
+
+    def test_plague_also_passes_to_unlinked_neighbours(self):
+        history = DiseaseHistory.__new__(DiseaseHistory)
+        near = {1: [5], 2: [], 5: []}
+        infected = history.spread(1, {1: {2}, 2: {1}}, 0.8, Draw(0.0), near, 0.5)
+        self.assertEqual(infected, [1, 2, 5])
+
+    def test_links_include_last_decades_migrants_raiders_and_refugees(self):
+        history = DiseaseHistory.__new__(DiseaseHistory)
+        history.service_before, history.service_flows = {(1, 2)}, [{"from": 3, "to": 4}]
+        history._seen = 0
+        history.ledger = [
+            {"type": "migration", "site": 5, "details": {"destination": 6}},
+            {"type": "raid", "site": 7, "details": {"raider": 8, "refuge": 9}},
+        ]
+        links = history.links(dict.fromkeys(range(1, 10)))
+        self.assertEqual(
+            {k: sorted(v) for k, v in links.items() if k in (1, 3, 5, 7)},
+            {1: [2], 3: [4], 5: [6], 7: [8, 9]},
+        )
+        # The next decade sees only events after this one.
+        history.service_before, history.service_flows = set(), []
+        self.assertEqual(dict(history.links(dict.fromkeys(range(1, 10)))), {})
 
 
 def tiny_record():

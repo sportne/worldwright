@@ -140,6 +140,53 @@ Against the expectations, resettlement without raids changed little, as expected
 
 *Decided:* the generator adopts raids with raiding parties, seizure and flight, and the 20-year resettlement of abandoned sites, exactly as tested. On seeds 3170, 40411 and 71853 it reproduces the trial's raids, seizures, flights, resettlements, households and places. The saved record keeps each site's first founding and lists its resettlements. Benchmark worlds had 79–615 raids and 21–55 resettlements, and generation time did not change measurably. As in the trial, drift landings use only island sites never settled, and a resettled village inherits the site's earlier raids and heard-of sites. On review seed 2129, sites that cannot hold a village were resettled again and again, two of them seven times, each abandoned after repeated losses. *Open:* whether a site that failed should stay empty longer, and whether new hamlets need protection near a frontier. [Trial 1 map](../../runs/people-groups/conflict1/raids.png) · [Trial 2 map](../../runs/people-groups/conflict2/raids.png) · [Resettlement map](../../runs/people-groups/conflict3/raids.png) (workspace only)
 
+**Epidemics along routes, and plague (disease trial 1).** Epidemics are seeded local hazards: in 30% of decades one strikes a random point, and places within 28–72 km lose up to 33–61% of their households, falling off with distance. With raids and resettlement, they killed 10,588, 7,958 and 13,284 households on seeds 3170, 40411 and 71853, three to six times the raid deaths. A frozen trial instead started each scheduled epidemic at the place nearest its centre and spread it along the trade and service links used the decade before, each link carrying it with a 40% chance. A second variant added plague: from year 300, with a 2.5% chance each decade, a wave arrived at a coastal place drawn by households and crossed each link with an 80% chance, killing 30–60% at each place. The Black Death spread along trade and pilgrimage routes and hit cities in dense parts of the network hardest ([Gómez & Verdú 2017](https://www.doi.org/10.1038/srep43467)). It killed about 40% of Europe, and cities took up to two centuries to recover, largely through migration ([Jedwab, Johnson & Koyama](https://cepr.org/voxeu/columns/pandemics-places-and-populations-evidence-black-death)). Later waves killed 10–20% each ([second plague pandemic](https://en.wikipedia.org/wiki/Second_plague_pandemic)).
+
+| To year 1000 | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Places hit per epidemic, today → along routes | 28.9 → 15.3 | 34.7 → 17.3 | 36.4 → 22.6 |
+| Epidemic deaths, today → along routes | 10,588 → 13,601 | 7,958 → 7,831 | 13,284 → 16,954 |
+| Hit rate, most- and least-linked quarters, today | 4.0%, 8.4% | 5.6%, 5.2% | 6.5%, 4.6% |
+| Hit rate, most- and least-linked quarters, along routes | 5.4%, 0.7% | 5.2%, 0.5% | 7.5%, 0.6% |
+| Plague waves that spread | 1, in 460: 13% died | 1, in 680: 22% died | none |
+
+- **Routes concentrate disease on hubs:** along routes, the most-linked quarter of places was hit 8–13 times as often as the least-linked, against roughly equal rates today. Epidemics reached about half as many places, but deaths stayed within a third of today's, because the places hit were the larger, linked ones. Isolated well villages largely escaped.
+- **Plague mostly fizzled:** of four waves, two arrived at ports with no links and died out there. The wave on 40411 reached 258 of 868 places across the west and centre and killed 22% of the region.
+- **Recovery took decades, not centuries:** the region regained its households within 10–30 years, because the population was still growing fast as the land filled. Plague did not raise abandonments.
+- **Large variance:** with plague, seed 3170's epidemic deaths rose from 13,601 to 24,932 after its small wave in 460, because the history diverged and later epidemics hit different hubs.
+
+Against the expectations, routes concentrated disease on linked places as expected, and deaths stayed within range. But plague was rarer, smaller and quicker to recover from than expected, and did not raise abandonment. **A great plague (disease trial 2).** A second frozen trial kept epidemics along routes and gave every history one great plague, in a decade drawn between years 600 and 900, arriving at a coastal place with at least one link. It crossed each link with an 80% chance and killed 30–60% at each place. In each of the next 6 decades, a smaller wave returned with a 40% chance, crossing links at 60% and killing 10–20%. The window and recurrence chance are assumptions.
+
+| Great plague | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Year | 720 | 610 | 660 |
+| Places reached | 132 of 710 | 3 of 653 | 419 of 765 |
+| Share of the region killed | 13% | 0% | 34% |
+| Years to regain the region's households | 10 | 10 | 50 |
+| Recurrences, households killed | 1, 15 | 3, 882 | 1, 92 |
+
+- **Reach depends on the link cluster at the port:** on 71853 the plague crossed the linked south and centre and killed 34%, close to the Black Death's 40%. On 40411 it reached only 3 places from a peninsula port, and on 3170 it stayed in the linked west. Last decade's trade and service links form separate clusters, and the plague cannot leave the one it enters.
+- **Recovery was quick:** even the 34% loss was regained in 50 years, because births and migration refill places while land pressure is high. Abandonments did not rise; they fell by 1–14 against trial 1, as the histories diverged.
+- **Recurrences were weak:** 1–3 per history, each killing under 3% of the region, because most arrived at ports with few links.
+- **Epidemic deaths vary widely between histories:** without changing epidemics, their deaths moved from 13,601 to 19,220 and from 7,831 to 15,962, because once histories diverge, epidemics strike different hubs.
+
+Against the expectations, only 71853's great plague reached more than half the places and killed 25–45%, and only it took 50 years or more to recover. Recurrences and abandonments fell short. **Disease that travels with people (disease trial 3).** A third frozen trial kept trial 2 and added two paths. Every migration, raid or flight of refugees in the previous decade linked its two places for epidemics and plague alike. Plague waves also passed to unlinked places within 12 km, with a 50% chance for the great plague and 30% for a recurrence; ordinary epidemics did not. Overland the Black Death advanced about 2 km a day, roughly 700 km a year, enough to cross a region within one decade ([Noble 1974 in review](https://cambridge.org/core/services/aop-cambridge-core/content/view/6B70B323BC04D13C7EBCDBB991B728CB/S0025727300072100a.pdf/4-epidemiology-of-the-black-death-and-successive-waves-of-plague.pdf)). The neighbour chances are assumptions.
+
+| Great plague | 3170 | 40411 | 71853 |
+| --- | ---: | ---: | ---: |
+| Places reached, trial 2 → 3 | 132 → 506 of 710 | 3 → 5 of 653 | 419 → 561 of 765 |
+| Share of the region killed, trial 2 → 3 | 13% → 37% | 0% → 0% | 34% → 40% |
+| Years to regain the region's households | 50 | 10 | 70 |
+| Abandoned within 50 years, trial 2 → 3 | 10 → 16 | 3 → 5 | 6 → 23 |
+| Households in year 1000, trial 2 → 3 | 77,478 → 68,535 | 94,771 → 96,607 | 84,132 → 74,567 |
+
+- **A Black Death on two seeds:** the great plague reached about 70% of places and killed 37% and 40%, close to the 40% recorded for Europe. The regions took 50 and 70 years to regain their households and were still 11% smaller in year 1000 than in trial 2. On 3170 the north escaped.
+- **A fizzle on one:** on 40411 the plague arrived at a remote peninsula port and died out after 5 places. Its recurrences killed up to 6% of the region.
+- **Epidemics travel further with people:** places hit per epidemic rose 20–42% over trial 1, and epidemic deaths stayed within 11,000–21,000 per seed.
+- **Some abandonment:** abandonments in the 50 years after the plague rose on every seed, but doubled only on 71853. Resettlement followed: resettlements rose by 3–12.
+
+Against the expectations, the great plague crossed the region and took decades to recover from on two seeds of three, epidemics spread 20–42% further where 10–40% was expected, and abandonment doubled on one seed. *Decided:* the generator adopts trial 3's rules: epidemics along last decade's trade, service, migration, raid and refugee links, one great plague per history between years 600 and 900 that also passes between neighbours, and recurrences over the following 60 years. It reproduces the trial exactly on seeds 3170, 40411 and 71853. Plague is recorded as its own hazard. On the benchmark seeds plague killed 3,100–12,200 households, year-1000 households fell 6–11%, and generation time did not change. On review seed 2129 the great plague of 790 reached only 31 places, but a recurrence in 840 reached 527 of 753 and killed 12%. [Trial 1 plague map](../../runs/people-groups/disease1/plague.png) · [Trial 2 map](../../runs/people-groups/disease2/plague.png) · [Trial 3 map](../../runs/people-groups/disease3/plague.png) (workspace only)
+
 **Why founding stops.** On the same seeds run to year 3000, foundings fell from 102–212 per 500 years before year 1000 to 0–4 in 1000–1499, then to almost none. The founding code works as written, but two rules run the region out of sites.
 
 - **Few candidate sites:** sites are chosen once, before people arrive, one per 8 km tile at most. A site needs fresh water within 2 km, flat ground, and enough starter food from open fields, pasture and fish. Only 28–33% of land tiles had one. About 30% of tiles lacked fresh water within 2 km, and 33–38% had too little open land, because 62–81% of cropland is wooded and wooded fields do not count. Existing villages clear woodland, but no village can be founded in it. The broad empty lowlands on the maps are mostly these wooded tiles.

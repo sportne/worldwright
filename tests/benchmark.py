@@ -33,10 +33,20 @@ SUMMARY = (
     "raids",
     "places_seized",
     "resettlements",
+    "great_plague_year",
+    "plague_deaths",
+    "epidemic_deaths",
 )
 
 
 def summarise(record):
+    def deaths(hazard):
+        return sum(
+            e["details"]["households_lost"]
+            for e in record["events"]
+            if e["type"] == "shock_impact" and e["details"].get("hazard") == hazard
+        )
+
     final = record["snapshots"][-1]
     live = [r for r in final["sites"] if not r["abandoned"]]
     departures = [
@@ -62,6 +72,9 @@ def summarise(record):
         "raids": sum(e["type"] == "raid" for e in record["events"]),
         "places_seized": sum(e["type"] == "place_seized" for e in record["events"]),
         "resettlements": sum(len(s.get("resettlements", [])) for s in record["sites"]),
+        "great_plague_year": record.get("disease", {}).get("great_plague_year"),
+        "plague_deaths": round(deaths("plague")),
+        "epidemic_deaths": round(deaths("epidemic")),
     }
 
 
