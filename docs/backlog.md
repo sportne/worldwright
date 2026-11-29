@@ -12,6 +12,7 @@ Things to look into later, in no fixed order. When one is picked up, check prior
 ## Settlement history
 
 - **Independent settlement and migration.** Villagers now choose among staying, settling nearby or a longer expedition. On 9022 they settled the island once the mainland within reach was full. Open: how sensitive that is to how far villages look, what they keep, and what they know. See the [next session](next-session.md).
+- **People groups and lineage.** Each place records which village founded it, so a family tree of settlements already exists. Households that migrate carry no identity. Open: track the groups people belong to, by descent from the founding groups and through mixing when people migrate, so in-group and out-group ties can shape conflict, alliances and refuge. This also gives lore shared ancestry and customs to draw on.
 - **Conflict, institutions and refuge.** Open: political, religious and economic disputes that change who controls land or crossings, interrupt trade, displace communities, and give people reasons to found new settlements.
 - **Innovation and economic change.** Tried: mines opening and deposits running out. Open: techniques discovered and spreading between communities, and a once-ordinary resource becoming valuable as a result.
 - **Disease and boom–bust histories.** Epidemics and local collapses already occur. Open: disease spreading along travel routes, and wider booms or prolonged declines across several connected towns.
