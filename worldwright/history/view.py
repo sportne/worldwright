@@ -36,6 +36,11 @@ def tenth(value):
     return round(float(value or 0.0), 1)
 
 
+def percent(shares):
+    """Shares over peoples as whole percentages, or None where none were recorded."""
+    return None if shares is None else [round(100 * s) for s in shares]
+
+
 def history_view(record):
     """Return per-decade series, routes and site events small enough to embed in the atlas."""
     years = [snapshot["year"] for snapshot in record["snapshots"]]
@@ -79,7 +84,7 @@ def history_view(record):
             key = f"{min(cell, departure['sponsor'])}-{max(cell, departure['sponsor'])}"
             if key in index and (longer or departure["island"]):
                 site["journey"] = index[key]
-        site.update({name: [] for name in SERIES}, roles=[])
+        site.update({name: [] for name in SERIES}, roles=[], identity=[], descent=[])
         position[cell] = len(sites)
         sites.append(site)
 
@@ -92,11 +97,12 @@ def history_view(record):
             for name in SERIES:
                 site[name].append(tenth(row.get(name)))
             site["roles"].append(sum(bit for name, bit in ROLE_BITS.items() if row.get(name)))
+            for name in ("identity", "descent"):
+                site[name].append(percent(row.get(name)))
         for site in sites:
             if site["id"] not in present:
-                for name in SERIES:
+                for name in (*SERIES, "roles", "identity", "descent"):
                     site[name].append(None)
-                site["roles"].append(None)
         active.append(
             sorted(
                 {
@@ -132,6 +138,7 @@ def history_view(record):
         "deposits": [
             {"cell": d["cell"], "mineral": d["mineral"]} for d in geography.get("deposits", [])
         ],
+        "peoples": record.get("peoples", []),
     }
 
 

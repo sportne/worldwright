@@ -87,7 +87,7 @@ Two further frozen trials used the same seeds and ran to year 3000. Extending th
 
 - **Separation over all travel links (trial 4):** places of one people were linked by any usable route this decade, up to the 90-unit route limit. A new people also needed 3 places and 100 households. No new people formed on any seed. At most three places were ever apart at once, and only the island village on 40411 stayed apart for long. Every people's places stay connected by routes.
 
-*Open:* whether to adopt descent, identity and marriage mixing as a record-only layer. New peoples need real separation, which today's histories rarely produce. The generator still records no peoples.
+*Decided:* the generator records descent, identity and marriage mixing under the trial 2 rules, as a layer that changes no decision, so that conflict can build on it. Marriage and assimilation now run as array steps over all places. With the people fields removed, the saved history for seed 2129 equals the one without the layer. In its year 1000, 218 of 783 places had mixed descent but only 26 had mixed identity. The layer costs about 1.2 seconds per world, and the history file grew by 4%. The atlas can colour places by the people they identify with, and lists each place's identity and descent. *Open:* new peoples need real separation, which today's histories rarely produce.
 
 **Why founding stops.** On the same seeds run to year 3000, foundings fell from 102–212 per 500 years before year 1000 to 0–4 in 1000–1499, then to almost none. The founding code works as written, but two rules run the region out of sites.
 

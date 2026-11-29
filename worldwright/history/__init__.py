@@ -5,11 +5,13 @@ import json
 
 from .core import Terrain
 from .founding import ChoiceHistory, charge
+from .peoples import PeopleHistory
 from .services import ServiceHistory
 from .view import history_view
 
 __all__ = [
     "ChoiceHistory",
+    "PeopleHistory",
     "ServiceHistory",
     "Terrain",
     "charge",
@@ -21,9 +23,9 @@ __all__ = [
 
 
 def regional_history(seed, layers, hydro):
-    """Run the founding-choice history on a region's resolved geography."""
+    """Run the founding-choice history, with its peoples, on a region's resolved geography."""
     terrain = Terrain(seed, layers, hydro)
-    record = ChoiceHistory(terrain).run()
+    record = PeopleHistory(terrain).run()
     record["geography"] = terrain.shared_record()
     return record
 

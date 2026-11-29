@@ -80,6 +80,8 @@ def check_living(record, ocean):
         assert set(rows) == {c for c, s in sites.items() if s["founded"] <= snap["year"]}
         for row in rows.values():
             assert row["households"] >= 0 and row["stocks"] >= -1e-9
+            for shares in (row.get("descent"), row.get("identity")):
+                assert shares is None or isclose(sum(shares), 1.0, abs_tol=1e-3)
             assert row["households"] == 0 or not row["abandoned"] or row["households"] < 1e-6
         census[snap["year"]] = rows
     departures = 0

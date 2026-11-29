@@ -49,6 +49,7 @@ Lines show trade routes used that decade. Select a place to see its founding, ho
 | Each decade | Weather and a seeded hazard schedule set harvests from fields, pasture and fishing, with floods, droughts, good harvests and epidemics. Food, ore, fuel and metal move along routes of up to 90 travel units. Mines, charcoal, workshops and services within 45 units provide work. Households grow, migrate, suffer losses or abandon a place. |
 | Founding choice | A crowded village with spare stores can stay, settle within 57 travel units, or fund a trip of up to 171 units to any landmass. A village knows a site only if it lies within 57 units of the village, of a place it has traded with, or of an island it has heard of. A site must be free, well spaced, able to feed eight settler households better than home, and pass a seeded draw. The village pays 12.8 provision equivalents, plus 4.8 for every 57 units beyond 57. One score favors food and penalizes distance, so a distant site wins only when nothing nearer qualifies. |
 | Discovery | A vessel on a boat trade route goes astray with a 1% chance each decade. Its survivors, 3–8 households from the sending end, come ashore at the nearest suitable island site within 150 km. Small groups often die out, but word of the island reaches home either way. A coastal town of 125 households or more sends an exploring voyage with a 2% chance each decade, and learns of the nearest island it had not heard of within 200 km. News of islands spreads one trade link per decade. A village of 28 households or more scouts overland with a 5% chance each decade, and learns of the cheapest free site within 171 units that it did not know. That news spreads the same way. |
+| Peoples | Each founding group starts a people. Every place records two shares over the peoples. Descent follows daughter villages and migrants, and identity then takes one step each decade towards the local majority. Linked places within 30 travel units exchange 10% of both each decade through marriage. Peoples change no decision yet. |
 | Size | Hamlets have up to 12 households, villages 13–34, large villages 35–124, towns 125–499, and cities 500 or more. |
 
 The thresholds are working assumptions, not calibrated yields. [Experiments behind these rules](research/record.md)
@@ -60,7 +61,7 @@ The thresholds are working assumptions, not calibrated yields. [Experiments behi
 | `world.json` | Schema 5: seed, generator version, relief and climate settings, biome catalogue, coordinate frame and software versions |
 | `layers.npz` | Relief, metric elevation, filled drainage surface, ocean, water and lake masks, temperature, precipitation, moisture and biome IDs |
 | `rivers.json` | River reaches, junctions, discharge and lakes |
-| `history.json.gz` | Every decade's census for each place, routes and cargo, the event ledger, each founding decision with its alternatives, founders, deposits and hazards |
+| `history.json.gz` | Every decade's census for each place, including its descent and identity shares, routes and cargo, the event ledger, each founding decision with its alternatives, founders, deposits and hazards |
 | `atlas.html` | The self-contained atlas built from the files above |
 
 Check a saved region with `python tests/check_region.py runs/atlas/42`.

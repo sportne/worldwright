@@ -19,6 +19,13 @@ from worldwright.history.core import (
     rng,
 )
 from worldwright.history.founding import DRAW_PASS, NEAR_LIMIT, SCOUT_CHANCE, ChoiceHistory
+from worldwright.history.peoples import (
+    MARRIAGE_EXCHANGE,
+    PeopleHistory,
+    assimilate,
+    blend,
+    marriage_partners,
+)
 
 WIDTH = 100
 
@@ -255,6 +262,52 @@ class PioneerAndWellTests(unittest.TestCase):
         self.assertGreater(active[2].households, 40)  # the open site keeps growing
         moves = [e for e in history.ledger if e["type"] == "migration"]
         self.assertEqual([e["details"]["cause"] for e in moves], ["well water limit"])
+
+
+class PeopleTests(unittest.TestCase):
+    def test_a_ten_percent_minority_fades_while_an_even_split_holds(self):
+        shares = np.array([0.9, 0.1, 0.0])
+        for _ in range(8):
+            shares = assimilate(shares)
+        self.assertLess(shares[1], 0.01)
+        self.assertAlmostEqual(shares.sum(), 1.0)
+        np.testing.assert_allclose(assimilate(np.array([0.5, 0.5, 0.0])), [0.5, 0.5, 0.0])
+
+    def test_migrants_blend_in_by_household_weight(self):
+        # 30 households stayed and 10 arrived, all of people B.
+        mixed = blend(np.array([1.0, 0.0]), 40.0, [(10.0, np.array([0.0, 1.0]))])
+        np.testing.assert_allclose(mixed, [0.75, 0.25])
+
+    def test_marriage_partners_are_live_places_within_30_units_weighted_by_size_over_cost(self):
+        neighbors = {0: {1: 10.0, 2: 20.0, 3: 40.0, 4: 5.0}}
+        households = {0: 50.0, 1: 40.0, 2: 40.0, 3: 99.0}
+        partners = dict(marriage_partners(0, neighbors, {0, 1, 2, 3}, households))
+        self.assertEqual(set(partners), {1, 2})  # 3 is too far and 4 is not live
+        self.assertAlmostEqual(partners[1], 2 / 3)
+        history = PeopleHistory.__new__(PeopleHistory)
+        history.descent = {0: np.array([1.0, 0.0]), 1: np.array([0.0, 1.0])}
+        history.identity = {c: d.copy() for c, d in history.descent.items()}
+        active = {c: Settlement(c, 0, None, 30, 0) for c in (0, 1)}
+        history.marry(active, {0: {1: 10.0}, 1: {0: 10.0}})
+        np.testing.assert_allclose(history.descent[0], [1 - MARRIAGE_EXCHANGE, MARRIAGE_EXCHANGE])
+        # Identity then takes one assimilation step towards the majority.
+        np.testing.assert_allclose(
+            history.identity[0], assimilate(np.array([1 - MARRIAGE_EXCHANGE, MARRIAGE_EXCHANGE]))
+        )
+
+    def test_founding_groups_start_peoples_and_daughters_copy_their_sponsor(self):
+        terrain = Grid({}, {})
+        terrain.founders = [5, 9]
+        for cell in (5, 9, 12):
+            terrain.candidates[cell] = Candidate(cell, (), (), {}, {}, (), 20.0)
+        history = PeopleHistory.__new__(PeopleHistory)
+        history.terrain, history.ledger, history.claims, history.year = terrain, [], set(), 0
+        history.people, history.descent, history.identity, history.peoples = {}, {}, {}, 2
+        history.found(9, None, 12, 10)
+        history.identity[9] = np.array([0.2, 0.8])
+        history.found(12, 9, COHORT, COHORT)
+        np.testing.assert_allclose(history.descent[12], [0.0, 1.0])
+        np.testing.assert_allclose(history.identity[12], [0.2, 0.8])
 
 
 def tiny_record():

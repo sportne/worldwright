@@ -4,6 +4,9 @@ const stages = living.stages;
 const bits = living.role_bits;
 const sites = living.sites;
 const livelihoods = {crop:["farming","#bc6619"], grazing:["herding","#74448c"], fishing:["fishing","#106f91"]};
+const peoples = living.peoples ?? [];
+const peopleColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#5c6b73","#d17aa5","#7a5c3e"];
+const peopleName = k => "People "+String.fromCharCode(65+k);
 const travelStyles = {
   trail: {label:"Trade route used this decade", color:"#8a4b70", width:1.1},
   boat: {label:"Boat passage", color:"#204d78", width:1.6, dash:"4 2"},
@@ -39,6 +42,16 @@ function mainLivelihood(site, i) {
   return best;
 }
 
+function majorityPeople(site, i) {
+  const shares=site.identity?.[i];
+  if(!shares)return null;
+  return shares.indexOf(Math.max(...shares));
+}
+
+function sharesText(shares) {
+  return shares.map((s,k)=>[s,k]).filter(([s])=>s>=5).sort((a,b)=>b[0]-a[0]).map(([s,k])=>String.fromCharCode(65+k)+" "+s+"%").join(" · ");
+}
+
 function roles(site, i) {
   const list=[];
   const main=mainLivelihood(site,i);
@@ -69,6 +82,7 @@ function siteInfo(site) {
     info.push("",countLabel(Math.round(h*10)/10,"household")+" in "+year+(before===null?"":" · "+(before>=0?"+":"")+before.toFixed(1)+" in the last decade"));
     info.push("Local food this decade · "+Object.entries(livelihoods).map(([good,[name]])=>name+" "+site[good][i].toFixed(1)).join(" · "));
     info.push("Food imports "+site.imports[i].toFixed(1)+" · exports "+site.exports[i].toFixed(1)+" · stores "+site.stocks[i].toFixed(1));
+    if(site.identity?.[i])info.push("Identifies as "+sharesText(site.identity[i])+" · descends from "+sharesText(site.descent[i]));
   }
   const recent=living.events.filter(e=>e.site===site.id && e.year<=year && e.type!=="settlement_founded").slice(-5);
   if(recent.length){
@@ -151,7 +165,9 @@ function villageMarker(site, i){
     }
     const main=mainLivelihood(site,i);
     const edge=site.island||site.cause==="longer expedition"?"#a23f2b":"white";
-    svgMark(group,"circle",{r:radius,fill:main?livelihoods[main][1]:"#4b5c51",stroke:edge,"stroke-width":site.island?1.1:.7});
+    const people=$("placeColour").value==="people"?majorityPeople(site,i):null;
+    const fill=people!==null?peopleColors[people%peopleColors.length]:main?livelihoods[main][1]:"#4b5c51";
+    svgMark(group,"circle",{r:radius,fill,stroke:edge,"stroke-width":site.island?1.1:.7});
   }
   svgMark(group,"circle",{r:4,fill:"transparent"});
   svgMark(group,"title",{}).textContent=siteName(site,i)+(occupied(site,i)?" · "+countLabel(Math.round(site.households[i]),"household"):"");
@@ -234,6 +250,16 @@ function legendEntry(id,label,style) {
   $(id).append(entry);
 }
 
+function colourLegend(){
+  $("roleLegend").replaceChildren();
+  if($("placeColour").value==="people"){
+    for(const p of peoples)legendEntry("roleLegend",peopleName(p.id)+" · founding group at "+p.founder,{"background-color":peopleColors[p.id%peopleColors.length]});
+  }else{
+    for(const [name,color] of Object.values(livelihoods))legendEntry("roleLegend",name,{"background-color":color});
+  }
+  legendEntry("roleLegend","red edge: longer expedition, island or drift landing",{"background-color":"#fff","border":"2px solid #a23f2b"});
+}
+
 function step(delta){
   const next=clamp(yearIndex()+delta,0,years.length-1);
   $("year").value=years[next];
@@ -247,8 +273,9 @@ function initHistory(){
     const {label,color,width,dash}=travelStyles[key];
     legendEntry("travelLegend",label,{"--mark-color":color,"--mark-width":width+"px","--mark-style":dash?"dashed":"solid"});
   }
-  for(const [name,color] of Object.values(livelihoods))legendEntry("roleLegend",name,{"background-color":color});
-  legendEntry("roleLegend","red edge: longer expedition, island or drift landing",{"background-color":"#fff","border":"2px solid #a23f2b"});
+  colourLegend();
+  $("placeColourRow").hidden=!peoples.length;
+  $("placeColour").onchange=()=>{colourLegend();showHistory();};
   for(const [index,stage] of stages.entries()){
     const max=stages[index+1]?.min_households;
     const range=max===undefined?stage.min_households+"+":stage.min_households+"–"+(max-1);
