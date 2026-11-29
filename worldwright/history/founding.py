@@ -37,7 +37,8 @@ class ChoiceHistory(ServiceHistory):
         terrain.search_limit = FAR_LIMIT
         land, _ = ndi.label(~terrain.ocean)
         self.land = land.ravel()
-        self.main = int(self.land[terrain.founders[0]])
+        # The mainland is the largest landmass, wherever the founding groups happen to start.
+        self.main = int(np.bincount(self.land)[1:].argmax()) + 1
         self.reach = {}
         self.decisions = []
         self.expedition_routes = {}
