@@ -4,7 +4,8 @@ A village knows the sites near itself and near the places it has traded with. Is
 become known in three ways. A vessel on a boat trade route may go astray, and its
 survivors come ashore on an island; word of the landing reaches home even if they die
 out. Coastal towns occasionally send exploring voyages. News of islands then spreads one
-trade link per decade.
+trade link per decade. Villages of founding size also scout overland now and then, and
+learn of the nearest free site within expedition reach that they did not know.
 
 Island and mainland sites share one rule: the base founding screen and score, extended
 past the 57-unit range with an outfitting charge that depends only on route cost.
@@ -41,6 +42,8 @@ KEEP_AT_HOME = 19
 COAST_KM = 5
 VOYAGE_CHANCE = 0.02
 VOYAGE_KM = 200
+SCOUT_HOUSEHOLDS = 28
+SCOUT_CHANCE = 0.05
 # Cell offsets closer than the minimum settlement spacing.
 _SPAN = np.arange(-MIN_DISTANCE, MIN_DISTANCE + 1)
 _DY, _DX = (d.ravel() for d in np.meshgrid(_SPAN, _SPAN, indexing="ij"))
@@ -67,6 +70,7 @@ class ChoiceHistory(ServiceHistory):
         # Island sites each place has heard of, from voyages, landings and trade news.
         self.heard = {}
         self.voyages = []
+        self.scouting = []
         self.coastal = (ndi.distance_transform_edt(~terrain.ocean) <= COAST_KM).ravel()
         self.island_sites = terrain.cells[self.land[terrain.cells] != self.main]
         self.decisions = []
@@ -87,9 +91,11 @@ class ChoiceHistory(ServiceHistory):
             self.reach[origin] = self.reach_arrays(reach)
         cells, costs, islands, _, index = self.reach[origin]
         mask = costs <= NEAR_LIMIT
-        sources = self.partners.get(origin, set()) | self.heard.get(origin, set())
-        if sources:
-            mask |= np.logical_or.reduce([self.near_mask(p) for p in sorted(sources)])[index]
+        near = [self.near_mask(p) for p in sorted(self.partners.get(origin, ()))]
+        if self.heard.get(origin):
+            near.append(self.heard_mask(origin))
+        if near:
+            mask |= np.logical_or.reduce(near)[index]
         cells, costs, islands = cells[mask], costs[mask], islands[mask]
         counts = {
             "known_nearby": int((costs <= NEAR_LIMIT).sum()),
@@ -97,6 +103,20 @@ class ChoiceHistory(ServiceHistory):
             "known_island": int(islands.sum()),
         }
         return cells, costs, islands, counts
+
+    def heard_mask(self, place):
+        """Sites within the ordinary range of any site a place has heard of.
+
+        Heard-of sets only grow, so the mask is kept and each new site is added once.
+        """
+        cache = self.__dict__.setdefault("_heard_masks", {})
+        seen, mask = cache.get(place, (frozenset(), None))
+        new = self.heard[place] - seen
+        if new:
+            parts = [self.near_mask(p) for p in sorted(new)]
+            mask = np.logical_or.reduce(parts if mask is None else [mask, *parts])
+            cache[place] = (seen | new, mask)
+        return mask
 
     def near_mask(self, place):
         """Candidate sites within the ordinary founding range of a place, as a mask."""
@@ -135,7 +155,7 @@ class ChoiceHistory(ServiceHistory):
 
     def starter_food(self, cell, environment):
         c = self.terrain.candidates[cell]
-        fields = [f for f in c.open_fields if f not in self.claims][:START_FIELDS]
+        fields = [f for f in c.start_fields if f not in self.claims][:START_FIELDS]
         start = sum(self.terrain.field_yield[fields]) * environment[cell]
         start += sum(c.pasture.values()) + sum(c.fish.values())
         return float(start)
@@ -293,10 +313,40 @@ class ChoiceHistory(ServiceHistory):
             self.voyages.append({"year": self.year, "from": cell, "found": found})
             self.event("exploring_voyage", cell, found=found)
 
+    def scout(self, active, environment, occupied):
+        """Villages of founding size occasionally scout overland for a site they did not know.
+
+        A party learns of the cheapest free site within expedition reach that could feed
+        settlers. The place then knows the sites near it, and the news spreads like island
+        news.
+        """
+        t = self.terrain
+        taken, blocked = self.availability(occupied)
+        for cell, site in sorted(active.items()):
+            if site.abandoned or site.households < SCOUT_HOUSEHOLDS:
+                continue
+            if rng(t.seed, "scout", self.year, cell).random() >= SCOUT_CHANCE:
+                continue
+            known = set(self.known(cell)[0].tolist())
+            cells, costs = self.reach[cell][0], self.reach[cell][1]
+            found = None
+            for i in np.argsort(costs, kind="stable").tolist():
+                c = int(cells[i])
+                if taken[c] or blocked[c] or c in known:
+                    continue
+                if self.starter_food(c, environment) >= MIN_FOOD:
+                    found = c
+                    break
+            if found is not None:
+                self.heard.setdefault(cell, set()).add(found)
+            self.scouting.append({"year": self.year, "from": cell, "found": found})
+            self.event("scouting_party", cell, found=found)
+
     def new_settlements(self, active, rows, environment):
+        occupied = tuple(s for s, place in self.people.items() if not place.abandoned)
+        self.scout(active, environment, occupied)
         self.spread_news()
         self.explore(active)
-        occupied = tuple(s for s, place in self.people.items() if not place.abandoned)
         choice, sponsors, screen_counts = self.options(active, rows, environment, occupied)
         choice_pick = self.allocate(choice)
         winners = {a: (b, cost) for a, b, cost in choice_pick}
@@ -345,6 +395,8 @@ class ChoiceHistory(ServiceHistory):
                 row["food_spoiled"] += spoiled
                 site.stocks = 0.64 * site.households
             self.found(b, a, COHORT, COHORT)
+            setup = self.ledger[-1]["details"].get("setup_paid_by_sponsor", 0.0)
+            row["foundation_cost"] += setup
             newly.append(b)
             if cost > NEAR_LIMIT or int(self.land[b]) != self.main:
                 key = route_id(pair(a, b))
@@ -364,6 +416,7 @@ class ChoiceHistory(ServiceHistory):
                     "households_before": before["households"],
                     "stores_before": before["stores"],
                     "charge": debit,
+                    "site_setup_paid": setup,
                     "landing_provisions": float(COHORT),
                     "setup_and_outfitting": debit - COHORT,
                     "spoiled_after_departure": spoiled,
@@ -404,6 +457,8 @@ class ChoiceHistory(ServiceHistory):
             rows[sender]["founders_out"] += survivors
             rows[sender]["foundation_cost"] += provisions
             self.found(site, sender, survivors, provisions)
+            setup = self.ledger[-1]["details"].get("setup_paid_by_sponsor", 0.0)
+            rows[sender]["foundation_cost"] += setup
             self.ledger[-1]["details"].update(cause="drift landing", route=t.routes[key]["id"])
             newly.append(site)
             # Word of the island reaches home even if the group dies out.
@@ -419,6 +474,7 @@ class ChoiceHistory(ServiceHistory):
                     "households_before": before["households"],
                     "stores_before": before["stores"],
                     "charge": provisions,
+                    "site_setup_paid": setup,
                     "landing_provisions": provisions,
                     "setup_and_outfitting": 0.0,
                     "spoiled_after_departure": 0.0,
@@ -460,6 +516,7 @@ class ChoiceHistory(ServiceHistory):
             "mainland_landmass": self.main,
             "decisions": self.decisions,
             "voyages": self.voyages,
+            "scouting": self.scouting,
             "expedition_routes": [
                 self.expedition_routes[k] for k in sorted(self.expedition_routes)
             ],

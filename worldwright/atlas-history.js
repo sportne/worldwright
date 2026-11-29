@@ -53,7 +53,10 @@ function founding(site) {
   let text="Founded in "+site.founded+" by households from "+site.parent;
   if(site.cause==="longer expedition")text+=" on a longer expedition of "+site.journey_cost.toFixed(1)+" travel units";
   if(site.island)text+=", across the sea to an island";
-  return text+".";
+  text+=".";
+  if(site.kind==="pioneer")text+=" The settlers cleared their first fields from woodland.";
+  if(site.kind==="well")text+=" With no lake or river nearby, the village relies on a well that can supply at most "+countLabel(site.well_households,"household")+".";
+  return text;
 }
 
 function siteInfo(site) {

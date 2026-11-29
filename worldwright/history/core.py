@@ -1,5 +1,6 @@
 """Decadal settlement history resolved from a region's terrain, food and travel."""
 
+import heapq
 import threading
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -34,6 +35,10 @@ FOOD_PER_FIELD = 13
 MIN_SHIPMENT = 0.025
 TOWN_HOUSEHOLDS = 125
 CITY_HOUSEHOLDS = 500
+# Provisions and workers to clear one wooded field.
+CLEAR_WOODLAND, CLEAR_WOODLAND_WORK = 4.1, 3.8
+WELL_COST = 2 * CLEAR_WOODLAND
+WELL_HOUSEHOLDS = 30
 RNG_CHANNELS = {
     "weather": 617,
     "geography": 2301,
@@ -41,6 +46,7 @@ RNG_CHANNELS = {
     "stock": 2309,
     "drift": 2311,
     "explore": 2313,
+    "scout": 2317,
 }
 
 
@@ -54,13 +60,22 @@ def clipped(value, lower, upper):
 
 @dataclass(frozen=True)
 class Candidate:
+    """A potential settlement site.
+
+    kind is "open" for a site with open farmland and a lake or river within 2 km,
+    "pioneer" for one whose first fields must be cleared from woodland, and "well" for
+    one more than 2 km from a lake or river. start_fields are the crop fields settlers
+    may take on arrival, best first: open ones only at an open site.
+    """
+
     cell: int
     fields: tuple
-    open_fields: tuple
+    start_fields: tuple
     pasture: dict
     fish: dict
     woodland: tuple
     starter_food: float
+    kind: str = "open"
 
 
 class Terrain:
@@ -120,11 +135,13 @@ class Terrain:
             for year in YEARS
         }
         # A weighted geographic draw chooses small founder groups before branches start.
+        # Founding groups begin at open sites with a lake or river nearby.
+        open_sites = np.array([c for c in self.cells if self.candidates[int(c)].kind == "open"])
         lottery = rng(seed, "geography", 1).exponential(
-            1.0 / np.sqrt([self.candidates[int(cell)].starter_food for cell in self.cells])
+            1.0 / np.sqrt([self.candidates[int(cell)].starter_food for cell in open_sites])
         )
         self.founders = []
-        for cell in self.cells[np.argsort(lottery)]:
+        for cell in open_sites[np.argsort(lottery)]:
             if all(self.dist(cell, other) >= FOUNDER_DISTANCE for other in self.founders):
                 self.founders.append(int(cell))
                 if len(self.founders) == 5:
@@ -139,9 +156,17 @@ class Terrain:
         dry = ~(fields["water"] | (fields["q"] > 0))
         # Pooling scores nominate one potential settlement per tile. These are
         # uninhabited opportunities, rather than inherited towns or assigned roles.
-        eligible = dry & (resources["fresh"] <= 2) & (fields["grade"] <= 0.07)
-        eligible[:RADIUS] = eligible[-RADIUS:] = False
-        eligible[:, :RADIUS] = eligible[:, -RADIUS:] = False
+        # A site needs a walking or landing edge, so a bare islet cell never qualifies.
+        edges = (np.diff(self.graph.indptr) > 0) | (
+            np.bincount(self.graph.indices, minlength=self.graph.shape[0]) > 0
+        )
+        flat = dry & (fields["grade"] <= 0.07) & edges[: self.size].reshape(dry.shape)
+        flat[:RADIUS] = flat[-RADIUS:] = False
+        flat[:, :RADIUS] = flat[:, -RADIUS:] = False
+        fresh = resources["fresh"] <= 2
+        # A tile without an open site may hold a pioneer site that clears woodland, and
+        # a tile without either may hold a well site away from lakes and rivers.
+        kinds = (("open", flat & fresh), ("pioneer", flat & fresh), ("well", flat & ~fresh))
         offsets = np.arange(-RADIUS, RADIUS + 1)
         disk = offsets[:, None] ** 2 + offsets[None, :] ** 2 <= RADIUS**2
         settlement_kernel = disk.astype(float) / (1 + np.hypot(offsets[:, None], offsets) / 2)
@@ -163,50 +188,58 @@ class Terrain:
         for y0 in range(0, self.height, TILE):
             for x0 in range(0, self.width, TILE):
                 block = np.s_[y0 : y0 + TILE, x0 : x0 + TILE]
-                score = np.where(eligible[block], fit[block], -np.inf)
-                if not np.isfinite(score).any():
-                    continue
-                # A highly scored coast cell can face the wrong side of a ridge or river.
-                for pos in np.argsort(-score, axis=None)[:5]:
-                    if not np.isfinite(score.flat[pos]):
-                        break
-                    dy, dx = np.unravel_index(pos, score.shape)
-                    y, x = int(y0 + dy), int(x0 + dx)
-                    cell = y * self.width + x
-                    window = np.s_[y - RADIUS : y + RADIUS + 1, x - RADIUS : x + RADIUS + 1]
-                    connected = ndi.binary_propagation(
-                        base, structure=CARD, mask=dry[window] & disk
-                    )
-                    near_water = ndi.binary_dilation(connected, CARD) & disk
-                    ids = cell_ids[window]
-                    crop = ids[connected & resources["crop"][window]]
-                    crop = tuple(
-                        sorted(
-                            map(int, crop),
-                            key=lambda c: (
-                                self.timber[c],
-                                self.dist(cell, c) - 0.24 * self.field_yield[c],
-                                c,
-                            ),
+                for kind, eligible in kinds:
+                    score = np.where(eligible[block], fit[block], -np.inf)
+                    if not np.isfinite(score).any():
+                        continue
+                    site = None
+                    # A highly scored coast cell can face the wrong side of a ridge or river.
+                    for pos in np.argsort(-score, axis=None)[:5]:
+                        if not np.isfinite(score.flat[pos]):
+                            break
+                        dy, dx = np.unravel_index(pos, score.shape)
+                        y, x = int(y0 + dy), int(x0 + dx)
+                        cell = y * self.width + x
+                        window = np.s_[y - RADIUS : y + RADIUS + 1, x - RADIUS : x + RADIUS + 1]
+                        connected = ndi.binary_propagation(
+                            base, structure=CARD, mask=dry[window] & disk
                         )
-                    )
-                    open_crop = tuple(c for c in crop if not self.timber[c])
-                    pasture_cells = connected & resources["graze"][window]
-                    fish_cells = near_water & (resources["fish"][window] > 0)
-                    pasture = {int(c): 0.32 for c in ids[pasture_cells]}
-                    fish = {
-                        int(c): float(1.15 * f)
-                        for c, f in zip(
-                            ids[fish_cells], resources["fish"][window][fish_cells], strict=True
+                        near_water = ndi.binary_dilation(connected, CARD) & disk
+                        ids = cell_ids[window]
+                        crop = ids[connected & resources["crop"][window]]
+                        # Open fields first, then nearer and better ones.
+                        reach = np.hypot(crop // self.width - y, crop % self.width - x)
+                        crop = tuple(
+                            crop[
+                                np.lexsort(
+                                    (crop, reach - 0.24 * self.field_yield[crop], self.timber[crop])
+                                )
+                            ].tolist()
                         )
-                    }
-                    wood = tuple(map(int, cell_ids[block][resources["timber"][block]]))
-                    starter = sum(self.field_yield[list(open_crop[:START_FIELDS])])
-                    starter += sum(pasture.values()) + sum(fish.values())
-                    if starter >= 15:
-                        sites[cell] = Candidate(
-                            cell, crop, open_crop, pasture, fish, wood, float(starter)
+                        # Open sites count open fields only. Pioneer and well settlers
+                        # clear wooded ones on arrival.
+                        start = (
+                            tuple(c for c in crop if not self.timber[c]) if kind == "open" else crop
                         )
+                        pasture_cells = connected & resources["graze"][window]
+                        fish_cells = near_water & (resources["fish"][window] > 0)
+                        pasture = {int(c): 0.32 for c in ids[pasture_cells]}
+                        fish = {
+                            int(c): float(1.15 * f)
+                            for c, f in zip(
+                                ids[fish_cells], resources["fish"][window][fish_cells], strict=True
+                            )
+                        }
+                        wood = tuple(map(int, cell_ids[block][resources["timber"][block]]))
+                        starter = sum(self.field_yield[list(start[:START_FIELDS])])
+                        starter += sum(pasture.values()) + sum(fish.values())
+                        if starter >= 15:
+                            site = Candidate(
+                                cell, crop, start, pasture, fish, wood, float(starter), kind
+                            )
+                            break
+                    if site is not None:
+                        sites[site.cell] = site
                         break
         return sites
 
@@ -380,6 +413,10 @@ class Terrain:
             "deposits": list(self.deposits.values()),
             "shocks": self.shocks,
             "candidate_count": len(self.candidates),
+            "candidate_kinds": {
+                kind: sum(c.kind == kind for c in self.candidates.values())
+                for kind in ("open", "pioneer", "well")
+            },
             "feasibility": {
                 "crop_sites_with_reference_capacity_of_125_within_24_fields": len(screen),
                 "maximum_24_field_reference_provisions": max(
@@ -452,7 +489,7 @@ class History:
 
     def found(self, cell, parent, people, provisions):
         candidate = self.terrain.candidates[cell]
-        fields = [c for c in candidate.open_fields if c not in self.claims][:START_FIELDS]
+        fields = [c for c in candidate.start_fields if c not in self.claims][:START_FIELDS]
         self.claims.update(fields)
         site = Settlement(
             cell,
@@ -466,6 +503,17 @@ class History:
             previous_peak=people,
         )
         self.people[cell] = site
+        details = {}
+        if parent is not None and candidate.kind != "open":
+            # Settlers clear wooded first fields and dig any well on arrival. The sponsor
+            # pays first; any shortfall comes from the settlers' own provisions.
+            cost = CLEAR_WOODLAND * sum(bool(self.terrain.timber[f]) for f in fields)
+            cost += WELL_COST if candidate.kind == "well" else 0.0
+            sponsor = self.people[parent]
+            paid = min(cost, max(0.0, sponsor.stocks))
+            sponsor.stocks -= paid
+            site.stocks = max(0.0, site.stocks - (cost - paid))
+            details = {"setup_cost": cost, "setup_paid_by_sponsor": paid}
         self.event(
             "settlement_founded",
             cell,
@@ -474,6 +522,8 @@ class History:
             provisions=provisions,
             field_cells=sorted(fields),
             cause="founding cohort" if parent is None else "provisioned daughter settlement",
+            site_kind=candidate.kind,
+            **details,
         )
         return site
 
@@ -482,16 +532,23 @@ class History:
         upcoming_floods = [
             e for e, _ in self.terrain.shocks_by_year[self.year] if e["type"] == "flood"
         ]
+        # A place's links to higher-numbered places, with their routes, never change.
+        upper = self.__dict__.setdefault("_upper_links", {})
         for a in active:
-            neighbors = self.terrain.connections(a)
-            for b, cost in neighbors.items():
-                if b <= a or b not in active:
+            links = upper.get(a)
+            if links is None:
+                links = upper[a] = []
+                for b, cost in self.terrain.connections(a).items():
+                    if b > a:
+                        route = self.terrain.routes[a, b]
+                        crossings = np.array(route["crossings"]) if route["crossings"] else None
+                        links.append((b, cost, route, crossings))
+            for b, cost, route, crossings in links:
+                if b not in active:
                     continue
                 key = a, b
-                route = self.terrain.routes[key]
                 impacts = []
-                if route["crossings"] and upcoming_floods:
-                    crossings = np.array(route["crossings"])
+                if crossings is not None and upcoming_floods:
                     impacts = [
                         e["id"]
                         for e in upcoming_floods
@@ -671,49 +728,75 @@ class History:
                         )
         for deposit, (distance, a) in licensees.items():
             extractors.setdefault(a, []).append((distance, deposit))
-        workshops = [a for a in active if active[a].households >= 16 and rows[a]["food"] >= 7]
         demand = {
             b: 0.065 * active[b].households
             + 0.15 * len(active[b].fields)
             + 0.10 * max(0.0, rows[b]["food"] - active[b].households)
             for b in active
         }
+        # A workshop's suppliers and ore sources stay fixed within a decade. Reserves,
+        # labor, fuel and freight only fall, so a source that cannot fill the smallest
+        # batch now never will, and a workshop left without ore or fuel takes no orders.
+        supply = {}
+        for shop in active:
+            if active[shop].households < 16 or rows[shop]["food"] < 7:
+                continue
+            if rows[shop]["labor"] < 0.40:
+                continue
+            if shop not in extractors and not any(b in extractors for b in neighbors[shop]):
+                continue
+            ores = []
+            for option in sorted(
+                (travel + dist, seller, deposit)
+                for seller, travel in [(shop, 0.0), *neighbors[shop].items()]
+                if seller in extractors
+                for dist, deposit in extractors[seller]
+            ):
+                _, ore_site, deposit = option
+                ore_yield = self.terrain.deposits[deposit]["output_per_worker"]
+                ore_effort = 1 / ore_yield + neighbors[ore_site].get(shop, 0.0) / 74
+                ore_limit = min(self.reserves[deposit], rows[ore_site]["labor"] / ore_effort)
+                if ore_site != shop:
+                    ore_limit = min(ore_limit, capacity[pair(ore_site, shop)])
+                if ore_limit >= 0.15:
+                    ores.append(option)
+            if ores:
+                # Fuel sources, nearest first, are listed when the workshop first has work.
+                supply[shop] = [None, ores]
         # Pooled orders find reachable workshops, then the workshop must purchase
         # physically deliverable inputs for each batch. Large plants have lower setup friction.
-        options = sorted(
-            (cost + 110 / (active[a].households ** 0.68), a, b)
-            for a in workshops
-            for b, cost in ([(a, 0.0)] + sorted(neighbors[a].items()))
-        )
-        # A workshop's suppliers and ore sources stay fixed within a decade.
-        supply = {}
-        for _, shop, buyer in options:
-            if demand[buyer] < 0.15 or rows[shop]["labor"] < 0.40:
+        # Orders are taken cheapest first across all workshops. Each workshop's orders
+        # wait in their own heap, so a workshop that runs out of labor or ore is dropped
+        # with every order it has left.
+        streams, heads = {}, []
+        for a in supply:
+            setup = 110 / (active[a].households ** 0.68)
+            stream = [
+                (cost + setup, a, b)
+                for b, cost in [(a, 0.0), *neighbors[a].items()]
+                if demand[b] >= 0.15
+            ]
+            if stream:
+                heapq.heapify(stream)
+                heads.append(heapq.heappop(stream))
+                streams[a] = stream
+        heapq.heapify(heads)
+        while heads:
+            _, shop, buyer = heads[0]
+            stream = streams[shop]
+            spent = rows[shop]["labor"] < 0.40 or not supply[shop][1]
+            if spent or not stream:
+                heapq.heappop(heads)
+            else:
+                heapq.heapreplace(heads, heapq.heappop(stream))
+            if spent or demand[buyer] < 0.15:
                 continue
-            if shop not in supply:
-                near = sorted(neighbors[shop].items(), key=lambda r: (r[1], r[0]))
-                providers = [(shop, 0.0), *near]
-                ores = sorted(
-                    (travel + dist, seller, deposit)
-                    for seller, travel in providers
-                    for dist, deposit in extractors.get(seller, ())
-                )
-                # Fuel, labor and reserves only fall during the decade, so a supplier
-                # that cannot fill the smallest batch now never will.
-                fuels = [
-                    (site, distance)
-                    for site, distance in providers
-                    if min(
-                        active[site].fuel,
-                        rows[site]["labor"] / (0.38 + distance / 80),
-                    )
-                    / 1.45
-                    >= 0.15
-                ]
-                supply[shop] = fuels, ores
             providers, ore_options = supply[shop]
             if not ore_options:
                 continue
+            if providers is None:
+                near = sorted(neighbors[shop].items(), key=lambda r: (r[1], r[0]))
+                providers = supply[shop][0] = [(shop, 0.0), *near]
             in_shop = rows[shop]
             work_remaining = min(
                 demand[buyer], 0.60 * in_shop["labor"], 0.30 * active[shop].households
@@ -722,24 +805,34 @@ class History:
                 work_remaining = min(work_remaining, capacity[pair(shop, buyer)])
             if work_remaining < 0.15:
                 continue
-            for _, ore_site, deposit in ore_options:
+            # Reserves, labor, fuel and freight only fall within a decade, so a source
+            # that cannot fill the smallest batch for this workshop is dropped for good.
+            spent_ores, spent_fuels = set(), set()
+            for option in ore_options:
+                _, ore_site, deposit = option
                 ore_yield = self.terrain.deposits[deposit]["output_per_worker"]
                 ore_effort = 1 / ore_yield + neighbors[ore_site].get(shop, 0.0) / 74
-                input_limit = min(
-                    work_remaining, self.reserves[deposit], rows[ore_site]["labor"] / ore_effort
-                )
+                ore_limit = min(self.reserves[deposit], rows[ore_site]["labor"] / ore_effort)
                 if ore_site != shop:
-                    input_limit = min(input_limit, capacity[pair(ore_site, shop)])
+                    ore_limit = min(ore_limit, capacity[pair(ore_site, shop)])
+                if ore_limit < 0.15:
+                    spent_ores.add(option)
+                    continue
+                input_limit = min(work_remaining, ore_limit)
                 if input_limit < 0.15:
                     continue
                 for fuel_site, distance in providers:
+                    if fuel_site in spent_fuels:
+                        continue
                     fuel_effort = 0.38 + distance / 80
                     fuel = min(active[fuel_site].fuel, rows[fuel_site]["labor"] / fuel_effort)
                     if fuel_site != shop:
                         fuel = min(fuel, capacity[pair(fuel_site, shop)])
                     amount = min(input_limit, fuel / 1.45)
                     # Later limits only lower the batch, so a small one can stop here.
+                    # The input limit is at least 0.15, so the fuel source is spent.
                     if amount < 0.15:
+                        spent_fuels.add(fuel_site)
                         continue
                     # Combine and reserve all workers and freight when two legs use
                     # a common producer or route, including local ore and fuel use.
@@ -792,6 +885,10 @@ class History:
                     break
                 if work_remaining < 0.15:
                     break
+            if spent_ores:
+                ore_options[:] = [o for o in ore_options if o not in spent_ores]
+            if spent_fuels:
+                providers[:] = [p for p in providers if p[0] not in spent_fuels]
 
     def provisions_trade(self, active, rows, neighbors, capacity, flows):
         peers = defaultdict(dict)
@@ -823,6 +920,9 @@ class History:
         orders.sort()
         for limit in (0.73, 1.0):
             for _, seller, buyer in orders:
+                # A shipment must exceed MIN_SHIPMENT, which neither side may lack.
+                if requested[buyer] <= MIN_SHIPMENT or available[seller] <= MIN_SHIPMENT:
+                    continue
                 row = rows[seller]
                 labor = 0.019 + neighbors[seller][buyer] / 650
                 quota = original[buyer] * limit - peers[buyer].get(seller, 0.0)
@@ -864,8 +964,8 @@ class History:
                 if field_cell in self.claims:
                     continue
                 forest = bool(self.terrain.timber[field_cell])
-                provisions = 4.1 if forest else 2.2
-                workers = 3.8 if forest else 1.7
+                provisions = CLEAR_WOODLAND if forest else 2.2
+                workers = CLEAR_WOODLAND_WORK if forest else 1.7
                 if row["labor"] < workers or budget + 0.18 * site.stocks < provisions:
                     continue
                 self.claims.add(field_cell)
@@ -887,6 +987,9 @@ class History:
 
     def population(self, active, rows, neighbors, changes):
         capacity = {}
+        # Households a site can house this decade: fewer while flooded, and at most
+        # WELL_HOUSEHOLDS where a well is the only water.
+        housing_limit, water_bound = {}, set()
         for cell, site in active.items():
             row = rows[cell]
             net = row["food"] + row["imports"] - row["exports"]
@@ -908,6 +1011,11 @@ class History:
             row["labor"] -= row["services"]
             room = net + site.stocks - row["clearance_cost"]
             housing = row["housing_capacity"] if row["inundated"] else float("inf")
+            if self.terrain.candidates[cell].kind == "well":
+                if WELL_HOUSEHOLDS < min(housing, room, row["jobs"]):
+                    water_bound.add(cell)
+                housing = min(housing, WELL_HOUSEHOLDS)
+            housing_limit[cell] = housing
             deficit = max(0.0, site.households - min(room, row["jobs"], housing))
             # Early hunger is cushioned by reserves. Repeated severe shortfalls
             # leave fewer survivors or push the last households to leave as a group.
@@ -949,6 +1057,8 @@ class History:
                     cause=(
                         "inundated homes"
                         if row["inundated"]
+                        else "well water limit"
+                        if cell in water_bound
                         else "food shortage"
                         if row["net_food"] + site.stocks < site.households
                         else "scarcity of household work"
@@ -967,13 +1077,10 @@ class History:
             )
             row["deaths"] = min(0.52 * site.households, 0.49 * hunger)
             row["departed"] = min(0.30 * site.households, 0.23 * max(0.0, left - hunger))
-            if row["inundated"]:
+            if housing_limit[cell] < float("inf"):
                 row["departed"] = max(
                     row["departed"],
-                    site.households
-                    - row["housing_capacity"]
-                    - row["migration_out"]
-                    - row["deaths"],
+                    site.households - housing_limit[cell] - row["migration_out"] - row["deaths"],
                 )
 
         for cell, site in active.items():
@@ -1160,9 +1267,10 @@ class History:
                     "clearance_work",
                 )
             }
+            # Rounding leaves a zero unchanged, so zeros skip it.
             snapshots.append(
                 {
-                    key: round(value, 7) if isinstance(value, float) else value
+                    key: round(value, 7) if value and isinstance(value, float) else value
                     for key, value in record.items()
                 }
             )
@@ -1273,7 +1381,13 @@ class History:
             "schema": 1,
             "seed": self.terrain.seed,
             "sites": [
-                {"id": a, "cell": a, "founded": s.founded, "parent": s.parent}
+                {
+                    "id": a,
+                    "cell": a,
+                    "founded": s.founded,
+                    "parent": s.parent,
+                    "kind": self.terrain.candidates[a].kind,
+                }
                 for a, s in sorted(self.people.items())
             ],
             "routes": [self.terrain.routes[key] for key in sorted(self.used)],

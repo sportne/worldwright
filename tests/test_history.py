@@ -8,8 +8,17 @@ from scipy.sparse import block_diag, csr_matrix
 
 from worldwright.atlas import render
 from worldwright.history import charge, history_view, load_history, save_history, searches
-from worldwright.history.core import COHORT, Candidate, Settlement, rng
-from worldwright.history.founding import DRAW_PASS, NEAR_LIMIT, ChoiceHistory
+from worldwright.history.core import (
+    CLEAR_WOODLAND,
+    COHORT,
+    WELL_COST,
+    WELL_HOUSEHOLDS,
+    Candidate,
+    History,
+    Settlement,
+    rng,
+)
+from worldwright.history.founding import DRAW_PASS, NEAR_LIMIT, SCOUT_CHANCE, ChoiceHistory
 
 WIDTH = 100
 
@@ -27,6 +36,7 @@ class Grid:
             for cell, fish in sites.items()
         }
         self.field_yield = np.zeros(WIDTH * WIDTH)
+        self.timber = np.zeros(WIDTH * WIDTH, dtype=bool)
         self.cells = np.array(sorted(sites), dtype=np.int64)
 
     def dist(self, a, b):
@@ -163,6 +173,88 @@ class IslandNewsTests(unittest.TestCase):
         self.assertEqual(history.ledger[-1]["type"], "exploring_voyage")
         history.explore({0: Settlement(0, 0, None, 100, 10)})
         self.assertEqual(len(history.voyages), 1)  # villages below town size never sail
+
+
+class OverlandScoutTests(unittest.TestCase):
+    def test_a_scouting_party_learns_the_cheapest_free_site_it_did_not_know(self):
+        # Site 20 is already known (within 57 units), 5050 could not feed settlers,
+        # 7050 is settled, so the party learns of 9050.
+        sites = {0: 0.0, 20: 20.0, 5050: 5.0, 7050: 20.0, 9050: 20.0}
+        terrain = Grid(sites, {})
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.terrain, history.ledger, history.scouting = terrain, [], []
+        history.people = {0: Settlement(0, 0, None, 40, 30), 7050: Settlement(7050, 0, 0, 20, 5)}
+        history.claims, history.partners, history.heard, history.near = set(), {}, {}, {}
+        history.main, history.land = 1, np.ones(WIDTH * WIDTH, int)
+        history.reach = {0: history.reach_arrays({20: 30.0, 5050: 80.0, 7050: 90.0, 9050: 100.0})}
+        history.year = next(
+            y
+            for y in range(10, 10**6, 10)
+            if rng(terrain.seed, "scout", y, 0).random() < SCOUT_CHANCE
+        )
+        environment = dict.fromkeys(sites, 1.0)
+        history.scout({0: history.people[0]}, environment, occupied=(0, 7050))
+        self.assertEqual(history.heard, {0: {9050}})
+        self.assertEqual(history.ledger[-1]["type"], "scouting_party")
+        history.scout({0: Settlement(0, 0, None, 27, 30)}, environment, occupied=(0, 7050))
+        self.assertEqual(len(history.scouting), 1)  # too small to scout
+
+
+class PioneerAndWellTests(unittest.TestCase):
+    def founding(self, kind, sponsor_stores):
+        terrain = Grid({}, {})
+        terrain.candidates[9050] = Candidate(
+            9050, (1, 2, 3, 4), (1, 2, 3, 4), {}, {}, (), 20.0, kind
+        )
+        terrain.timber[[1, 2]] = True
+        history = History.__new__(History)
+        history.terrain, history.ledger, history.claims = terrain, [], set()
+        history.people = {0: Settlement(0, 0, None, 60, sponsor_stores)}
+        history.year = 10
+        site = history.found(9050, 0, COHORT, COHORT)
+        return site, history.people[0], history.ledger[-1]["details"]
+
+    def test_pioneer_settlers_clear_wooded_first_fields_and_sponsor_pays_first(self):
+        site, sponsor, details = self.founding("pioneer", 5.0)
+        self.assertEqual(site.fields, [1, 2, 3])
+        self.assertAlmostEqual(details["setup_cost"], 2 * CLEAR_WOODLAND)
+        self.assertEqual((sponsor.stocks, details["setup_paid_by_sponsor"]), (0.0, 5.0))
+        self.assertAlmostEqual(site.stocks, COHORT - (2 * CLEAR_WOODLAND - 5.0))
+
+    def test_well_settlers_also_dig_a_well(self):
+        site, sponsor, details = self.founding("well", 30.0)
+        self.assertAlmostEqual(details["setup_cost"], 2 * CLEAR_WOODLAND + WELL_COST)
+        self.assertAlmostEqual(sponsor.stocks, 30.0 - details["setup_cost"])
+        self.assertEqual((site.stocks, details["site_kind"]), (COHORT, "well"))
+
+    def test_open_sites_cost_nothing_extra(self):
+        site, sponsor, details = self.founding("open", 30.0)
+        self.assertEqual((sponsor.stocks, site.stocks), (30.0, COHORT))
+        self.assertNotIn("setup_cost", details)
+
+    def test_a_well_village_sends_households_beyond_the_well_limit_away(self):
+        terrain = Grid({}, {})
+        terrain.candidates[1] = Candidate(1, (), (), {}, {}, (), 20.0, "well")
+        terrain.candidates[2] = Candidate(2, (), (), {}, {}, (), 20.0, "open")
+        history = History.__new__(History)
+        history.terrain, history.ledger, history.year = terrain, [], 10
+        active = {1: Settlement(1, 0, 0, 40, 0), 2: Settlement(2, 0, 0, 40, 0)}
+
+        def row(h):
+            zero = dict.fromkeys(
+                "imports exports metal_imports metal_exports hauling mining charcoal metalworking "
+                "clearance_cost migration_in migration_out disease_losses births deaths departed".split(),
+                0.0,
+            )
+            plenty = {"food": 200.0, "primary_capacity": 200.0, "local": 0.71 * h, "labor": h}
+            return {**zero, **plenty, "before": h, "inundated": False, "housing_capacity": None}
+
+        rows = {1: row(40), 2: row(40)}
+        history.population(active, rows, {1: {2: 10.0}, 2: {1: 10.0}}, {})
+        self.assertAlmostEqual(active[1].households, WELL_HOUSEHOLDS)
+        self.assertGreater(active[2].households, 40)  # the open site keeps growing
+        moves = [e for e in history.ledger if e["type"] == "migration"]
+        self.assertEqual([e["details"]["cause"] for e in moves], ["well water limit"])
 
 
 def tiny_record():

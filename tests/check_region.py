@@ -93,7 +93,10 @@ def check_living(record, ocean):
             assert isclose(sponsor["households"], d["households_after"], abs_tol=1e-6)
             assert village["starter_households"] == d["households_before"] - d["households_after"]
             assert isclose(
-                d["stores_before"] - d["charge"] - d["spoiled_after_departure"],
+                d["stores_before"]
+                - d["charge"]
+                - d["spoiled_after_departure"]
+                - d.get("site_setup_paid", 0.0),
                 d["stores_after"],
                 abs_tol=1e-9,
             )

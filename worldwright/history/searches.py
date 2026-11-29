@@ -54,6 +54,7 @@ def search(inputs, cell):
     graph, crossings, cells, size, deposit_cells, limit, trade_limit, used, targets, ore_at = inputs
     k = int(np.searchsorted(cells, cell))
     source = int(targets[0, k])
+    assert source >= 0, f"site {cell} has no travel edges"
     cost, parent = dijkstra(graph, indices=source, limit=limit, return_predecessors=True)
     land, landed = _costs(cost, targets[0]), _costs(cost, targets[1])
     mixed = landed < land

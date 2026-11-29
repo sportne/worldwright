@@ -1,5 +1,6 @@
 """Reduce a saved thousand-year history to what the atlas draws for each decade."""
 
+from .core import WELL_HOUSEHOLDS
 from .founding import NEAR_LIMIT
 
 STAGES = [
@@ -55,6 +56,10 @@ def history_view(record):
         cell = entry["id"]
         departure = departures.get(cell)
         site = {"id": cell, "founded": entry["founded"], "parent": entry["parent"]}
+        if entry.get("kind", "open") != "open":
+            site["kind"] = entry["kind"]
+        if entry.get("kind") == "well":
+            site["well_households"] = WELL_HOUSEHOLDS
         if entry["parent"] is None:
             site["cause"] = "founding group"
         elif departure is None:
