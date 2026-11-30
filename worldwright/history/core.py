@@ -106,6 +106,7 @@ class Terrain:
             ).ravel()
         )
         self.timber = resources["timber"].ravel()
+        self.biome = np.asarray(layers["biome_id"]).ravel()
         wet_level = np.where(
             fields["ocean"], 0.0, np.where(fields["water"] | (fields["q"] > 0), fields["z"], np.inf)
         )
@@ -165,7 +166,9 @@ class Terrain:
         edges = (np.diff(self.graph.indptr) > 0) | (
             np.bincount(self.graph.indices, minlength=self.graph.shape[0]) > 0
         )
-        flat = dry & (fields["grade"] <= 0.07) & edges[: self.size].reshape(dry.shape)
+        # No village is founded on marsh or swamp.
+        wetland = np.isin(fields["biome_id"], [11, 12])
+        flat = dry & ~wetland & (fields["grade"] <= 0.07) & edges[: self.size].reshape(dry.shape)
         flat[:RADIUS] = flat[-RADIUS:] = False
         flat[:, :RADIUS] = flat[:, -RADIUS:] = False
         fresh = resources["fresh"] <= 2

@@ -4,7 +4,7 @@ Every region runs a 1,500-year history. Overland scouts, woodland pioneers and w
 
 ## Copy-ready prompt
 
-> The history now runs 1,500 years, and polities include squared battle odds, submission, vassal seats and longer reach in kingdoms (`worldwright/history/polities.py`). By year 1500 the benchmark seeds hold 25–34 kingdoms and empires, with the largest polity at 128–136 places. Generate fresh atlases for review seeds 2129, 26319 and 48504 and review them with the creator. Generation takes 36–56 seconds and seed 2129's history file is 7.9 MB.
+> Wetlands are adopted: marsh and swamp on floodplains, filled hollows and coastal levels, with fen fever (`worldwright/climate.py` `wetlands`, wetland trials 1 and 2 in the research record). Continue with the next backlog items the creator chose for depth: trails that become roads with traffic, then alliances and feuds between polities. Check prior work, then draft a frozen trial for roads, run it on seeds 3170, 40411 and 71853 against the current generator, and preserve failures.
 
 ## Where to start
 

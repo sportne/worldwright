@@ -12,11 +12,14 @@ docs/research/record.md.
 from collections import defaultdict
 
 import numpy as np
+from scipy import ndimage as ndi
 
 from .conflict import ConflictHistory
 from .core import pair, rng
 
 CONTAGION = 0.4
+# Fen fever: each decade a place this close to marsh or swamp loses this share of households.
+AGUE_KM, AGUE = 2, 0.01
 # Each place an epidemic reaches after the first loses its severity times this draw.
 SPREAD_LOSS = (0.4, 1.0)
 GREAT_PLAGUE_YEARS = (600, 900)
@@ -34,7 +37,18 @@ class DiseaseHistory(ConflictHistory):
         )
         self.waves = []
         self._seen = 0
+        self.fen_fever_deaths = 0.0
+        wet = terrain.biome.reshape(terrain.height, terrain.width)
+        self.ague = (ndi.distance_transform_edt(~np.isin(wet, [11, 12])) <= AGUE_KM).ravel()
         super().__init__(terrain)
+
+    def population(self, active, rows, neighbors, changes):
+        for cell, site in active.items():
+            if self.ague[cell] and not site.abandoned:
+                lost = AGUE * site.households
+                site.households -= lost
+                self.fen_fever_deaths += lost
+        super().population(active, rows, neighbors, changes)
 
     def links(self, active):
         """Places joined last decade by trade, services, migrants, raiders or refugees."""
@@ -144,5 +158,9 @@ class DiseaseHistory(ConflictHistory):
 
     def run(self):
         record = super().run()
-        record["disease"] = {"great_plague_year": self.great_year, "plague_waves": self.waves}
+        record["disease"] = {
+            "great_plague_year": self.great_year,
+            "plague_waves": self.waves,
+            "fen_fever_deaths": self.fen_fever_deaths,
+        }
         return record

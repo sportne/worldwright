@@ -7,11 +7,12 @@ import time
 import numpy as np
 import scipy
 
-from .climate import climate_settings, regional_climate
+from .climate import climate_settings, regional_climate, wetlands
 from .history import regional_history, save_history, searches
 from .hydrology import drainage
 from .mapgen import relief
 from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
+from .resources import settlement_fields
 from .rivers import ordinary_network
 
 WIDTH = 512
@@ -71,6 +72,16 @@ def _generate(seed, dest):
     lap("water")
     wet = ocean | (water["lake_id"] >= 0)
     temperature, moisture, biome = regional_climate(climate, terrain, precipitation, wet)
+    cover = {
+        "elevation_m": terrain,
+        "water": wet,
+        "ocean": ocean,
+        "lake_id": water["lake_id"],
+        "temperature_c": temperature,
+        "moisture_ratio": moisture,
+        "biome_id": biome,
+    }
+    biome = wetlands(settlement_fields(cover, graph), graph, conditioned.astype(float))
     lap("climate")
     np.savez_compressed(
         dest / "layers.npz",

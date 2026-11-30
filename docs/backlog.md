@@ -5,7 +5,7 @@ Things to look into later, in no fixed order. Each entry says what is open; what
 ## Climate and biomes
 
 - **Deserts and polar environments.** True deserts, tundra and polar landscapes, beyond today's dry steppe, alpine terrain and north–south gradient.
-- **Swamps and marshes.** Wetlands where the ground stays saturated or floods regularly, even inside a forest or grassland region.
+- **Wetter lowlands.** Broad fens and levels need flatter, lower terrain than the relief now gives; wetland covers only 2–4% of land. Draining wetland for farmland is also open.
 - **Tropical rainforest and jungle.** A distinctly tropical rainforest beyond warm and humid warm forest, and what makes a place feel like dense jungle at ground level.
 - **Seasons.** Seasonal temperature, rainfall and freezing cycles.
 

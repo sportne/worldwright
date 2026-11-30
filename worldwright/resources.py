@@ -69,9 +69,11 @@ def food_resources(f, hydro):
     slope = f["grade"]
     t = f["temperature_c"]
     m = f["moisture_ratio"]
-    timber = ground & np.isin(bio, [2, 3, 6, 7, 9, 10])
+    # Marsh grazes and swamp gives timber; neither is ever cropland.
+    timber = ground & np.isin(bio, [2, 3, 6, 7, 9, 10, 12])
     crop = ground & np.isin(bio, [1, 2, 9]) & (slope <= 0.08) & (t >= 7) & (m >= 0.85)
     graze = ground & np.isin(bio, [0, 1, 4, 5]) & (slope <= 0.18) & (t >= 2) & (m >= 0.50)
+    graze |= ground & (bio == 11)
     # Fish indicator bits remain independent of landing selection.
     mouths = np.zeros_like(sea)
     for node in hydro["nodes"]:
@@ -96,13 +98,10 @@ def food_resources(f, hydro):
         channel & (f["q"] >= 4),
     ):
         fish += b
-    return {
-        "fresh": fresh,
-        "crop": crop,
-        "graze": graze,
-        "timber": timber,
-        "fish": np.where(sea, 0.5 + 0.25 * fish, fish == 2),
-    }
+    fish = np.where(sea, 0.5 + 0.25 * fish, fish == 2)
+    # Wetland is fishing and fowling ground, worth a good shallow lake cell.
+    fish = np.where(np.isin(bio, [11, 12]), np.maximum(fish, 1.0), fish)
+    return {"fresh": fresh, "crop": crop, "graze": graze, "timber": timber, "fish": fish}
 
 
 def mineral_deposits(seed, f, res):
