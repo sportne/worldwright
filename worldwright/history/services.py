@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from .core import CITY_HOUSEHOLDS, MIN_SHIPMENT, TOWN_HOUSEHOLDS, History, pair, route_id
+from .core import MIN_SHIPMENT, History, pair, route_id
 
 ROUTINE_RATE = 0.54
 SPECIALIST_RATE = 0.17
@@ -32,14 +32,6 @@ SERVICE_FIELDS = {
     "service_local": 0.0,
     "service_customers": [],
 }
-
-
-def size_rank(households):
-    if households >= CITY_HOUSEHOLDS:
-        return "city"
-    if households >= TOWN_HOUSEHOLDS:
-        return "town"
-    return "village" if households > 0 else "unoccupied"
 
 
 class ServiceHistory(History):
@@ -140,41 +132,8 @@ class ServiceHistory(History):
 
     def population(self, active, rows, neighbors, changes):
         self.assign_service_orders(active, rows, neighbors)
-        for row in rows.values():
-            # The inherited population step adds freight services to this capacity
-            # and limits assigned work to the remaining labor pool as before.
-            row["local"] = row["service_local"] + row["service_external"]
         super().population(active, rows, neighbors, changes)
-        for row in rows.values():
-            row["local"] = row["service_local"]
 
-    def capture(self, rows, flows, extracted, newly):
-        super().capture(rows, flows, extracted, newly)
-        snapshot = self.snapshots[-1]
-        for row in snapshot["sites"]:
-            for field, initial in SERVICE_FIELDS.items():
-                row.setdefault(field, initial)
-            row["size_rank"] = size_rank(row["households"])
-        snapshot["service_flows"] = sorted(
-            self.service_flows, key=lambda flow: (flow["from"], flow["to"])
-        )
-        for label, cutoff in (("town_size", TOWN_HOUSEHOLDS), ("city_size", CITY_HOUSEHOLDS)):
-            snapshot["totals"][label] = sum(
-                row["households"] >= cutoff for row in snapshot["sites"]
-            )
-        for label in (
-            "service_budget",
-            "service_ordered",
-            "service_purchased",
-            "service_external",
-            "service_external_work",
-        ):
-            snapshot["totals"][label] = sum(row[label] for row in snapshot["sites"])
-
-    def run(self):
-        result = super().run()
-        result["schema"] = 2
-        result["service_routes"] = [
-            self.terrain.routes[key] for key in sorted(self.service_routes_used)
-        ]
-        return result
+    def local_work(self, row):
+        # Local services include work sold to nearby places.
+        return row["service_local"] + row["service_external"]

@@ -6,7 +6,7 @@ From the repository root, with the environment below active, run one command. It
 python -m worldwright generate --seed 42
 ```
 
-The default destination is `runs/atlas/42`. Use `--output <new-directory>` to choose another. Seeds range from 0 to 2147483647. Generation takes 45–70 seconds, most of it the settlement history. It writes to a new directory and publishes it once the data and atlas are ready. Add `--no-open` for a batch run.
+The default destination is `runs/atlas/42`. Use `--output <new-directory>` to choose another. Seeds range from 0 to 2147483647. Generation takes 35–55 seconds, most of it the settlement history. It writes to a new directory and publishes it once the data and atlas are ready. Add `--no-open` for a batch run.
 
 A saved `atlas.html` works offline on its own. To rebuild it after changing its presentation, run `python -m worldwright render runs/atlas/42`.
 
@@ -65,7 +65,7 @@ The thresholds are working assumptions, not calibrated yields. [Experiments behi
 | `world.json` | Schema 5: seed, generator version, relief and climate settings, biome catalogue, coordinate frame and software versions |
 | `layers.npz` | Relief, metric elevation, filled drainage surface, ocean, water and lake masks, temperature, precipitation, moisture and biome IDs |
 | `rivers.json` | River reaches, junctions, discharge and lakes |
-| `history.json.gz` | Every decade's census for each place, including its descent and identity shares and its polity, routes and cargo, the event ledger, each founding decision with its alternatives, founders, deposits and hazards |
+| `history.json.gz` | Every decade's census for each place (households, stores, roles, food and trade, descent and identity shares, and polity), routes and cargo, the event ledger, every founding departure, founders, deposits and hazards |
 | `atlas.html` | The self-contained atlas built from the files above |
 
 Check a saved region with `python tests/check_region.py runs/atlas/42`.

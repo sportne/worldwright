@@ -523,9 +523,10 @@ class ChoiceHistory(ServiceHistory):
         record = super().run()
         record["founding_choice"] = {
             "mainland_landmass": self.main,
-            "decisions": self.decisions,
-            "voyages": self.voyages,
-            "scouting": self.scouting,
+            # Each decision's departures; the sponsors' options are not kept.
+            "decisions": [
+                {"year": d["year"], "departures": d["departures"]} for d in self.decisions
+            ],
             "expedition_routes": [
                 self.expedition_routes[k] for k in sorted(self.expedition_routes)
             ],

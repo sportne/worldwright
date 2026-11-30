@@ -1,10 +1,10 @@
 # Next session · Letting kingdoms mature
 
-Every region runs a 1,500-year history. Overland scouts, woodland pioneers and well villages fill most land, and every place records the peoples it descends from and identifies with. Crowded frontier villages raid places of other peoples, seize hamlets and drive small places to flee, and abandoned sites can be settled again after 20 years. Epidemics travel with trade and people, and each history has one great plague with recurrences. A world takes about 28–45 seconds to generate. [Research record](research/record.md#settlement-histories) · [Open questions](open-questions.md) · [Backlog](backlog.md)
+Every region runs a 1,500-year history. Overland scouts, woodland pioneers and well villages fill most land, and every place records the peoples it descends from and identifies with. Crowded frontier villages raid places of other peoples, seize hamlets and drive small places to flee, and abandoned sites can be settled again after 20 years. Epidemics travel with trade and people, and each history has one great plague with recurrences. A world takes about 35–55 seconds to generate. [Research record](research/record.md#settlement-histories) · [Open questions](open-questions.md) · [Backlog](backlog.md)
 
 ## Copy-ready prompt
 
-> The history now runs 1,500 years, and polities include squared battle odds, submission, vassal seats and longer reach in kingdoms (`worldwright/history/polities.py`). By year 1500 the benchmark seeds hold 25–34 kingdoms and empires, with the largest polity at 128–136 places. Generate fresh atlases for review seeds 2129, 26319 and 48504 and review them with the creator. Generation takes 45–68 seconds and history files reach about 37 MB, so ask whether either needs work.
+> The history now runs 1,500 years, and polities include squared battle odds, submission, vassal seats and longer reach in kingdoms (`worldwright/history/polities.py`). By year 1500 the benchmark seeds hold 25–34 kingdoms and empires, with the largest polity at 128–136 places. Generate fresh atlases for review seeds 2129, 26319 and 48504 and review them with the creator. Generation takes 36–56 seconds and seed 2129's history file is 7.9 MB.
 
 ## Where to start
 

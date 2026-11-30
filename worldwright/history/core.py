@@ -34,6 +34,8 @@ MIN_VIABLE_HOUSEHOLDS = 7
 FOOD_PER_FIELD = 13
 MIN_SHIPMENT = 0.025
 TOWN_HOUSEHOLDS = 125
+# Each decade's census records these food and trade accounts for every place.
+CENSUS = ("crop", "grazing", "fishing", "imports", "exports")
 CITY_HOUSEHOLDS = 500
 # Provisions and workers to clear one wooded field.
 CLEAR_WOODLAND, CLEAR_WOODLAND_WORK = 4.1, 3.8
@@ -404,11 +406,6 @@ class Terrain:
             self._shared = None
 
     def shared_record(self):
-        screen = [
-            site
-            for site in self.candidates.values()
-            if sum(self.field_yield[list(site.fields[:24])]) >= TOWN_HOUSEHOLDS
-        ]
         return {
             "seed": self.seed,
             "shape": [self.height, self.width],
@@ -419,13 +416,6 @@ class Terrain:
             "candidate_kinds": {
                 kind: sum(c.kind == kind for c in self.candidates.values())
                 for kind in ("open", "pioneer", "well")
-            },
-            "feasibility": {
-                "crop_sites_with_reference_capacity_of_125_within_24_fields": len(screen),
-                "maximum_24_field_reference_provisions": max(
-                    float(sum(self.field_yield[list(s.fields[:24])]))
-                    for s in self.candidates.values()
-                ),
             },
         }
 
@@ -986,17 +976,12 @@ class History:
                 row["clearance_cost"] = provisions
                 row["clearance_work"] = workers
                 changes[cell] = field_cell
-                self.event(
-                    "field_clearance",
-                    cell,
-                    cell=field_cell,
-                    woodland=forest,
-                    provisions=provisions,
-                    workers=workers,
-                    reference_yield=float(self.terrain.field_yield[field_cell]),
-                )
                 break
         return changes
+
+    def local_work(self, row):
+        """Household work in local services this decade."""
+        return row["local"]
 
     def population(self, active, rows, neighbors, changes):
         capacity = {}
@@ -1006,7 +991,7 @@ class History:
         for cell, site in active.items():
             row = rows[cell]
             net = row["food"] + row["imports"] - row["exports"]
-            services = row["local"] + min(
+            services = self.local_work(row) + min(
                 0.165 * (row["imports"] + row["exports"])
                 + 0.13 * (row["metal_imports"] + row["metal_exports"]),
                 0.26 * site.households,
@@ -1228,58 +1213,19 @@ class History:
     def capture(self, rows, flows, extracted, newly):
         snapshots = []
         for cell, site in sorted(self.people.items()):
-            row = rows.get(cell)
-            if row is None:
-                row = {
-                    "food": 0.0,
-                    "net_food": 0.0,
-                    "imports": 0.0,
-                    "exports": 0.0,
-                    "jobs": 0.0,
-                    "ore": 0.0,
-                    "fuel": 0.0,
-                    "metal": 0.0,
-                    "before": 0.0,
-                    "started": cell in newly,
-                    "wood_before": 0.0,
-                    "wood_lost": 0.0,
-                    "wood_net_growth": 0.0,
-                    "suppliers": [],
-                    "stocks_before": 0.0,
-                    "consumption": 0.0,
-                    "unmet": 0.0,
-                    "starter_households": self.starters[cell][0] if cell in newly else 0.0,
-                    "starter_provisions": self.starters[cell][1] if cell in newly else 0.0,
-                }
+            row = rows.get(cell, {})
             record = {
-                **row,
                 "id": cell,
                 "households": site.households,
                 "stocks": site.stocks,
-                "wood_stock": site.fuel,
-                "fields": len(site.fields),
-                "field_cells": sorted(site.fields),
                 "abandoned": site.abandoned,
                 "market": site.market,
                 "town": site.town,
                 "city": site.city,
                 "mine": site.mine,
                 "workshop": site.workshop,
-                "charcoal_active": site.charcoal,
-                "market_run": site.market_run,
-                "city_run": site.city_run,
-            }
-            record["work"] = {
-                key: row.get(key, 0.0)
-                for key in (
-                    "primary",
-                    "services",
-                    "hauling",
-                    "mining",
-                    "charcoal",
-                    "metalworking",
-                    "clearance_work",
-                )
+                **{key: row.get(key, 0.0) for key in CENSUS},
+                "starter_households": self.starters[cell][0] if cell in newly else 0.0,
             }
             # Rounding leaves a zero unchanged, so zeros skip it.
             snapshots.append(
@@ -1289,61 +1235,18 @@ class History:
                 }
             )
         traffic = {pair(a, b) for a, b in flows}
-        for key in sorted(traffic - self.service_before):
-            route = self.terrain.routes[key]
-            self.event(
-                "route_reopened" if key in self.used else "route_opened",
-                route=route["id"],
-                a=route["a"],
-                b=route["b"],
-                cost=route["cost"],
-            )
-        for key in sorted(self.service_before - traffic):
-            route = self.terrain.routes[key]
-            self.event("route_inactive", route=route["id"], a=route["a"], b=route["b"])
         self.used.update(traffic)
         self.service_before = traffic
-        route_rows = []
-        for a, b in sorted(flows):
-            route_rows.append(
-                {
-                    "id": route_id(pair(a, b)),
-                    "from": a,
-                    "to": b,
-                    **{g: flows[a, b].get(g, 0.0) for g in ("food", "ore", "fuel", "metal")},
-                }
-            )
-        totals = {
-            key: sum(row[key] for row in snapshots)
-            for key in (
-                "households",
-                "food",
-                "imports",
-                "exports",
-                "jobs",
-                "fields",
-                "ore",
-                "fuel",
-                "metal",
-                "market",
-                "town",
-                "city",
-                "abandoned",
-            )
-        }
-        totals.update(occupied=len(self.people) - totals["abandoned"], routes=len(traffic))
-        self.snapshots.append(
+        route_rows = [
             {
-                "year": self.year,
-                "sites": snapshots,
-                "routes": route_rows,
-                "ore_extraction": [
-                    {"deposit": c, "extracted": value, "remaining": self.reserves[c]}
-                    for c, value in sorted(extracted.items())
-                ],
-                "totals": totals,
+                "id": route_id(pair(a, b)),
+                "from": a,
+                "to": b,
+                **{g: flows[a, b].get(g, 0.0) for g in ("food", "ore", "fuel", "metal")},
             }
-        )
+            for a, b in sorted(flows)
+        ]
+        self.snapshots.append({"year": self.year, "sites": snapshots, "routes": route_rows})
 
     def run(self):
         self.terrain.prepare_searches(first=self.terrain.founders)
@@ -1392,7 +1295,7 @@ class History:
                 self.roles(cell, site, rows[cell], peers[cell])
             self.capture(rows, flows, extracted, set(newly))
         return {
-            "schema": 1,
+            "schema": 3,
             "seed": self.terrain.seed,
             "sites": [
                 {
@@ -1408,7 +1311,4 @@ class History:
             "routes": [self.terrain.routes[key] for key in sorted(self.used)],
             "snapshots": self.snapshots,
             "events": self.ledger,
-            "remaining_ore": [
-                {"cell": c, "stock": self.reserves[c]} for c in sorted(self.reserves)
-            ],
         }
