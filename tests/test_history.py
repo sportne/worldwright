@@ -492,6 +492,20 @@ class DiseaseTests(unittest.TestCase):
         infected = history.spread(1, {1: {2}, 2: {1}}, 0.8, Draw(0.0), near, 0.5)
         self.assertEqual(infected, [1, 2, 5])
 
+    def test_a_pox_reaches_a_place_only_through_its_susceptible_share(self):
+        history = DiseaseHistory.__new__(DiseaseHistory)
+        adjacency = {1: {2}, 2: {1}}
+        self.assertEqual(history.spread(1, adjacency, 0.4, Draw(0.1), immune={2: 1.0}), [1])
+        self.assertEqual(history.spread(1, adjacency, 0.4, Draw(0.1), immune={2: 0.5}), [1, 2])
+
+    def test_a_linked_group_of_fifty_thousand_households_has_the_pox_endemic(self):
+        history = DiseaseHistory.__new__(DiseaseHistory)
+        history.immune, history.endemic_households, history.year = {3: 0.2}, [], 10
+        active = {c: SimpleNamespace(households=h) for c, h in ((1, 30e3), (2, 25e3), (3, 40e3))}
+        history.endemic(active, {1: {2}, 2: {1}})
+        self.assertEqual(history.immune, {1: 0.9, 2: 0.9, 3: 0.2})
+        self.assertEqual(history.endemic_households, [{"year": 10, "households": 55e3}])
+
     def test_links_include_last_decades_migrants_raiders_and_refugees(self):
         history = DiseaseHistory.__new__(DiseaseHistory)
         history.service_before, history.service_flows = {(1, 2)}, [{"from": 3, "to": 4}]

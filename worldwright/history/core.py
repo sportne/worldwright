@@ -57,6 +57,7 @@ RNG_CHANNELS = {
     "disease": 2339,
     "polity": 2341,
     "prospect": 2347,
+    "disease_kind": 2351,
 }
 
 
@@ -600,6 +601,7 @@ class History:
                 if shock["type"] in ("epidemic", "plague") and shock["year"] == self.year:
                     loss = site.households * strength
                     site.households -= loss
+                    kind = {"disease": shock["disease"]} if "disease" in shock else {}
                     self.event(
                         "shock_impact",
                         cell,
@@ -607,6 +609,7 @@ class History:
                         hazard=shock["type"],
                         households_lost=loss,
                         severity=strength,
+                        **kind,
                     )
                 if shock["type"] == "flood" and shock["year"] == self.year:
                     exposure = float(strength * self.terrain.flood_exposure[cell])

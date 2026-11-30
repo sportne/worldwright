@@ -193,6 +193,8 @@ def deposits(events, occurrences):
 def brief(event):
     details = event.get("details", {})
     if event["type"] == "shock_impact":
+        if "disease" in details:
+            return {"hazard": details["disease"] + "_" + details["hazard"]}
         return {"hazard": details.get("hazard")}
     if event["type"] == "settlement_founded":
         return {"parent": details.get("parent"), "cause": details.get("cause")}

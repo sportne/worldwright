@@ -3,7 +3,10 @@
 Each scheduled epidemic starts at the living place nearest its centre, within its radius,
 and spreads along the links places used in the previous decade: trade and service routes,
 and the paths of migrants, raiders and refugees. Each link carries it with CONTAGION
-chance. One great plague per history arrives at a linked port in a decade between
+chance. Most epidemics are fevers and fluxes that kill few and leave no immunity. The
+rest are a pox whose survivors stay immune until their children replace them, and which
+is endemic, with nearly every adult immune, in any linked group of places large enough to
+sustain it. One great plague per history arrives at a linked port in a decade between
 GREAT_PLAGUE_YEARS, and smaller waves return over the following decades. Plague also
 passes between neighbours within NEAR_KM. The trials behind these rules are summarised in
 docs/research/record.md.
@@ -22,6 +25,13 @@ CONTAGION = 0.4
 AGUE_KM, AGUE = 2, 0.01
 # Each place an epidemic reaches after the first loses its severity times this draw.
 SPREAD_LOSS = (0.4, 1.0)
+# An epidemic is a fever with FEVER_CHANCE, killing FEVER_LETHALITY of its severity, or else
+# a pox killing POX_LETHALITY of it among the susceptible. A pox infects POX_ATTACK of the
+# susceptible and its survivors become immune. Immune shares fall IMMUNITY_WANING a decade.
+# A linked group of ENDEMIC_HOUSEHOLDS or more has the pox endemic: at least ENDEMIC_IMMUNE
+# of its households are immune.
+FEVER_CHANCE, FEVER_LETHALITY, POX_LETHALITY, POX_ATTACK = 0.7, 0.1, 0.6, 0.8
+IMMUNITY_WANING, ENDEMIC_HOUSEHOLDS, ENDEMIC_IMMUNE = 0.15, 50_000, 0.9
 GREAT_PLAGUE_YEARS = (600, 900)
 NEAR_KM = 12
 GREAT = {"chance": 0.8, "near": 0.5, "loss": (0.3, 0.6)}
@@ -38,9 +48,20 @@ class DiseaseHistory(ConflictHistory):
         self.waves = []
         self._seen = 0
         self.fen_fever_deaths = 0.0
+        # Each place's immune share to the pox; a new village takes its sponsor's.
+        self.immune = {}
+        self.endemic_households = []
+        for shock in terrain.shocks:
+            if shock["type"] == "epidemic" and "disease" not in shock:
+                draw = rng(terrain.seed, "disease_kind", int(shock["id"][1:])).random()
+                shock["disease"] = "fever" if draw < FEVER_CHANCE else "pox"
         wet = terrain.biome.reshape(terrain.height, terrain.width)
         self.ague = (ndi.distance_transform_edt(~np.isin(wet, [11, 12])) <= AGUE_KM).ravel()
         super().__init__(terrain)
+
+    def found(self, cell, parent, people, provisions):
+        super().found(cell, parent, people, provisions)
+        self.immune[cell] = self.immune.get(parent, 0.0) if parent is not None else 0.0
 
     def population(self, active, rows, neighbors, changes):
         for cell, site in active.items():
@@ -68,14 +89,18 @@ class DiseaseHistory(ConflictHistory):
                 adjacency[b].add(a)
         return adjacency
 
-    def spread(self, start, adjacency, chance, draw, near=None, near_chance=0.0):
+    def spread(self, start, adjacency, chance, draw, near=None, near_chance=0.0, immune=None):
         """Places infected from start, in order. Each link, and with near given each
-        unlinked neighbour, is tried once."""
+        unlinked neighbour, is tried once. With immune given, a link reaches a place only
+        through its susceptible share."""
         infected, queue, seen = [start], [start], {start}
         while queue:
             x = queue.pop(0)
             linked = adjacency.get(x, set())
-            options = [(y, chance) for y in sorted(linked)]
+            if immune is None:
+                options = [(y, chance) for y in sorted(linked)]
+            else:
+                options = [(y, chance * (1 - immune.get(y, 0.0))) for y in sorted(linked)]
             if near is not None:
                 options += [(y, near_chance) for y in near[x] if y not in linked]
             for y, p in options:
@@ -90,8 +115,32 @@ class DiseaseHistory(ConflictHistory):
         effects = self.outbreaks(active, effects, adjacency)
         return super().base_provisions(active, environment, effects)
 
+    def endemic(self, active, adjacency):
+        """Every place in a linked group large enough to sustain the pox is mostly immune."""
+        seen, total = set(), 0.0
+        for start in sorted(active):
+            if start in seen:
+                continue
+            group, queue = [start], [start]
+            seen.add(start)
+            while queue:
+                for y in adjacency.get(queue.pop(), ()):
+                    if y in active and y not in seen:
+                        seen.add(y)
+                        group.append(y)
+                        queue.append(y)
+            households = sum(active[c].households for c in group)
+            if households >= ENDEMIC_HOUSEHOLDS:
+                total += households
+                for c in group:
+                    self.immune[c] = max(self.immune.get(c, 0.0), ENDEMIC_IMMUNE)
+        self.endemic_households.append({"year": self.year, "households": total})
+
     def outbreaks(self, active, effects, adjacency):
         """Replace this decade's scheduled epidemic footprints with spread along links."""
+        for c in self.immune:
+            self.immune[c] *= 1 - IMMUNITY_WANING
+        self.endemic(active, adjacency)
         kept = defaultdict(list)
         for c, items in effects.items():
             kept[c] = [
@@ -113,8 +162,16 @@ class DiseaseHistory(ConflictHistory):
                 continue
             index = int(cells[int(np.argmin(gap))])
             draw = rng(self.terrain.seed, "disease", self.year, k)
-            for c in self.spread(index, adjacency, CONTAGION, draw):
+            pox = shock["disease"] == "pox"
+            immune = self.immune if pox else None
+            for c in self.spread(index, adjacency, CONTAGION, draw, immune=immune):
                 loss = shock["strength"] * (1.0 if c == index else draw.uniform(*SPREAD_LOSS))
+                if pox:
+                    m = self.immune.get(c, 0.0)
+                    loss = POX_LETHALITY * loss * (1 - m)
+                    self.immune[c] = (m + POX_ATTACK * (1 - m) - loss) / (1 - loss)
+                else:
+                    loss = FEVER_LETHALITY * loss
                 kept[c].append((shock, float(loss)))
         draw = rng(self.terrain.seed, "disease", self.year, 9999)
         since = self.year - self.great_year
@@ -162,5 +219,6 @@ class DiseaseHistory(ConflictHistory):
             "great_plague_year": self.great_year,
             "plague_waves": self.waves,
             "fen_fever_deaths": self.fen_fever_deaths,
+            "endemic_households": self.endemic_households,
         }
         return record

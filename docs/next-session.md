@@ -1,10 +1,10 @@
 # Next session · Letting kingdoms mature
 
-Every region runs a 1,500-year history. Overland scouts, woodland pioneers and well villages fill most land, and every place records the peoples it descends from and identifies with. Crowded frontier villages raid places of other peoples, seize hamlets and drive small places to flee, and abandoned sites can be settled again after 20 years. Epidemics travel with trade and people, and each history has one great plague with recurrences. A world takes about 45–70 seconds to generate. [Research record](research/record.md#settlement-histories) · [Open questions](open-questions.md) · [Backlog](backlog.md)
+Every region runs a 1,500-year history. Overland scouts, woodland pioneers and well villages fill most land, and every place records the peoples it descends from and identifies with. Crowded frontier villages raid places of other peoples, seize hamlets and drive small places to flee, and abandoned sites can be settled again after 20 years. Epidemics travel with trade and people, and each history has one great plague with recurrences. A world takes about 40–70 seconds to generate. [Research record](research/record.md#settlement-histories) · [Open questions](open-questions.md) · [Backlog](backlog.md)
 
 ## Copy-ready prompt
 
-> Ore no longer simply runs out: bog iron regrows, worked-out copper is followed deeper, and hidden deposits are found over time (`ore_changes` in `worldwright/history/core.py`, the ore trial in the research record). The roads trial ran but was not adopted; its roads were short spurs around the mines because trade collapsed as ore ran out. Rerun the roads trial (design 23) on the current generator with regenerated trial seeds, which now include wetlands, then continue with alliances and feuds between polities.
+> Ore no longer simply runs out, and epidemics are fevers or a pox that becomes endemic in large linked populations (`ore_changes` in `worldwright/history/core.py`, `outbreaks` in `worldwright/history/disease.py`, and the ore, immunity and disease kinds trials in the research record). The trial seeds with wetlands are in `runs/people-groups/wet`. The roads trial ran but was not adopted; its roads were short spurs around the mines because trade collapsed as ore ran out. Rerun the roads trial (design 23) on the current generator, then continue with alliances and feuds between polities.
 
 ## Where to start
 

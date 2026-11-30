@@ -37,6 +37,8 @@ SUMMARY = (
     "plague_deaths",
     "epidemic_deaths",
     "fen_fever_deaths",
+    "pox_deaths",
+    "endemic_households_end",
     "wars",
     "submissions",
     "kingdoms_end",
@@ -85,6 +87,14 @@ def summarise(record):
         "plague_deaths": round(deaths("plague")),
         "epidemic_deaths": round(deaths("epidemic")),
         "fen_fever_deaths": round(record["disease"]["fen_fever_deaths"]),
+        "pox_deaths": round(
+            sum(
+                e["details"]["households_lost"]
+                for e in record["events"]
+                if e["type"] == "shock_impact" and e["details"].get("disease") == "pox"
+            )
+        ),
+        "endemic_households_end": round(record["disease"]["endemic_households"][-1]["households"]),
         "wars": sum(e["type"] == "war" for e in record["events"]),
         "submissions": sum(e["type"] == "submission" for e in record["events"]),
         "kingdoms_end": sum(p["kind"] in ("kingdom", "empire") for p in final["polities"]),

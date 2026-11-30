@@ -121,6 +121,33 @@ The current variant reproduced the generator exactly.
 
 *Learned:* renewing and newly found ore keeps industry and the trade it feeds going to year 1500. The trial seeds' saved terrain predated wetlands, so this trial and the roads trial ran without marsh and swamp. *Decided:* the creator chose all three. The generator adopts them, and reproduces the trial exactly on all three seeds. The atlas shows a hidden deposit from the decade it is found, with its finder, and when deep workings opened. On the benchmark seeds, which have wetlands, mines in year 1500 rose from 2–13 to 143–183, households by 29–42% and cities from 12–29 to 55–79. Epidemic deaths rose 6–15 times: epidemics pass along every trade link with the same chance, and trade no longer thins out late in the history. On seed 2129 they reached 270–884 places a century after year 800 against 7–215, and each century’s epidemics killed 16–44% of the households alive at its start. Generation took 44–71 seconds against 39–53. The region checker now compares a sponsor's census with only its last departure in a decade, after one port sent two drifting vessels in the same decade. *Open:* whether epidemic spread needs to weaken with a denser trade network.
 
+**Immunity, a failure.** In large connected populations a crowd disease becomes endemic: measles persists only above about 250,000–500,000 people ([Keeling & Grenfell](https://pmc.ncbi.nlm.nih.gov/articles/PMC1690899)), and smallpox killed about 8–10% of cases in endemic Sweden, mostly children, against an estimated 43–55% in Iceland, where it came rarely ([Schneider & Davenport](https://researchonline.lse.ac.uk/id/eprint/130496)). In 1846 every Faroese who had had measles in 1781 escaped it ([Panum](https://jhanley.biostat.mcgill.ca/vaccinations/PanumMeasles.pdf)). A frozen trial (design 25) on seeds 3170, 40411 and 71853, generated afresh with wetlands, to year 1500, gave each place an immune share. An epidemic passed a link and killed in proportion to the susceptible share. 80% of susceptibles were infected and the survivors became immune. The immune share fell 30% a decade as children replaced the immune, or 15% in a slow-waning variant. The great plague was unchanged.
+
+- In the current generator on these seeds, each century's epidemics killed up to 57–61% of the households alive at its start.
+- After year 800, immunity changed epidemic deaths by −15% to +18% and places struck by −6% to +7%, against the expected halving and a third fewer. Slow waning cut deaths by 24–53% and places struck by 19–48%.
+- Places were only 2–13% immune when struck, so each strike still killed about a third of a place, at the lethality of an unfamiliar disease. Immune shares reached 36–53% just after a region-wide wave but faded within two or three decades, while a century could pass with almost no epidemic: 3170 had 2 strikes in the 1200s and 71853 none in the 1000s. Poorly linked places were slightly less immune than well-linked ones but lost the same share.
+- Households in year 1500 rose 16–20% on two seeds and fell 2% on 71853, and 1–35% with slow waning. The largest polity ranged from 62 to 219 places between variants of one seed. Histories took no longer.
+
+*Learned:* immunity alone cannot make epidemics mild where scheduled outbreaks arrive decades apart. A connected population needs the endemic regime itself, in which the disease returns every few years, nearly every adult is immune and deaths fall on children each decade. Not adopted.
+
+**Disease kinds.** The creator noted that the epidemics of different centuries need not be one disease. Pre-modern mortality crises were far milder than the generator's epidemics. All 11 severe English crises of 1541–1871, years at least 30% above the trend in deaths, fell before 1750, each killing about 1% of the population beyond normal ([Wrigley & Schofield, summarised](https://www.ucd.ie/t4cms/wp10_26.pdf)). French local crises came every 10–15 years ([Bretagne study](https://www.shabretagne.com/scripts/files/6810f6cb4fc6b2.26614622/2021_09.pdf)), and smallpox caused 8–20% of all deaths in 18th-century towns, almost all of them children ([LSE working paper](https://www.lse.ac.uk/asset-library/information/wp-377.pdf)). A frozen trial (design 26) on the same seeds kept the epidemic schedule and spread but drew each epidemic as a fever, with chance 0.7, or a pox:
+
+- **Fever:** killed a tenth of the scheduled share, 1.3–6.1% of a place, and left no immunity.
+- **Pox:** killed 0.6 of it in a wholly susceptible place, up to 20–37%, with immunity as in design 25 and waning 15% a decade.
+- **Endemic variant:** each decade, any group of places joined by links and holding at least 50,000 households, about 250,000 people, had the pox endemic, with its immune share held at 0.9 or more.
+
+The great plague was unchanged, and the current variant reproduced the generator exactly.
+
+- After year 800, epidemic deaths fell 81–88% with the endemic regime and 65–81% without it, against the expected 70%.
+- An endemic group formed by year 1000 on every seed, and by 1500 it held 88–95% of households. There the pox killed almost no one, and fevers made up 65–100% of epidemic deaths.
+- Households in year 1500 were 15–48% above current with the endemic regime, and cities 8–20 against 1–16.
+- *Failures:*
+  - The worst century after 800 still lost 21–23% of its households on two seeds, all in the 800s, before any group reached 50,000 households.
+  - Pox strikes on places with at most one link killed no more than strikes on places with five or more, 18–21% against 20–21%. Link count in a decade does not mark isolation; struck places of both kinds lay outside the endemic group and were equally unprotected.
+- Histories took no more than 2% longer.
+
+*Learned:* most of the epidemic surge came from treating every epidemic as an unfamiliar killer. *Decided:* the generator adopts fevers, the pox and the endemic regime, and reproduces the trial exactly on all three seeds. Epidemic events record their kind, and the atlas names it. On the benchmark seeds, epidemic deaths fell 77–88% against the ore generator, households in year 1500 rose 13–23%, and cities from 55–79 to 81–137. Endemic places held 90–96% of households in 1500, and generation took 40–69 seconds. *Open:* the 800s, before any group can sustain the pox, and a better mark of isolation than links in one decade.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:
