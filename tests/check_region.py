@@ -107,7 +107,9 @@ def check_living(record, ocean):
                 "year": decision["year"],
                 "parent": d["sponsor"],
             } in site.get("resettlements", [])
-            if d["sponsor"] not in raided.get(decision["year"], ()):
+            # A sponsor's census follows its last departure that decade.
+            later = [x for x in decision["departures"] if x["sponsor"] == d["sponsor"]][-1]
+            if d is later and d["sponsor"] not in raided.get(decision["year"], ()):
                 assert isclose(sponsor["households"], d["households_after"], abs_tol=1e-6)
             assert village["starter_households"] == d["households_before"] - d["households_after"]
             assert isclose(

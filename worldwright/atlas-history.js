@@ -130,8 +130,12 @@ function routeInfo(i) {
 }
 
 function depositInfo(dep) {
-  const mine=sites.find(s=>s.id===dep.cell);
-  return dep.mineral+" deposit · "+coords(dep.cell).join(", ")+" km"+(mine?"\nWorked from place "+mine.id+".":"");
+  const mine=sites.find(s=>s.id===dep.cell), year=years[yearIndex()];
+  const info=[dep.mineral+" deposit · "+coords(dep.cell).join(", ")+" km"];
+  if(dep.found!==undefined)info.push("Found in year "+dep.found+" by prospectors from place "+dep.finder+".");
+  if(dep.deep!==undefined && dep.deep<=year)info.push("Worked deeper from year "+dep.deep+", at half the output.");
+  if(mine)info.push("Worked from place "+mine.id+".");
+  return info.join("\n");
 }
 
 function showHouseholdHistory(site) {
@@ -270,6 +274,7 @@ function showHistory(){
   if($("minerals").checked){
     const group=optionGroup("Mineral occurrences");
     for(const dep of living.deposits){
+      if(dep.found>year)continue;
       const [cx,cy]=coords(dep.cell);
       const mark=svgMark($("occurrences"),"rect",{"data-feature":depositKey(dep),x:cx-1.8,y:cy-1.8,width:3.6,height:3.6,fill:dep.mineral==="copper"?"#bc6035":"#4d5261",stroke:"#444b44","stroke-width":.55,cursor:"pointer"});
       svgMark(mark,"title",{}).textContent=dep.mineral+" deposit";

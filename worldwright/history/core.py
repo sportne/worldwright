@@ -41,6 +41,10 @@ CITY_HOUSEHOLDS = 500
 CLEAR_WOODLAND, CLEAR_WOODLAND_WORK = 4.1, 3.8
 WELL_COST = 2 * CLEAR_WOODLAND
 WELL_HOUSEHOLDS = 30
+# Each decade bog iron regrows this share of its stock. A worked-out copper deposit is
+# followed deeper once, gaining DEEP_STOCK times its stock at DEEP_YIELD of its output per
+# worker. A hidden deposit within reach of a place is found with PROSPECT_CHANCE a decade.
+BOG_REGROWTH, DEEP_STOCK, DEEP_YIELD, PROSPECT_CHANCE = 0.05, 2.0, 0.5, 0.05
 RNG_CHANNELS = {
     "weather": 617,
     "geography": 2301,
@@ -52,6 +56,7 @@ RNG_CHANNELS = {
     "raid": 2333,
     "disease": 2339,
     "polity": 2341,
+    "prospect": 2347,
 }
 
 
@@ -119,6 +124,8 @@ class Terrain:
         self.deposits = {}
         for occurrence in mineral_deposits(seed, fields, resources):
             cell = occurrence["cell"]
+            if occurrence["hidden"] and cell in self.deposits:
+                continue
             native = rng(seed, "stock", cell)
             self.deposits[cell] = {
                 **occurrence,
@@ -462,7 +469,11 @@ class History:
         self.terrain = terrain
         self.people = {}
         self.claims = set()
-        self.reserves = {cell: deposit["stock"] for cell, deposit in terrain.deposits.items()}
+        deposits = terrain.deposits.items()
+        self.reserves = {c: 0.0 if d["hidden"] else d["stock"] for c, d in deposits}
+        self.ore_yield = {c: d["output_per_worker"] for c, d in deposits}
+        self.unfound = {c for c, d in deposits if d["hidden"]}
+        self.deepened = set()
         self.ledger = []
         self.snapshots = []
         self.used = set()
@@ -759,7 +770,7 @@ class History:
                 for dist, deposit in extractors[seller]
             ):
                 _, ore_site, deposit = option
-                ore_yield = self.terrain.deposits[deposit]["output_per_worker"]
+                ore_yield = self.ore_yield[deposit]
                 ore_effort = 1 / ore_yield + neighbors[ore_site].get(shop, 0.0) / 74
                 ore_limit = min(self.reserves[deposit], rows[ore_site]["labor"] / ore_effort)
                 if ore_site != shop:
@@ -816,7 +827,7 @@ class History:
             spent_ores, spent_fuels = set(), set()
             for option in ore_options:
                 _, ore_site, deposit = option
-                ore_yield = self.terrain.deposits[deposit]["output_per_worker"]
+                ore_yield = self.ore_yield[deposit]
                 ore_effort = 1 / ore_yield + neighbors[ore_site].get(shop, 0.0) / 74
                 ore_limit = min(self.reserves[deposit], rows[ore_site]["labor"] / ore_effort)
                 if ore_site != shop:
@@ -1174,6 +1185,43 @@ class History:
             site.previous_households = site.households
             site.previous_peak = max(site.previous_peak, site.households)
 
+    def ore_changes(self):
+        """Bog iron regrows, worked-out copper is followed deeper, and hidden ore is found."""
+        t = self.terrain
+        for cell, deposit in t.deposits.items():
+            if cell in self.unfound:
+                continue
+            stock = deposit["stock"]
+            if deposit["mineral"] == "bog iron":
+                gain = min(BOG_REGROWTH * stock, stock - self.reserves[cell])
+                if gain > 0:
+                    self.reserves[cell] += gain
+            elif cell not in self.deepened and self.reserves[cell] < 0.15:
+                self.deepened.add(cell)
+                self.reserves[cell] += DEEP_STOCK * stock
+                self.ore_yield[cell] *= DEEP_YIELD
+                self.event("deep_workings_opened", deposit=cell, added=DEEP_STOCK * stock)
+        if not self.unfound:
+            return
+        finders = {}
+        for cell, site in self.people.items():
+            if not site.abandoned and site.households >= 10 and cell in t.ore_access:
+                for deposit, cost in t.ore_access[cell].items():
+                    if deposit in self.unfound:
+                        finders[deposit] = min(finders.get(deposit, (cost, cell)), (cost, cell))
+        draw = rng(t.seed, "prospect", self.year)
+        for deposit in sorted(finders):
+            if draw.random() < PROSPECT_CHANCE:
+                self.unfound.discard(deposit)
+                self.reserves[deposit] = t.deposits[deposit]["stock"]
+                self.event(
+                    "ore_found",
+                    deposit=deposit,
+                    mineral=t.deposits[deposit]["mineral"],
+                    finder=finders[deposit][1],
+                    stock=t.deposits[deposit]["stock"],
+                )
+
     def roles(self, cell, site, row, peers):
         suppliers = sorted(a for a, food in peers.items() if food >= 2.0)
         site.market_run = site.market_run + 1 if len(suppliers) >= 2 and not site.abandoned else 0
@@ -1297,6 +1345,7 @@ class History:
             for cell, site in active.items():
                 self.roles(cell, site, rows[cell], peers[cell])
             self.capture(rows, flows, extracted, set(newly))
+            self.ore_changes()
         return {
             "schema": 3,
             "seed": self.terrain.seed,

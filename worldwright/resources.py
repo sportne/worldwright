@@ -116,15 +116,18 @@ def mineral_deposits(seed, f, res):
         (z < 300) & (f["moisture_ratio"] >= 1.2) & (f["grade"] <= 0.045) & (res["fresh"] <= 2)
     )
     deposits = []
-    for name, habitat in [("copper", copper), ("bog iron", bog_iron)]:
-        eligible = dry & habitat
-        eligible[:4] = eligible[-4:] = False
-        eligible[:, :4] = eligible[:, -4:] = False
-        for y in range(0, z.shape[0], 32):
-            for x in range(0, z.shape[1], 32):
-                patch = eligible[y : y + 32, x : x + 32]
-                cells = np.argwhere(patch)
-                if len(cells) and rng.random() < 0.7:
-                    dy, dx = cells[rng.integers(len(cells))]
-                    deposits.append({"mineral": name, "cell": int((y + dy) * z.shape[1] + x + dx)})
+    # A second set drawn from the same ground stays hidden until prospectors find it.
+    hidden_draw = np.random.default_rng(np.random.SeedSequence([seed, 895]))
+    for hidden, draw in ((False, rng), (True, hidden_draw)):
+        for name, habitat in [("copper", copper), ("bog iron", bog_iron)]:
+            eligible = dry & habitat
+            eligible[:4] = eligible[-4:] = False
+            eligible[:, :4] = eligible[:, -4:] = False
+            for y in range(0, z.shape[0], 32):
+                for x in range(0, z.shape[1], 32):
+                    cells = np.argwhere(eligible[y : y + 32, x : x + 32])
+                    if len(cells) and draw.random() < 0.7:
+                        dy, dx = cells[draw.integers(len(cells))]
+                        cell = int((y + dy) * z.shape[1] + x + dx)
+                        deposits.append({"mineral": name, "cell": cell, "hidden": hidden})
     return deposits

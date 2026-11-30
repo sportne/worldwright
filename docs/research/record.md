@@ -95,6 +95,32 @@ A second frozen trial drew wetland from region-scale landforms instead: floodpla
 
 *Decided:* the creator called the last result the desired outcome, rival kingdoms rather than one realm. The generator adopts polities with districts, town and vassal seats, longer reach in kingdoms, settled succession, war under pressure, squared odds, submission, and war charged to fighting places. It reproduces the final trial exactly. The history was lengthened to 1,500 years so kingdoms mature; the first 1,000 years are unchanged. In year 1500 the benchmark seeds hold 25–34 kingdoms and empires, and the largest polity 128–136 places.
 
+**Trails into roads.** Trails form where walkers' passage eases the ground and draws more walkers ([Helbing, Keltsch & Molnár 1997](https://www.nature.com/nature/journal/v388/n6637/abs/388047a0.html)), and Roman roads persisted where traffic kept them in use ([Dalgaard et al. 2022](https://web.econ.ku.dk/dalgaard/Work/WPs/Romanroads.pdf)). A frozen trial (design 23) on seeds 3170, 40411 and 71853, to year 1500, made a land cell on a route's path into road where it carried 20 units of goods a decade over 5 decades. A road reverted below 5 a decade over 10 decades. A route then cost 1 − 0.4r of its track cost, where r is its share of road, and a variant used 1 − 0.6r. Two fixes did not change the rule: traced expedition paths use the track cost, and the results writer handles numpy integers.
+
+- Roads began around year 500 and peaked at 3,400–4,600 cells around 1000–1200. As trade fell after year 1000, in the current generator too, they shrank to 1.8–2.8% of land by 1500 (2.3–3.4% with the cheaper roads). About 9,000–11,000 cells became road and 6,000–9,000 reverted.
+- In year 1500 roads were short, broken spurs, mostly where goods left the mountain mines, not roads linking towns.
+- Active routes cost 9–17% less on average (20–33% with the cheaper roads). Goods moved in the century to 1500 rose 10–33% (35–59%), and regional households changed by −2 to +8%.
+- Places within 1 km of a road held 167–195 households per place against 107–124 elsewhere, and 42% were towns against 31–40%. Roads form where traffic already is, so this does not show that roads made places grow.
+- The largest polity in 1500 was larger on one seed and smaller on two, by up to 22% on 40411, against the expected 10% gain on two seeds. The history took 26–35% longer than current in the same run, against at most 20%.
+
+*Learned:* traffic-built roads work as a mechanism but fragment and churn rather than forming a lasting network. Roads in year 1000 were not mapped. Not adopted; awaiting the creator's review.
+
+**Ore running out.** On seed 2129, 71% of all ore was used up by year 1500. Mines fell from 85 in year 900 to 10, and workshops from 213 to 8. Food trade halved as the miners and smiths it fed disappeared, and towns, which need food suppliers, fell from 42 to 12. A frozen trial (design 24) on seeds 3170, 40411 and 71853, to year 1500, tested three changes, alone and together:
+
+- **Renewal:** bog iron regrew 5% of its stock a decade, after accounts of bogs harvested again each generation ([Bog iron](https://en.wikipedia.org/wiki/Bog_iron)).
+- **Deep workings:** an exhausted copper deposit gained twice its stock at half the output per worker, after drainage adits in the Harz ([Upper Harz mining](https://en.wikipedia.org/wiki/Mining_in_the_Upper_Harz)).
+- **Prospecting:** a hidden second set of deposits, drawn by the same rule, was found with 5% chance a decade once a place lay within reach, after the Saxon silver rushes ([Berggeschrey](https://en.wikipedia.org/wiki/Berggeschrey)).
+
+The current variant reproduced the generator exactly.
+
+- In the current generator, ore left in 1500 fell to 4–17% of all ore, below the expected 30%, and mines to 4–7% of their peak.
+- With all three changes, mines in 1500 stayed at 89–93% of their peak, and charcoal burners at 65–81% of theirs, but workshops fell to 23–37% of theirs. Ore moved in the century to 1500 was 38–54 times current and food moved 2.1–2.9 times. In 1500 the variant had 52–58 towns against 21–23, and 17–20% more households.
+- Each change alone kept more mines than current: 52–79 with renewal, 31–39 with deep workings, 19–40 with prospecting, against 5–6. Renewal alone gave the most households, 21–46% above current, and 2–25 cities against 0–1, more than all three together on every seed; why was not examined.
+- Prospecting found deposits from year 0 to 1300 or 1400, but 76–89% of them before year 1000, when the land filled.
+- The largest polity and the number of kingdoms moved both ways with no pattern. Histories took 1–11% longer than current; all three together took 10.9% longer on 3170, against a limit of 10%.
+
+*Learned:* renewing and newly found ore keeps industry and the trade it feeds going to year 1500. The trial seeds' saved terrain predated wetlands, so this trial and the roads trial ran without marsh and swamp. *Decided:* the creator chose all three. The generator adopts them, and reproduces the trial exactly on all three seeds. The atlas shows a hidden deposit from the decade it is found, with its finder, and when deep workings opened. On the benchmark seeds, which have wetlands, mines in year 1500 rose from 2–13 to 143–183, households by 29–42% and cities from 12–29 to 55–79. Epidemic deaths rose 6–15 times: epidemics pass along every trade link with the same chance, and trade no longer thins out late in the history. On seed 2129 they reached 270–884 places a century after year 800 against 7–215, and each century’s epidemics killed 16–44% of the households alive at its start. Generation took 44–71 seconds against 39–53. The region checker now compares a sponsor's census with only its last departure in a decade, after one port sent two drifting vessels in the same decade. *Open:* whether epidemic spread needs to weaken with a denser trade network.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:

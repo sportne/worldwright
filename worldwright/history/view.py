@@ -159,13 +159,35 @@ def history_view(record):
         ],
         "active_routes": active,
         "events": events,
-        "deposits": [
-            {"cell": d["cell"], "mineral": d["mineral"]} for d in geography.get("deposits", [])
-        ],
+        "deposits": deposits(record["events"], geography.get("deposits", [])),
         "peoples": record["peoples"],
         "polity_kinds": POLITY_KINDS,
         "polities": polities,
     }
+
+
+def deposits(events, occurrences):
+    """Known deposits, with the year a hidden one was found and deep workings opened."""
+    found = {
+        e["details"]["deposit"]: (e["year"], e["details"]["finder"])
+        for e in events
+        if e["type"] == "ore_found"
+    }
+    deep = {
+        e["details"]["deposit"]: e["year"] for e in events if e["type"] == "deep_workings_opened"
+    }
+    shown = []
+    for d in occurrences:
+        cell = d["cell"]
+        if d["hidden"] and cell not in found:
+            continue
+        item = {"cell": cell, "mineral": d["mineral"]}
+        if d["hidden"]:
+            item["found"], item["finder"] = found[cell]
+        if cell in deep:
+            item["deep"] = deep[cell]
+        shown.append(item)
+    return shown
 
 
 def brief(event):

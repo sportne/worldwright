@@ -41,6 +41,10 @@ SUMMARY = (
     "submissions",
     "kingdoms_end",
     "largest_polity_end",
+    "mines_end",
+    "workshops_end",
+    "ore_found",
+    "deep_workings",
 )
 
 
@@ -85,6 +89,10 @@ def summarise(record):
         "submissions": sum(e["type"] == "submission" for e in record["events"]),
         "kingdoms_end": sum(p["kind"] in ("kingdom", "empire") for p in final["polities"]),
         "largest_polity_end": max((p["places"] for p in final["polities"]), default=None),
+        "mines_end": sum(r["mine"] for r in live),
+        "workshops_end": sum(r["workshop"] for r in live),
+        "ore_found": sum(e["type"] == "ore_found" for e in record["events"]),
+        "deep_workings": sum(e["type"] == "deep_workings_opened" for e in record["events"]),
     }
 
 

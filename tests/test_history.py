@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from collections import defaultdict
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from scipy.sparse import block_diag, csr_matrix
@@ -508,6 +510,46 @@ class DiseaseTests(unittest.TestCase):
         self.assertEqual(dict(history.links(dict.fromkeys(range(1, 10)))), {})
 
 
+class OreTests(unittest.TestCase):
+    def history(self, **deposits):
+        history = History.__new__(History)
+        history.terrain = SimpleNamespace(
+            seed=1,
+            deposits={c: {"mineral": m, "stock": 100.0} for c, m in deposits.items()},
+            ore_access={},
+        )
+        history.reserves = dict.fromkeys(deposits, 0.0)
+        history.ore_yield = dict.fromkeys(deposits, 1.0)
+        history.unfound, history.deepened = set(), set()
+        history.people, history.ledger, history.year = {}, [], 10
+        return history
+
+    def test_bog_iron_regrows_to_its_stock_and_copper_is_followed_deeper_once(self):
+        history = self.history(**{"1": "bog iron", "2": "copper"})
+        history.reserves["1"] = 97.0
+        history.ore_changes()
+        self.assertEqual(history.reserves["1"], 100.0)
+        self.assertEqual(history.reserves["2"], 200.0)
+        self.assertEqual(history.ore_yield["2"], 0.5)
+        history.reserves["2"] = 0.0
+        history.ore_changes()
+        self.assertEqual((history.reserves["2"], history.ore_yield["2"]), (0.0, 0.5))
+
+    def test_hidden_ore_is_found_only_by_a_place_of_ten_households_within_reach(self):
+        history = self.history(**{"1": "copper", "2": "copper"})
+        history.unfound = {"1", "2"}
+        history.people = {
+            7: SimpleNamespace(abandoned=False, households=12.0),
+            8: SimpleNamespace(abandoned=False, households=9.0),
+        }
+        history.terrain.ore_access = {7: {"1": 4.0}, 8: {"2": 1.0}}
+        with patch("worldwright.history.core.rng", lambda *keys: Draw(0.0)):
+            history.ore_changes()
+        self.assertEqual(history.unfound, {"2"})
+        self.assertEqual(history.reserves, {"1": 100.0, "2": 0.0})
+        self.assertEqual(history.ledger[-1]["details"]["finder"], 7)
+
+
 def tiny_record():
     route = {
         "id": "0-9050",
@@ -539,7 +581,11 @@ def tiny_record():
             },
         ],
         "peoples": [],
-        "events": [{"year": 10, "site": 9050, "type": "settlement_founded", "details": {}}],
+        "events": [
+            {"year": 10, "site": 9050, "type": "settlement_founded", "details": {}},
+            {"year": 10, "type": "deep_workings_opened", "details": {"deposit": 5}},
+            {"year": 10, "type": "ore_found", "details": {"deposit": 6, "finder": 0}},
+        ],
         "founding_choice": {
             "decisions": [
                 {
@@ -551,7 +597,13 @@ def tiny_record():
             ],
             "expedition_routes": [route],
         },
-        "geography": {"deposits": [{"cell": 5, "mineral": "copper", "stock": 1.0}]},
+        "geography": {
+            "deposits": [
+                {"cell": 5, "mineral": "copper", "stock": 1.0, "hidden": False},
+                {"cell": 6, "mineral": "bog iron", "stock": 1.0, "hidden": True},
+                {"cell": 7, "mineral": "copper", "stock": 1.0, "hidden": True},
+            ]
+        },
     }
 
 
@@ -567,7 +619,14 @@ class HistoryViewTests(unittest.TestCase):
         self.assertTrue(island["island"])
         self.assertEqual(view["routes"][island["journey"]]["id"], "0-9050")
         self.assertEqual(view["active_routes"], [[], [0]])
-        self.assertEqual(view["deposits"], [{"cell": 5, "mineral": "copper"}])
+        # A hidden deposit appears once found; one never found stays off the atlas.
+        self.assertEqual(
+            view["deposits"],
+            [
+                {"cell": 5, "mineral": "copper", "deep": 10},
+                {"cell": 6, "mineral": "bog iron", "found": 10, "finder": 0},
+            ],
+        )
 
     def test_saved_history_is_byte_identical_and_renders_safely_inline(self):
         with tempfile.TemporaryDirectory() as folder:
