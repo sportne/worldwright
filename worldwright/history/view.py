@@ -158,6 +158,7 @@ def history_view(record):
             for k in order
         ],
         "active_routes": active,
+        "roads": record.get("roads", []),
         "events": events,
         "deposits": deposits(record["events"], geography.get("deposits", [])),
         "peoples": record["peoples"],

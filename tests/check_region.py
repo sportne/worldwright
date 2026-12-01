@@ -67,6 +67,11 @@ def check_living(record, ocean):
         assert not ocean.flat[site["id"]]
         parent = sites.get(site["parent"])
         assert site["parent"] is None or parent["founded"] < site["founded"]
+    walked = set()
+    for route in record["routes"]:
+        walked.update(set(route["path"]) - set(route["boat"]))
+    for cell, built, ended in record["roads"]:
+        assert cell in walked and built % 50 == 0 and (ended is None or built < ended <= end)
     for route in record["routes"] + record["founding_choice"]["expedition_routes"]:
         assert (route["path"][0], route["path"][-1]) in (
             (route["a"], route["b"]),

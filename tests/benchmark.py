@@ -47,6 +47,7 @@ SUMMARY = (
     "workshops_end",
     "ore_found",
     "deep_workings",
+    "road_cells_end",
 )
 
 
@@ -95,6 +96,7 @@ def summarise(record):
             )
         ),
         "endemic_households_end": round(record["disease"]["endemic_households"][-1]["households"]),
+        "road_cells_end": sum(ended is None for _, _, ended in record.get("roads", [])),
         "wars": sum(e["type"] == "war" for e in record["events"]),
         "submissions": sum(e["type"] == "submission" for e in record["events"]),
         "kingdoms_end": sum(p["kind"] in ("kingdom", "empire") for p in final["polities"]),

@@ -21,6 +21,7 @@ function politiesAt(i){
   return polityCache[i];
 }
 const travelStyles = {
+  road: {label:"Road worn by heavy traffic", color:"#6b4a2b", width:1.9},
   trail: {label:"Trade route used this decade", color:"#8a4b70", width:1.1},
   boat: {label:"Boat passage", color:"#204d78", width:1.6, dash:"4 2"},
   expedition: {label:"Selected founding journey", color:"#a23f2b", width:2.2, dash:"5 2.5"},
@@ -228,6 +229,29 @@ function drawJourney(i) {
   svgMark(group,"title",{}).textContent="Places "+route.a+" ↔ "+route.b;
 }
 
+function roadsAt(year) {
+  return new Set((living.roads ?? []).filter(([,built,ended])=>built<=year && (ended===null || ended>year)).map(([cell])=>cell));
+}
+
+function drawRoads(road) {
+  // Join each road cell to its road neighbours; a cell with none is drawn as a dot.
+  let shape="";
+  for(const cell of road){
+    const [cx,cy]=coords(cell), column=cell%width;
+    const ahead=[column<width-1?cell+1:-1,column>0?cell+width-1:-1,cell+width,column<width-1?cell+width+1:-1];
+    const behind=[column>0?cell-1:-1,column<width-1?cell-width+1:-1,cell-width,column>0?cell-width-1:-1];
+    let joined=behind.some(n=>road.has(n));
+    for(const next of ahead){
+      if(!road.has(next))continue;
+      const [nx,ny]=coords(next);
+      shape+=`M${cx} ${cy}L${nx} ${ny}`;
+      joined=true;
+    }
+    if(!joined)shape+=`M${cx} ${cy}l0 0`;
+  }
+  if(shape)travelPath($("infrastructure"),shape,travelStyles.road);
+}
+
 function optionGroup(label) {
   const group=document.createElement("optgroup");
   group.label=label;
@@ -245,9 +269,10 @@ function showHistory(){
   const cities=live.filter(s=>s.households[i]>=stages[4].min_households).length;
   const markets=live.filter(s=>has(s,i,"market")).length;
   const active=living.active_routes[i];
+  const road=roadsAt(year);
   const lines=[countLabel(live.length,"place")+" · "+countLabel(Math.round(households),"household"),
     countLabel(towns,"town")+" and "+countLabel(cities,"city").replace("citys","cities")+" by size · "+countLabel(markets,"market"),
-    countLabel(active.length,"trade route")+" used this decade"];
+    countLabel(active.length,"trade route")+" used this decade"+(road.size?" · about "+road.size.toLocaleString()+" km of road":"")];
   const ruins=visible.length-live.length;
   if(ruins)lines.push(countLabel(ruins,"abandoned site"));
   if(polityYears.length){
@@ -270,6 +295,7 @@ function showHistory(){
     routes.append(new Option("Places "+living.routes[r].a+" ↔ "+living.routes[r].b,routeKey(r)));
     if(shown)drawJourney(r);
   }
+  if($("roads").checked)drawRoads(road);
   if(shown)for(const s of [...visible].sort((a,b)=>a.households[i]-b.households[i]))villageMarker(s,i);
   if($("minerals").checked){
     const group=optionGroup("Mineral occurrences");
@@ -314,7 +340,7 @@ function step(delta){
 
 function initHistory(){
   $("historyPanel").hidden=false;
-  for(const key of ["trail","boat","expedition"]){
+  for(const key of ["road","trail","boat","expedition"]){
     const {label,color,width,dash}=travelStyles[key];
     legendEntry("travelLegend",label,{"--mark-color":color,"--mark-width":width+"px","--mark-style":dash?"dashed":"solid"});
   }
@@ -337,7 +363,7 @@ function initHistory(){
     $("yearPlay").textContent="Pause";
     playing=setInterval(()=>{if(step(1)===years.length-1){clearInterval(playing);playing=null;$("yearPlay").textContent="Play";}},350);
   };
-  for(const id of ["minerals","inhabited"])$(id).onchange=showHistory;
+  for(const id of ["minerals","inhabited","roads"])$(id).onchange=showHistory;
   $("placeChoice").onchange=()=>inspectFeature($("placeChoice").value,true);
   showHistory();
 }

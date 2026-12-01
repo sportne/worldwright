@@ -15,8 +15,8 @@ Things to look into later, in no fixed order. Each entry says what is open; what
 - **New peoples and refuge.** New peoples forming in isolated offshoots, and groups that choose remote places to escape conflict. This would give lore shared ancestry and customs to draw on.
 - **Alliances and disputes.** Alliances, feuds and retaliation, defensive aggregation, tribute paid in food, and political, religious and economic disputes that change who controls land or crossings or interrupt trade.
 - **Innovation and economic change.** Techniques discovered and spreading between communities, and a once-ordinary resource becoming valuable as a result.
-- **Plague and boom–bust histories.** Plague severe enough to empty a region for generations, immunity, and wider booms or prolonged declines across several connected towns.
-- **Trails into roads.** Worn trails and built roads that grow with traffic and change who trades with whom. Route costs never change today.
+- **Plague and boom–bust histories.** Plague severe enough to empty a region for generations, and wider booms or prolonged declines across several connected towns.
+- **Trails into roads.** Roads are recorded from traffic but change no travel cost. Open: roads that make travel cheaper and change who trades with whom, without slowing the history by a fifth or swinging polities.
 - **Famine and changing harvests.** Harvest trouble in one place for a set time, land going out of use and coming back, and annual harvests with storage instead of decades.
 - **Money, wealth and power.** What money reveals about a settlement's wealth and power, how it shapes migration and labour, and migrants arriving from outside the region.
 - **A land that keeps changing.** Sites that change over time once the land is full, why places without wells grow when wells are added, and whether a site that failed should stay empty longer than 20 years.

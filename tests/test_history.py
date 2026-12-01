@@ -10,7 +10,14 @@ import numpy as np
 from scipy.sparse import block_diag, csr_matrix
 
 from worldwright.atlas import render
-from worldwright.history import charge, history_view, load_history, save_history, searches
+from worldwright.history import (
+    charge,
+    history_view,
+    load_history,
+    road_spans,
+    save_history,
+    searches,
+)
 from worldwright.history.conflict import (
     KILLED_ON_SUCCESS,
     PARTY_KILLED_ON_FAILURE,
@@ -522,6 +529,26 @@ class DiseaseTests(unittest.TestCase):
         # The next decade sees only events after this one.
         history.service_before, history.service_flows = set(), []
         self.assertEqual(dict(history.links(dict.fromkeys(range(1, 10)))), {})
+
+
+class RoadTests(unittest.TestCase):
+    def test_busy_land_cells_become_road_and_go_back_to_track_when_traffic_stops(self):
+        # Route 0-3 carries 60 a decade until year 50; route 3-5 carries 60 throughout, in
+        # both directions, and crosses water at cell 4.
+        routes = [
+            {"id": "0-3", "path": [0, 1, 2, 3], "boat": []},
+            {"id": "3-5", "path": [3, 4, 5], "boat": [4]},
+        ]
+        snapshots = []
+        for year in range(0, 160, 10):
+            flows = [] if year == 0 else [{"id": "3-5", "food": 30.0}, {"id": "3-5", "ore": 30.0}]
+            if 0 < year <= 50:
+                flows.append({"id": "0-3", "food": 40.0, "metal": 20.0})
+            snapshots.append({"year": year, "routes": flows})
+        spans = road_spans({"routes": routes, "snapshots": snapshots}, 6)
+        self.assertEqual(
+            spans, [[0, 50, 150], [1, 50, 150], [2, 50, 150], [3, 50, None], [5, 50, None]]
+        )
 
 
 class OreTests(unittest.TestCase):
