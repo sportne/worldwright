@@ -356,6 +356,7 @@ class ConflictTests(unittest.TestCase):
         history = ConflictHistory.__new__(ConflictHistory)
         history.terrain, history.ledger, history.claims, history.year = terrain, [], set(), 500
         history.won, history._majority = {}, {}
+        history.grievances, history.feud_count = {}, 0
         history.people = {
             c: Settlement(c, 0, None, h, 10.0) for c, h in zip(cells, sizes, strict=True)
         }
@@ -396,6 +397,32 @@ class ConflictTests(unittest.TestCase):
         self.assertEqual(abandoned["details"]["cause"], "flight after repeated raids")
         self.assertEqual(raid["details"]["outcome"], "fled")
         self.assertGreater(history.people[30].households, 60)  # not the smaller place at 20
+
+    def test_a_raided_place_avenges_the_raid_the_next_decade(self):
+        history = self.history([100, 40], [0, 1])
+        history.raid(0, 10, Draw(0.99))
+        self.assertEqual(history.grievances, {10: {0: [500, 1, 0.0]}})
+        history.year = 510
+        # 0.17 neither settles (0.15) nor fails the revenge draw (0.2), and the raid succeeds.
+        with patch("worldwright.history.conflict.rng", return_value=Draw(0.17)):
+            history.feuds()
+        revenge = history.ledger[-1]
+        self.assertEqual((revenge["site"], revenge["details"]["raider"]), (0, 10))
+        self.assertEqual((revenge["details"]["feud"], revenge["details"]["revenge"]), (1, True))
+        held = {holder: items for holder, items in history.grievances.items() if items}
+        self.assertEqual(held, {0: {10: [510, 1, 5.0]}})
+
+    def test_a_settled_feud_pays_back_the_plunder(self):
+        history = self.history([100, 40], [0, 1])
+        history.raid(0, 10, Draw(0.0))
+        history.year = 510
+        with patch("worldwright.history.conflict.rng", return_value=Draw(0.1)):
+            history.feuds()
+        settled = history.ledger[-1]
+        self.assertEqual((settled["type"], settled["site"]), ("feud_settled", 10))
+        self.assertAlmostEqual(settled["details"]["paid"], 5.0)
+        self.assertAlmostEqual(history.people[0].stocks, 10.0)
+        self.assertEqual(history.grievances, {})
 
     def test_an_abandoned_site_reopens_after_twenty_years(self):
         history = ChoiceHistory.__new__(ChoiceHistory)

@@ -13,7 +13,7 @@ Things to look into later, in no fixed order. Each entry says what is open; what
 
 - **Island villages.** Why they stay small and few, and whether isolated places need their own draw or livelihoods beyond fishing.
 - **New peoples and refuge.** New peoples forming in isolated offshoots, and groups that choose remote places to escape conflict. This would give lore shared ancestry and customs to draw on.
-- **Alliances and disputes.** Alliances, feuds and retaliation, defensive aggregation, tribute paid in food, and political, religious and economic disputes that change who controls land or crossings or interrupt trade.
+- **Alliances and disputes.** Alliances, defensive aggregation, tribute paid in food, and political, religious and economic disputes that change who controls land or crossings or interrupt trade. Feuds between places are adopted.
 - **Innovation and economic change.** Techniques discovered and spreading between communities, and a once-ordinary resource becoming valuable as a result.
 - **Plague and boom–bust histories.** Plague severe enough to empty a region for generations, and wider booms or prolonged declines across several connected towns.
 - **Trails into roads.** Roads are recorded from traffic but change no travel cost. Open: roads that make travel cheaper and change who trades with whom, without slowing the history by a fifth or swinging polities.

@@ -30,6 +30,7 @@ SITE_EVENTS = {
     "shock_impact",
     "exploring_voyage",
     "raid",
+    "feud_settled",
     "war",
     "rebellion",
     "succession_crisis",
@@ -200,7 +201,12 @@ def brief(event):
     if event["type"] == "settlement_founded":
         return {"parent": details.get("parent"), "cause": details.get("cause")}
     if event["type"] == "raid":
-        return {"outcome": details.get("outcome"), "raider": details.get("raider")}
+        item = {"outcome": details.get("outcome"), "raider": details.get("raider")}
+        if details.get("revenge"):
+            item["revenge"] = True
+        return item
+    if event["type"] == "feud_settled":
+        return {"raider": details.get("raider"), "paid": tenth(details.get("paid"))}
     if event["type"] == "war":
         return {"attacker": details.get("attacker"), "taken": details.get("places_taken")}
     if event["type"] == "rebellion":

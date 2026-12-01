@@ -58,6 +58,7 @@ RNG_CHANNELS = {
     "polity": 2341,
     "prospect": 2347,
     "disease_kind": 2351,
+    "revenge": 2357,
 }
 
 

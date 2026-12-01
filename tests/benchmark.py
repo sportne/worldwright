@@ -31,6 +31,8 @@ SUMMARY = (
     "nearby_foundings",
     "drift_landings",
     "raids",
+    "revenge_raids",
+    "feud_settlements",
     "places_seized",
     "resettlements",
     "great_plague_year",
@@ -97,6 +99,10 @@ def summarise(record):
         ),
         "endemic_households_end": round(record["disease"]["endemic_households"][-1]["households"]),
         "road_cells_end": sum(ended is None for _, _, ended in record.get("roads", [])),
+        "revenge_raids": sum(
+            e["type"] == "raid" and e["details"]["revenge"] for e in record["events"]
+        ),
+        "feud_settlements": sum(e["type"] == "feud_settled" for e in record["events"]),
         "wars": sum(e["type"] == "war" for e in record["events"]),
         "submissions": sum(e["type"] == "submission" for e in record["events"]),
         "kingdoms_end": sum(p["kind"] in ("kingdom", "empire") for p in final["polities"]),

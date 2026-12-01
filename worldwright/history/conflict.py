@@ -5,8 +5,15 @@ of another majority people within RAID_COST. A fifth of its households form the 
 A successful raid kills defenders, sends some of the rest to the nearest place of their
 own people and takes half the stores. A raid that leaves a hamlet seizes it for eight of
 the raiders' households, and a small place raided twice within FLIGHT_YEARS flees whole
-to a larger place of its own people. The trials behind these rules are summarised in
-docs/research/record.md.
+to a larger place of its own people.
+
+Every raid gives the place raided a grievance against the raider for GRIEVANCE_YEARS, held by
+the place its households fled to if it was seized or fled. Each decade, after the frontier
+raids, a grievance is settled with SETTLE_CHANCE, the raider paying back its plunder, and
+otherwise a place may raid the raider of its oldest grievance with REVENGE_CHANCE, whether or
+not it is crowded. Revenge that succeeds ends the grievance, and every revenge raid gives its
+target a grievance in turn; the chain of raids from one frontier raid is a feud. The trials
+behind these rules are summarised in docs/research/record.md.
 """
 
 import numpy as np
@@ -27,12 +34,17 @@ PARTY_KILLED_ON_SUCCESS, PARTY_KILLED_ON_FAILURE = 0.05, 0.20
 SEIZE_HOUSEHOLDS = 12
 FLIGHT_HOUSEHOLDS = 30
 FLIGHT_YEARS = 30
+# A grievance lasts a generation. About half of those that can be pursued lead to revenge,
+# as in the Icelandic sagas, and settlement ends about two fifths.
+GRIEVANCE_YEARS, REVENGE_CHANCE, SETTLE_CHANCE = 30, 0.2, 0.15
 
 
 class ConflictHistory(PeopleHistory):
     def __init__(self, terrain):
         self.won = {}
         self._majority = {}
+        # holder -> {raiding place: [year, feud, plunder]}
+        self.grievances, self.feud_count = {}, 0
         super().__init__(terrain)
 
     def majority(self, cell):
@@ -76,9 +88,66 @@ class ConflictHistory(PeopleHistory):
             cost, b = targets[0]
             raided.add(b)
             self.raid(a, b, draw)
+        self.feuds()
         return newly
 
-    def raid(self, a, b, draw):
+    def feuds(self):
+        """Settle or avenge grievances. A place raids at most once a decade, and is raided at most
+        once."""
+        raided, raiders = set(), set()
+        for e in reversed(self.ledger):
+            if e["year"] != self.year:
+                break
+            if e["type"] == "raid":
+                raided.add(e["site"])
+                raiders.add(e["details"]["raider"])
+        for holder in sorted(self.grievances):
+            items = self.grievances[holder]
+            for target in sorted(items, key=lambda t: (items[t][0], t)):
+                if (
+                    self.year - items[target][0] > GRIEVANCE_YEARS
+                    or not self.live(holder)
+                    or not self.live(target)
+                    or self.majority(holder) == self.majority(target)
+                    or not self.may_raid(holder, target)
+                ):
+                    del items[target]
+            if items:
+                draw = rng(self.terrain.seed, "revenge", self.year, holder, 1)
+                for target in sorted(items):
+                    if draw.random() < SETTLE_CHANCE:
+                        payer = self.people[target]
+                        paid = min(items.pop(target)[2], max(0.0, payer.stocks))
+                        payer.stocks -= paid
+                        self.people[holder].stocks += paid
+                        self.event("feud_settled", holder, raider=target, paid=paid)
+            if not items:
+                del self.grievances[holder]
+                continue
+            if holder in raiders:
+                continue
+            connections = self.terrain.connections(holder)
+            options = [
+                t
+                for t in sorted(items, key=lambda t: (items[t][0], t))
+                if items[t][0] < self.year
+                and connections.get(t, float("inf")) <= RAID_COST
+                and t not in raided
+            ]
+            if not options:
+                continue
+            draw = rng(self.terrain.seed, "revenge", self.year, holder)
+            if draw.random() >= REVENGE_CHANCE:
+                continue
+            target = options[0]
+            outcome = self.raid(holder, target, draw, feud=items[target][1])
+            raided.add(target)
+            raiders.add(holder)
+            if outcome != "repelled":
+                self.grievances.get(holder, {}).pop(target, None)
+
+    def raid(self, a, b, draw, feud=None):
+        """Raid place b from village a, as part of feud if this is revenge. Returns the outcome."""
         raider, target = self.people[a], self.people[b]
         success = bool(
             draw.random() < raider.households / (raider.households + DEFENCE * target.households)
@@ -110,6 +179,10 @@ class ConflictHistory(PeopleHistory):
             target.households -= killed
             raiders_killed = PARTY_KILLED_ON_FAILURE * party
         raider.households -= raiders_killed
+        revenge = feud is not None
+        if not revenge:
+            self.feud_count += 1
+            feud = self.feud_count
         self.event(
             "raid",
             b,
@@ -120,7 +193,13 @@ class ConflictHistory(PeopleHistory):
             fled=fled,
             refuge=refuge,
             plunder=plunder,
+            feud=feud,
+            revenge=revenge,
         )
+        holder = b if outcome in ("raided", "repelled") else refuge
+        if holder is not None:
+            self.grievances.setdefault(holder, {})[a] = [self.year, feud, plunder]
+        return outcome
 
     def refuge(self, cell, larger=False):
         """The nearest living place of the same majority people within route reach."""

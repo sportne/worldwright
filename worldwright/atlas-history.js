@@ -110,7 +110,8 @@ function siteInfo(site) {
   if(recent.length){
     info.push("","Recent events");
     const raidText={raided:"raided by",repelled:"repelled raiders from",seized:"seized by",fled:"fled after a raid by"};
-    const describe=e=>e.type==="raid"?raidText[e.outcome]+" "+e.raider
+    const describe=e=>e.type==="raid"?raidText[e.outcome]+" "+e.raider+(e.revenge?" in revenge":"")
+      :e.type==="feud_settled"?"settled a feud with "+e.raider+(e.paid?", which paid back "+e.paid.toFixed(1)+" in stores":"")
       :e.type==="war"?"attacked by the polity of "+e.attacker+(e.taken?", losing "+countLabel(e.taken,"place"):", and held")
       :e.type==="rebellion"?(e.succeeded?"broke away from ":"rebelled against ")+e.polity
       :e.type==="submission"?"submitted to the polity of "+e.overlord+" with "+countLabel(e.places,"place")
