@@ -7,7 +7,7 @@ import time
 import numpy as np
 import scipy
 
-from .climate import climate_settings, regional_climate, wetlands
+from .climate import climate_settings, rain_factor, regional_climate, wetlands
 from .history import regional_history, save_history, searches
 from .hydrology import drainage
 from .mapgen import relief
@@ -65,7 +65,9 @@ def _generate(seed, dest):
     basin = np.full(land.shape, -1, dtype=np.int32)
     basin[land] = (row - 1) * WIDTH + col - 1
     conditioned = ((heights + delta - sea) * metres_per_unit).astype("<f4")
+    # A wide climate's rain changes across the region before it runs off.
     precipitation = rainfall_grid(sites, rain, terrain.shape)
+    precipitation = precipitation * rain_factor(climate, terrain.shape[0])[:, None]
     runoff = runoff_from_rain(precipitation, terrain)
     water = natural_water(terrain, ocean, runoff)
     graph = ordinary_network(water, ocean, CHANNEL_AREA)
@@ -118,7 +120,7 @@ def _generate(seed, dest):
         dest / "world.json",
         {
             "schema_version": 5,
-            "generator": "worldwright-regional/7",
+            "generator": "worldwright-regional/10",
             "seed": seed,
             "preset": "regional-512-v1",
             "climate": climate,

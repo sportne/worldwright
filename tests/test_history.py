@@ -233,18 +233,16 @@ class OverlandScoutTests(unittest.TestCase):
 
 
 class PioneerAndWellTests(unittest.TestCase):
-    def founding(self, kind, sponsor_stores):
+    def founding(self, kind, sponsor_stores, start=(1, 2, 3, 4), parent=0):
         terrain = Grid({}, {})
-        terrain.candidates[9050] = Candidate(
-            9050, (1, 2, 3, 4), (1, 2, 3, 4), {}, {}, (), 20.0, kind
-        )
+        terrain.candidates[9050] = Candidate(9050, start, start, {}, {}, (), 20.0, kind)
         terrain.timber[[1, 2]] = True
         history = History.__new__(History)
         history.terrain, history.ledger, history.claims = terrain, [], set()
         history.first, history.resettlements, history.starters = {}, {}, {}
         history.people = {0: Settlement(0, 0, None, 60, sponsor_stores)}
         history.year = 10
-        site = history.found(9050, 0, COHORT, COHORT)
+        site = history.found(9050, parent, COHORT, COHORT)
         return site, history.people[0], history.ledger[-1]["details"]
 
     def test_pioneer_settlers_clear_wooded_first_fields_and_sponsor_pays_first(self):
@@ -260,10 +258,17 @@ class PioneerAndWellTests(unittest.TestCase):
         self.assertAlmostEqual(sponsor.stocks, 30.0 - details["setup_cost"])
         self.assertEqual((site.stocks, details["site_kind"]), (COHORT, "well"))
 
-    def test_open_sites_cost_nothing_extra(self):
-        site, sponsor, details = self.founding("open", 30.0)
+    def test_open_sites_with_open_fields_cost_nothing_extra(self):
+        site, sponsor, details = self.founding("open", 30.0, start=(3, 4, 5))
         self.assertEqual((sponsor.stocks, site.stocks), (30.0, COHORT))
         self.assertNotIn("setup_cost", details)
+
+    def test_founders_short_of_open_fields_clear_wooded_ones_from_their_own_stores(self):
+        site, sponsor, details = self.founding("open", 30.0, start=(3, 4, 1), parent=None)
+        self.assertEqual(site.fields, [3, 4, 1])
+        self.assertAlmostEqual(details["setup_cost"], CLEAR_WOODLAND)
+        self.assertEqual((sponsor.stocks, details["setup_paid_by_sponsor"]), (30.0, 0.0))
+        self.assertAlmostEqual(site.stocks, COHORT - CLEAR_WOODLAND)
 
     def test_a_well_village_sends_households_beyond_the_well_limit_away(self):
         terrain = Grid({}, {})

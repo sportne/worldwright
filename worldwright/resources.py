@@ -3,7 +3,17 @@
 import numpy as np
 from scipy import ndimage as ndi
 
+from .climate import ACTS_AS
+
 CARD = ndi.generate_binary_structure(2, 1)
+# Grazing gives this much food a cell where moisture reaches PASTURE_MOISTURE, and less in
+# proportion on dry pasture down to DRY_PASTURE_MOISTURE. Land below RANGE_C that is neither
+# pasture nor cropland is range for herding and hunting at RANGE_FOOD a cell.
+PASTURE_FOOD, PASTURE_MOISTURE, DRY_PASTURE_MOISTURE = 0.32, 0.5, 0.15
+RANGE_FOOD, RANGE_C = 0.02, 2
+# Tropical rainforest is farmed by swidden, cleared like other woodland, with a long fallow
+# that leaves each field this share of a permanent field's yield.
+RAINFOREST, SWIDDEN_YIELD = 17, 0.5
 
 
 def settlement_fields(f, graph):
@@ -65,7 +75,7 @@ def food_resources(f, hydro):
         fresh[step(source, ~sea, n)] = n
     fresh[source] = 0
     fresh[sea] = 255
-    bio = f["biome_id"]
+    bio = ACTS_AS[f["biome_id"]]
     slope = f["grade"]
     t = f["temperature_c"]
     m = f["moisture_ratio"]
@@ -74,6 +84,26 @@ def food_resources(f, hydro):
     crop = ground & np.isin(bio, [1, 2, 9]) & (slope <= 0.08) & (t >= 7) & (m >= 0.85)
     graze = ground & np.isin(bio, [0, 1, 4, 5]) & (slope <= 0.18) & (t >= 2) & (m >= 0.50)
     graze |= ground & (bio == 11)
+    # Open land within 1 km of a river or lake is farmed from it however dry, like a floodplain.
+    river_farm = ground & np.isin(bio, [0, 1, 5]) & (slope <= 0.08) & (t >= 7) & (fresh <= 1)
+    crop |= river_farm
+    # Flat rainforest is farmed by swidden, at SWIDDEN_YIELD of a field's yield.
+    swidden = ground & (f["biome_id"] == RAINFOREST) & (slope <= 0.08) & (t >= 7)
+    crop |= swidden
+    # Herds graze drier pasture, which feeds them in proportion to its moisture.
+    dry_pasture = (
+        ground
+        & np.isin(bio, [0, 1, 4, 5])
+        & (slope <= 0.18)
+        & (t >= 2)
+        & (m >= DRY_PASTURE_MOISTURE)
+        & ~graze
+    )
+    graze_value = np.where(graze, PASTURE_FOOD, 0.0)
+    graze_value[dry_pasture] = PASTURE_FOOD * m[dry_pasture] / PASTURE_MOISTURE
+    graze |= dry_pasture
+    # Cold open land and forest is range for herding and hunting.
+    northern = ground & np.isin(bio, [0, 3, 4, 5]) & (t < RANGE_C) & ~graze
     # Fish indicator bits remain independent of landing selection.
     mouths = np.zeros_like(sea)
     for node in hydro["nodes"]:
@@ -101,7 +131,16 @@ def food_resources(f, hydro):
     fish = np.where(sea, 0.5 + 0.25 * fish, fish == 2)
     # Wetland is fishing and fowling ground, worth a good shallow lake cell.
     fish = np.where(np.isin(bio, [11, 12]), np.maximum(fish, 1.0), fish)
-    return {"fresh": fresh, "crop": crop, "graze": graze, "timber": timber, "fish": fish}
+    return {
+        "fresh": fresh,
+        "crop": crop,
+        "swidden": swidden,
+        "graze": graze,
+        "graze_value": graze_value,
+        "range": northern,
+        "timber": timber,
+        "fish": fish,
+    }
 
 
 def mineral_deposits(seed, f, res):

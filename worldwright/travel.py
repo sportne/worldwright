@@ -6,6 +6,8 @@ import numpy as np
 from scipy import ndimage as ndi
 from scipy.sparse import bmat, coo_matrix
 
+from .climate import ACTS_AS
+
 STEPS = ((0, 1), (1, 0), (1, 1), (1, -1))
 
 
@@ -17,12 +19,13 @@ def land_graph(f):
     free = (~f["water"]) & (q == 0)
     ids = np.arange(z.size).reshape(z.shape)
     # Marsh and swamp are slowest to cross, then alpine ground, then forest.
+    bio = ACTS_AS[f["biome_id"]]
     friction = np.select(
         [
-            f["biome_id"] == 11,
-            f["biome_id"] == 12,
-            np.isin(f["biome_id"], [4, 8]),
-            np.isin(f["biome_id"], [2, 3, 6, 7, 9, 10]),
+            bio == 11,
+            bio == 12,
+            np.isin(bio, [4, 8]),
+            np.isin(bio, [2, 3, 6, 7, 9, 10]),
         ],
         [1.60, 1.80, 1.30, 1.10],
         default=1.0,

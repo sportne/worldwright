@@ -24,7 +24,7 @@
 <g id="occurrences"></g><g id="selectedJourney" pointer-events="none"></g><g id="infrastructure" pointer-events="none"></g><g id="journeys"></g><g id="villages"></g>
 <circle id="marker" r="2.4" fill="#fff9dc" stroke="#523c27" stroke-width="1" pointer-events="none" visibility="hidden"/></svg></div>
 <div class="mapfoot"><div class="scaleRow"><span id="scale" class="scale"></span><span id="distance"></span></div><span>1 km cells</span></div></div>
-<aside><h1 id="title"></h1><p>512 × 512 km · Mapgen4-style relief</p>
+<aside><h1 id="title"></h1><p id="subtitle">512 × 512 km · Mapgen4-style relief</p>
 <section class="layers" id="historyPanel" hidden><h2><label for="year">Settlement history · <span id="yearLabel"></span></label></h2>
 <div id="yearControl"><input id="year" type="range" min="0" max="1500" step="10" style="width:100%"><div class="actions"><button id="yearBack" aria-label="Previous decade">◀</button><button id="yearPlay">Play</button><button id="yearNext" aria-label="Next decade">▶</button></div></div><p id="historySummary" class="caption"></p>
 <label><input id="inhabited" type="checkbox" checked> <span id="inhabitedLabel">Places and trade routes</span></label>
@@ -69,6 +69,7 @@ function path(group, reach) {
   p.setAttribute("vector-effect","non-scaling-stroke"); p.setAttribute("d",line(reach)); p.dataset.id=reach.id; group.append(p);
 }
 $("title").textContent="Region "+data.seed;
+if(data.climate?.settings.kind){const kind=data.climate.settings.kind;$("subtitle").textContent+=" · "+kind[0].toUpperCase()+kind.slice(1)+" climate";}
 document.title="Region "+data.seed+" · Worldwright";
 for(const [id,src] of [["relief",data.base],["boundary",data.divides],["fill",data.depressions]]) {
   const img=$(id); img.setAttribute("width",width); img.setAttribute("height",data.height); img.setAttribute("href",src);
@@ -94,7 +95,10 @@ if(climate){
     key.replaceChildren();
     if(mode==="relief")return;
     const {biomes,families}=climate.settings;
-    const items=mode==="detailed"?biomes:mode==="grouped"?families:
+    // The key lists only the biomes and families this region has.
+    const present=new Set(new Uint8Array(climateFields.biome.buffer));
+    const shown=biomes.filter((_,code)=>present.has(code));
+    const items=mode==="detailed"?shown:mode==="grouped"?families.filter((_,i)=>shown.some(b=>b.family===i)):
       climate.scales[mode].map(([value,color])=>({label:value+(mode==="temperature"?" °C":"×"),color}));
     for(const {label,color} of [...items,{label:"Lake",color:"#34779a"},{label:"Sea",color:"#9bc2cd"}]){
       const item=document.createElement("span"),swatch=document.createElement("i");

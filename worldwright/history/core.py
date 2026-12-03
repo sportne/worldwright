@@ -8,7 +8,15 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy import ndimage as ndi
 
-from ..resources import CARD, food_resources, mineral_deposits, settlement_fields
+from ..resources import (
+    CARD,
+    PASTURE_FOOD,
+    RANGE_FOOD,
+    SWIDDEN_YIELD,
+    food_resources,
+    mineral_deposits,
+    settlement_fields,
+)
 from ..travel import travel_graph
 from . import searches
 
@@ -24,6 +32,8 @@ GEOGRAPHY_LAYERS = (
 YEARS = range(0, 1501, 10)
 TILE = 8
 RADIUS = 7
+# A place herds and hunts over range within this many km, farther than it farms or grazes.
+RANGE_KM = 20
 START_FIELDS = 3
 ROUTE_LIMIT = 90
 MIN_DISTANCE = 6
@@ -77,7 +87,9 @@ class Candidate:
     kind is "open" for a site with open farmland and a lake or river within 2 km,
     "pioneer" for one whose first fields must be cleared from woodland, and "well" for
     one more than 2 km from a lake or river. start_fields are the crop fields settlers
-    may take on arrival, best first: open ones only at an open site.
+    may take on arrival, best first: open ones only at an open site that has START_FIELDS of
+    them, and otherwise wooded ones too, cleared on arrival. food_potential is the food of all
+    its cropland, pasture, range and fish, which weighs it in the founders' draw.
     """
 
     cell: int
@@ -86,7 +98,7 @@ class Candidate:
     pasture: dict
     fish: dict
     woodland: tuple
-    starter_food: float
+    food_potential: float
     kind: str = "open"
 
 
@@ -111,6 +123,7 @@ class Terrain:
                 0.67,
                 1.24,
             ).ravel()
+            * np.where(resources["swidden"], SWIDDEN_YIELD, 1.0).ravel()
         )
         self.timber = resources["timber"].ravel()
         self.biome = np.asarray(layers["biome_id"]).ravel()
@@ -150,10 +163,11 @@ class Terrain:
             for year in YEARS
         }
         # A weighted geographic draw chooses small founder groups before branches start.
-        # Founding groups begin at open sites with a lake or river nearby.
+        # Founding groups begin at open sites with a lake or river nearby, drawn by their whole
+        # food potential: fish and pasture are fixed, but cropland grows as it is cleared.
         open_sites = np.array([c for c in self.cells if self.candidates[int(c)].kind == "open"])
         lottery = rng(seed, "geography", 1).exponential(
-            1.0 / np.sqrt([self.candidates[int(cell)].starter_food for cell in open_sites])
+            1.0 / np.sqrt([self.candidates[int(cell)].food_potential for cell in open_sites])
         )
         self.founders = []
         for cell in open_sites[np.argsort(lottery)]:
@@ -191,7 +205,7 @@ class Terrain:
             ndi.convolve(
                 1.35 * (resources["crop"] & ~resources["timber"])
                 + 0.37 * resources["crop"]
-                + 0.14 * resources["graze"]
+                + 0.14 * resources["graze_value"] / PASTURE_FOOD
                 + 0.48 * resources["fish"],
                 settlement_kernel,
             )
@@ -199,6 +213,9 @@ class Terrain:
             + rng(self.seed, "geography", 2).uniform(0, 0.5, dry.shape)
         )
         cell_ids = np.arange(self.size).reshape(dry.shape)
+        far = np.arange(-RANGE_KM, RANGE_KM + 1)
+        range_disk = far[:, None] ** 2 + far[None, :] ** 2 <= RANGE_KM**2
+        rangeland = resources["range"]
         sites = {}
         base = np.zeros_like(disk)
         base[RADIUS, RADIUS] = True
@@ -233,14 +250,23 @@ class Terrain:
                                 )
                             ].tolist()
                         )
-                        # Open sites count open fields only. Pioneer and well settlers
-                        # clear wooded ones on arrival.
-                        start = (
+                        # Settlers clear wooded first fields on arrival: at an open site only
+                        # to make up START_FIELDS, and open fields alone count as its food.
+                        counted = (
                             tuple(c for c in crop if not self.timber[c]) if kind == "open" else crop
                         )
+                        start = counted if len(counted) >= START_FIELDS else crop
                         pasture_cells = connected & resources["graze"][window]
                         fish_cells = near_water & (resources["fish"][window] > 0)
-                        pasture = {int(c): 0.32 for c in ids[pasture_cells]}
+                        pasture = {
+                            int(c): float(v)
+                            for c, v in zip(
+                                ids[pasture_cells],
+                                resources["graze_value"][window][pasture_cells],
+                                strict=True,
+                            )
+                        }
+                        pasture.update(self.range_cells(y, x, dry, rangeland, range_disk))
                         fish = {
                             int(c): float(1.15 * f)
                             for c, f in zip(
@@ -248,17 +274,38 @@ class Terrain:
                             )
                         }
                         wood = tuple(map(int, cell_ids[block][resources["timber"][block]]))
-                        starter = sum(self.field_yield[list(start[:START_FIELDS])])
+                        starter = sum(self.field_yield[list(counted[:START_FIELDS])])
                         starter += sum(pasture.values()) + sum(fish.values())
                         if starter >= 15:
+                            potential = (
+                                float(sum(self.field_yield[list(crop)]))
+                                + sum(pasture.values())
+                                + sum(fish.values())
+                            )
                             site = Candidate(
-                                cell, crop, start, pasture, fish, wood, float(starter), kind
+                                cell, crop, start, pasture, fish, wood, potential, kind
                             )
                             break
                     if site is not None:
                         sites[site.cell] = site
                         break
         return sites
+
+    def range_cells(self, y, x, dry, rangeland, disk):
+        """Herding and hunting range within RANGE_KM over connected dry land."""
+        ya, yb = max(0, y - RANGE_KM), min(self.height, y + RANGE_KM + 1)
+        xa, xb = max(0, x - RANGE_KM), min(self.width, x + RANGE_KM + 1)
+        if not rangeland[ya:yb, xa:xb].any():
+            return {}
+        clip = disk[ya - y + RANGE_KM : yb - y + RANGE_KM, xa - x + RANGE_KM : xb - x + RANGE_KM]
+        start = np.zeros_like(clip)
+        start[y - ya, x - xa] = True
+        reach = ndi.binary_propagation(start, structure=CARD, mask=dry[ya:yb, xa:xb] & clip)
+        cells = np.flatnonzero(reach & rangeland[ya:yb, xa:xb])
+        rows, cols = np.divmod(cells, xb - xa)
+        return {
+            int((ya + r) * self.width + xa + c): RANGE_FOOD for r, c in zip(rows, cols, strict=True)
+        }
 
     def make_shocks(self, fields):
         shocks = []
@@ -521,14 +568,16 @@ class History:
             self.first[cell] = (self.year, parent)
         self.people[cell] = site
         details = {}
-        if parent is not None and candidate.kind != "open":
-            # Settlers clear wooded first fields and dig any well on arrival. The sponsor
-            # pays first; any shortfall comes from the settlers' own provisions.
-            cost = CLEAR_WOODLAND * sum(bool(self.terrain.timber[f]) for f in fields)
-            cost += WELL_COST if candidate.kind == "well" else 0.0
-            sponsor = self.people[parent]
-            paid = min(cost, max(0.0, sponsor.stocks))
-            sponsor.stocks -= paid
+        # Settlers clear wooded first fields and dig any well on arrival. A sponsor pays
+        # first; any shortfall comes from the settlers' own provisions.
+        cost = CLEAR_WOODLAND * sum(bool(self.terrain.timber[f]) for f in fields)
+        cost += WELL_COST if candidate.kind == "well" else 0.0
+        if cost:
+            paid = 0.0
+            if parent is not None:
+                sponsor = self.people[parent]
+                paid = min(cost, max(0.0, sponsor.stocks))
+                sponsor.stocks -= paid
             site.stocks = max(0.0, site.stocks - (cost - paid))
             details = {"setup_cost": cost, "setup_paid_by_sponsor": paid}
         self.event(
