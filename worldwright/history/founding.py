@@ -74,7 +74,9 @@ class ChoiceHistory(ServiceHistory):
         self.voyages = []
         self.scouting = []
         self.coastal = (ndi.distance_transform_edt(~terrain.ocean) <= COAST_KM).ravel()
-        self.island_sites = terrain.cells[self.land[terrain.cells] != self.main]
+        self.island_sites = terrain.cells[
+            (self.land[terrain.cells] != self.main) & ~terrain.marginal[terrain.cells]
+        ]
         self.decisions = []
         self.expedition_routes = {}
 
@@ -89,6 +91,10 @@ class ChoiceHistory(ServiceHistory):
             t = self.terrain
             t.connections(origin)
             cells, costs = t.far[origin]
+            # Marginal sites are known only to places on marginal ground.
+            if not t.marginal[origin]:
+                keep = ~t.marginal[cells]
+                cells, costs = cells[keep], costs[keep]
             reach = dict(zip(cells.tolist(), costs.tolist(), strict=True))
             self.reach[origin] = self.reach_arrays(reach)
         cells, costs, islands, _, index = self.reach[origin]
@@ -496,7 +502,7 @@ class ChoiceHistory(ServiceHistory):
     def drift_site(self, boat, newly, environment):
         """The free island site nearest a boat leg, within the drift radius."""
         t = self.terrain
-        islands = t.cells[self.land[t.cells] != self.main]
+        islands = t.cells[(self.land[t.cells] != self.main) & ~t.marginal[t.cells]]
         free = islands[~self._taken[islands] & ~self._blocked[islands]]
         if not free.size:
             return None

@@ -50,6 +50,9 @@ CITY_HOUSEHOLDS = 500
 # Provisions and workers to clear one wooded field.
 CLEAR_WOODLAND, CLEAR_WOODLAND_WORK = 4.1, 3.8
 WELL_COST = 2 * CLEAR_WOODLAND
+# A tile with no site may hold a marginal site, which only refugees settle: ground up to
+# this grade, marsh and swamp allowed, with this much starter food.
+MARGINAL_GRADE, MARGINAL_FOOD = 0.15, 8
 WELL_HOUSEHOLDS = 30
 # Each decade bog iron regrows this share of its stock. A worked-out copper deposit is
 # followed deeper once, gaining DEEP_STOCK times its stock at DEEP_YIELD of its output per
@@ -89,7 +92,8 @@ class Candidate:
     one more than 2 km from a lake or river. start_fields are the crop fields settlers
     may take on arrival, best first: open ones only at an open site that has START_FIELDS of
     them, and otherwise wooded ones too, cleared on arrival. food_potential is the food of all
-    its cropland, pasture, range and fish, which weighs it in the founders' draw.
+    its cropland, pasture, range and fish, which weighs it in the founders' draw. A marginal
+    site is on ground that ordinary settlers pass over, and only refugees settle it.
     """
 
     cell: int
@@ -100,6 +104,7 @@ class Candidate:
     woodland: tuple
     food_potential: float
     kind: str = "open"
+    marginal: bool = False
 
 
 class Terrain:
@@ -136,6 +141,8 @@ class Terrain:
         self.flood_exposure = self.flood_exposure.ravel()
         self.candidates = self.find_candidates(fields, resources)
         self.cells = np.array(sorted(self.candidates))
+        self.marginal = np.zeros(self.size, dtype=bool)
+        self.marginal[[c for c, site in self.candidates.items() if site.marginal]] = True
         self.deposits = {}
         for occurrence in mineral_deposits(seed, fields, resources):
             cell = occurrence["cell"]
@@ -165,7 +172,13 @@ class Terrain:
         # A weighted geographic draw chooses small founder groups before branches start.
         # Founding groups begin at open sites with a lake or river nearby, drawn by their whole
         # food potential: fish and pasture are fixed, but cropland grows as it is cleared.
-        open_sites = np.array([c for c in self.cells if self.candidates[int(c)].kind == "open"])
+        open_sites = np.array(
+            [
+                c
+                for c in self.cells
+                if self.candidates[int(c)].kind == "open" and not self.candidates[int(c)].marginal
+            ]
+        )
         lottery = rng(seed, "geography", 1).exponential(
             1.0 / np.sqrt([self.candidates[int(cell)].food_potential for cell in open_sites])
         )
@@ -189,11 +202,12 @@ class Terrain:
         edges = (np.diff(self.graph.indptr) > 0) | (
             np.bincount(self.graph.indices, minlength=self.graph.shape[0]) > 0
         )
+        edges = edges[: self.size].reshape(dry.shape)
+        interior = np.zeros_like(dry)
+        interior[RADIUS:-RADIUS, RADIUS:-RADIUS] = True
         # No village is founded on marsh or swamp.
         wetland = np.isin(fields["biome_id"], [11, 12])
-        flat = dry & ~wetland & (fields["grade"] <= 0.07) & edges[: self.size].reshape(dry.shape)
-        flat[:RADIUS] = flat[-RADIUS:] = False
-        flat[:, :RADIUS] = flat[:, -RADIUS:] = False
+        flat = dry & ~wetland & (fields["grade"] <= 0.07) & edges & interior
         fresh = resources["fresh"] <= 2
         # A tile without an open site may hold a pioneer site that clears woodland, and
         # a tile without either may hold a well site away from lakes and rivers.
@@ -216,79 +230,93 @@ class Terrain:
         far = np.arange(-RANGE_KM, RANGE_KM + 1)
         range_disk = far[:, None] ** 2 + far[None, :] ** 2 <= RANGE_KM**2
         rangeland = resources["range"]
-        sites = {}
         base = np.zeros_like(disk)
         base[RADIUS, RADIUS] = True
-        for y0 in range(0, self.height, TILE):
-            for x0 in range(0, self.width, TILE):
-                block = np.s_[y0 : y0 + TILE, x0 : x0 + TILE]
-                for kind, eligible in kinds:
-                    score = np.where(eligible[block], fit[block], -np.inf)
-                    if not np.isfinite(score).any():
-                        continue
-                    site = None
-                    # A highly scored coast cell can face the wrong side of a ridge or river.
-                    for pos in np.argsort(-score, axis=None)[:5]:
-                        if not np.isfinite(score.flat[pos]):
-                            break
-                        dy, dx = np.unravel_index(pos, score.shape)
-                        y, x = int(y0 + dy), int(x0 + dx)
-                        cell = y * self.width + x
-                        window = np.s_[y - RADIUS : y + RADIUS + 1, x - RADIUS : x + RADIUS + 1]
-                        connected = ndi.binary_propagation(
-                            base, structure=CARD, mask=dry[window] & disk
-                        )
-                        near_water = ndi.binary_dilation(connected, CARD) & disk
-                        ids = cell_ids[window]
-                        crop = ids[connected & resources["crop"][window]]
-                        # Open fields first, then nearer and better ones.
-                        reach = np.hypot(crop // self.width - y, crop % self.width - x)
-                        crop = tuple(
-                            crop[
-                                np.lexsort(
-                                    (crop, reach - 0.24 * self.field_yield[crop], self.timber[crop])
-                                )
-                            ].tolist()
-                        )
-                        # Settlers clear wooded first fields on arrival: at an open site only
-                        # to make up START_FIELDS, and open fields alone count as its food.
-                        counted = (
-                            tuple(c for c in crop if not self.timber[c]) if kind == "open" else crop
-                        )
-                        start = counted if len(counted) >= START_FIELDS else crop
-                        pasture_cells = connected & resources["graze"][window]
-                        fish_cells = near_water & (resources["fish"][window] > 0)
-                        pasture = {
-                            int(c): float(v)
-                            for c, v in zip(
-                                ids[pasture_cells],
-                                resources["graze_value"][window][pasture_cells],
-                                strict=True,
-                            )
-                        }
-                        pasture.update(self.range_cells(y, x, dry, rangeland, range_disk))
-                        fish = {
-                            int(c): float(1.15 * f)
-                            for c, f in zip(
-                                ids[fish_cells], resources["fish"][window][fish_cells], strict=True
-                            )
-                        }
-                        wood = tuple(map(int, cell_ids[block][resources["timber"][block]]))
-                        starter = sum(self.field_yield[list(counted[:START_FIELDS])])
-                        starter += sum(pasture.values()) + sum(fish.values())
-                        if starter >= 15:
-                            potential = (
-                                float(sum(self.field_yield[list(crop)]))
-                                + sum(pasture.values())
-                                + sum(fish.values())
-                            )
-                            site = Candidate(
-                                cell, crop, start, pasture, fish, wood, potential, kind
-                            )
-                            break
-                    if site is not None:
-                        sites[site.cell] = site
+
+        def nominate(block, kinds, least_food, marginal):
+            for kind, eligible in kinds:
+                score = np.where(eligible[block], fit[block], -np.inf)
+                if not np.isfinite(score).any():
+                    continue
+                # A highly scored coast cell can face the wrong side of a ridge or river.
+                for pos in np.argsort(-score, axis=None)[:5]:
+                    if not np.isfinite(score.flat[pos]):
                         break
+                    dy, dx = np.unravel_index(pos, score.shape)
+                    y, x = int(block[0].start + dy), int(block[1].start + dx)
+                    cell = y * self.width + x
+                    window = np.s_[y - RADIUS : y + RADIUS + 1, x - RADIUS : x + RADIUS + 1]
+                    connected = ndi.binary_propagation(
+                        base, structure=CARD, mask=dry[window] & disk
+                    )
+                    near_water = ndi.binary_dilation(connected, CARD) & disk
+                    ids = cell_ids[window]
+                    crop = ids[connected & resources["crop"][window]]
+                    # Open fields first, then nearer and better ones.
+                    reach = np.hypot(crop // self.width - y, crop % self.width - x)
+                    crop = tuple(
+                        crop[
+                            np.lexsort(
+                                (crop, reach - 0.24 * self.field_yield[crop], self.timber[crop])
+                            )
+                        ].tolist()
+                    )
+                    # Settlers clear wooded first fields on arrival: at an open site only
+                    # to make up START_FIELDS, and open fields alone count as its food.
+                    counted = (
+                        tuple(c for c in crop if not self.timber[c]) if kind == "open" else crop
+                    )
+                    start = counted if len(counted) >= START_FIELDS else crop
+                    pasture_cells = connected & resources["graze"][window]
+                    fish_cells = near_water & (resources["fish"][window] > 0)
+                    pasture = {
+                        int(c): float(v)
+                        for c, v in zip(
+                            ids[pasture_cells],
+                            resources["graze_value"][window][pasture_cells],
+                            strict=True,
+                        )
+                    }
+                    pasture.update(self.range_cells(y, x, dry, rangeland, range_disk))
+                    fish = {
+                        int(c): float(1.15 * f)
+                        for c, f in zip(
+                            ids[fish_cells], resources["fish"][window][fish_cells], strict=True
+                        )
+                    }
+                    wood = tuple(map(int, cell_ids[block][resources["timber"][block]]))
+                    starter = sum(self.field_yield[list(counted[:START_FIELDS])])
+                    starter += sum(pasture.values()) + sum(fish.values())
+                    if starter >= least_food:
+                        potential = (
+                            float(sum(self.field_yield[list(crop)]))
+                            + sum(pasture.values())
+                            + sum(fish.values())
+                        )
+                        return Candidate(
+                            cell, crop, start, pasture, fish, wood, potential, kind, marginal
+                        )
+            return None
+
+        blocks = [
+            np.s_[y0 : y0 + TILE, x0 : x0 + TILE]
+            for y0 in range(0, self.height, TILE)
+            for x0 in range(0, self.width, TILE)
+        ]
+        sites, empty = {}, []
+        for block in blocks:
+            site = nominate(block, kinds, 15, False)
+            if site is None:
+                empty.append(block)
+            else:
+                sites[site.cell] = site
+        # Refugees settle steeper ground, marsh and swamp, with less starter food.
+        hard = dry & (fields["grade"] <= MARGINAL_GRADE) & edges & interior
+        kinds = (("open", hard & fresh), ("pioneer", hard & fresh), ("well", hard & ~fresh))
+        for block in empty:
+            site = nominate(block, kinds, MARGINAL_FOOD, True)
+            if site is not None:
+                sites[site.cell] = site
         return sites
 
     def range_cells(self, y, x, dry, rangeland, disk):
@@ -476,6 +504,7 @@ class Terrain:
                 kind: sum(c.kind == kind for c in self.candidates.values())
                 for kind in ("open", "pioneer", "well")
             },
+            "marginal_count": int(self.marginal.sum()),
         }
 
 
@@ -1409,6 +1438,7 @@ class History:
                     "founded": self.first[a][0],
                     "parent": self.first[a][1],
                     "kind": self.terrain.candidates[a].kind,
+                    **({"marginal": True} if self.terrain.candidates[a].marginal else {}),
                     **({"resettlements": self.resettlements[a]} if a in self.resettlements else {}),
                 }
                 for a in sorted(self.people)

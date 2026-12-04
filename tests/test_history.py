@@ -68,6 +68,7 @@ class Grid:
         }
         self.field_yield = np.zeros(WIDTH * WIDTH)
         self.timber = np.zeros(WIDTH * WIDTH, dtype=bool)
+        self.marginal = np.zeros(WIDTH * WIDTH, dtype=bool)
         self.cells = np.array(sorted(sites), dtype=np.int64)
 
     def dist(self, a, b):
@@ -312,10 +313,12 @@ class PeopleTests(unittest.TestCase):
     def test_marriage_partners_are_live_places_within_30_units_weighted_by_size_over_cost(self):
         neighbors = {0: {1: 10.0, 2: 20.0, 3: 40.0, 4: 5.0}}
         households = {0: 50.0, 1: 40.0, 2: 40.0, 3: 99.0}
-        partners = dict(marriage_partners(0, neighbors, {0, 1, 2, 3}, households))
+        marginal = np.zeros(10, dtype=bool)
+        partners = dict(marriage_partners(0, neighbors, {0, 1, 2, 3}, households, marginal))
         self.assertEqual(set(partners), {1, 2})  # 3 is too far and 4 is not live
         self.assertAlmostEqual(partners[1], 2 / 3)
         history = PeopleHistory.__new__(PeopleHistory)
+        history.terrain = SimpleNamespace(marginal=marginal)
         history.descent = {0: np.array([1.0, 0.0]), 1: np.array([0.0, 1.0])}
         history.identity = {c: d.copy() for c, d in history.descent.items()}
         active = {c: Settlement(c, 0, None, 30, 0) for c in (0, 1)}
@@ -324,6 +327,18 @@ class PeopleTests(unittest.TestCase):
         # Identity then takes one assimilation step towards the majority.
         np.testing.assert_allclose(
             history.identity[0], assimilate(np.array([1 - MARRIAGE_EXCHANGE, MARRIAGE_EXCHANGE]))
+        )
+
+    def test_places_on_marginal_ground_marry_only_each_other(self):
+        neighbors = {0: {1: 10.0, 2: 20.0}, 1: {0: 10.0, 2: 15.0}}
+        households = {0: 50.0, 1: 40.0, 2: 40.0}
+        marginal = np.zeros(10, dtype=bool)
+        marginal[[1, 2]] = True
+        self.assertEqual(
+            [b for b, _ in marriage_partners(0, neighbors, {0, 1, 2}, households, marginal)], []
+        )
+        self.assertEqual(
+            [b for b, _ in marriage_partners(1, neighbors, {0, 1, 2}, households, marginal)], [2]
         )
 
     def test_founding_groups_start_peoples_and_daughters_copy_their_sponsor(self):
@@ -367,7 +382,43 @@ class ConflictTests(unittest.TestCase):
         }
         history.descent = {c: np.eye(2)[p] for c, p in zip(cells, peoples, strict=True)}
         history.identity = {c: d.copy() for c, d in history.descent.items()}
+        history.peoples, history.refuges = 2, []
+        history.refuge_peoples, history.refuge_born = [], set()
+        history.first, history.resettlements, history.starters = {}, {}, {}
         return history
+
+    def hills(self, history, sites):
+        """Add vacant marginal sites, given as {cell: {place: travel cost}}."""
+        for cell, costs in sites.items():
+            history.terrain.candidates[cell] = Candidate(cell, (), (), {}, {}, (), 10.0)
+            history.terrain.marginal[cell] = True
+            history.terrain.routes[cell] = dict(costs)
+            for place, cost in costs.items():
+                history.terrain.routes.setdefault(place, {})[cell] = cost
+
+    def test_a_seized_hamlet_flees_to_hills_beyond_raid_reach_and_starts_a_people(self):
+        history = self.history([100, 13], [0, 1])
+        # The raider at 0 reaches 2000 at 45 units, beyond RAID_COST, and 2050 at 25.
+        self.hills(history, {2000: {10: 35.0, 0: 45.0}, 2050: {10: 30.0, 0: 25.0}})
+        history.raid(0, 10, Draw(0.0))
+        raid = history.ledger[-1]["details"]
+        self.assertEqual((raid["outcome"], raid["refuge"]), ("seized", 2000))
+        self.assertAlmostEqual(history.people[2000].households, 13 * (1 - KILLED_ON_SUCCESS))
+        self.assertEqual(history.refuges, [2000])
+        np.testing.assert_allclose(history.identity[2000], [0.0, 0.0, 1.0])
+        np.testing.assert_allclose(history.descent[2000], [0.0, 1.0, 0.0])
+        self.assertEqual(
+            history.refuge_peoples,
+            [{"id": 2, "founder": 2000, "year": 500, "fled_from": 10, "people_fled": 1}],
+        )
+        # Households of that people fleeing again, to a refuge within marriage reach of a
+        # place of it, join it. Any other people's refuge there would be within its raid reach.
+        self.hills(history, {4000: {2000: 20.0, 20: 40.0}})
+        history.people[20] = Settlement(20, 0, None, 20.0, 5.0)
+        history.descent[20] = history.identity[20] = np.eye(3)[2]
+        self.assertEqual(history.flee(20, 20.0), 4000)
+        np.testing.assert_allclose(history.identity[4000], [0.0, 0.0, 1.0])
+        self.assertEqual(history.peoples, 3)
 
     def test_a_failed_raid_costs_the_party_not_the_whole_village(self):
         history = self.history([100, 40], [0, 1])
@@ -428,6 +479,19 @@ class ConflictTests(unittest.TestCase):
         self.assertAlmostEqual(settled["details"]["paid"], 5.0)
         self.assertAlmostEqual(history.people[0].stocks, 10.0)
         self.assertEqual(history.grievances, {})
+
+    def test_only_places_on_marginal_ground_know_marginal_sites(self):
+        terrain = Grid(dict.fromkeys((0, 20, 7000, 9050), 20.0), {})
+        terrain.marginal[[7000, 9050]] = True
+        terrain.far = {
+            0: (np.array([20, 9050]), np.array([20.0, 30.0])),
+            7000: (np.array([20, 9050]), np.array([25.0, 15.0])),
+        }
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.terrain, history.reach, history.partners, history.heard = terrain, {}, {}, {}
+        history.land, history.main = np.ones(WIDTH * WIDTH, int), 1
+        self.assertEqual(history.known(0)[0].tolist(), [20])
+        self.assertEqual(history.known(7000)[0].tolist(), [20, 9050])
 
     def test_an_abandoned_site_reopens_after_twenty_years(self):
         history = ChoiceHistory.__new__(ChoiceHistory)

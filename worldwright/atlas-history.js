@@ -6,7 +6,9 @@ const sites = living.sites;
 const livelihoods = {crop:["farming","#bc6619"], grazing:["herding","#74448c"], fishing:["fishing","#106f91"]};
 const peoples = living.peoples;
 const peopleColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#5c6b73","#d17aa5","#7a5c3e"];
-const peopleName = k => "People "+String.fromCharCode(65+k);
+// A, B, ... Z, then AA, AB, ...
+const peopleLetter = k => (k>=26?String.fromCharCode(64+Math.floor(k/26)):"")+String.fromCharCode(65+k%26);
+const peopleName = k => "People "+peopleLetter(k);
 const polityKinds = living.polity_kinds;
 const polityYears = living.polities;
 const polityColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#d17aa5","#7a5c3e","#1b998b","#f46036","#5c6b73"];
@@ -63,7 +65,7 @@ function majorityPeople(site, i) {
 }
 
 function sharesText(shares) {
-  return shares.map((s,k)=>[s,k]).filter(([s])=>s>=5).sort((a,b)=>b[0]-a[0]).map(([s,k])=>String.fromCharCode(65+k)+" "+s+"%").join(" · ");
+  return shares.map((s,k)=>[s,k]).filter(([s])=>s>=5).sort((a,b)=>b[0]-a[0]).map(([s,k])=>peopleLetter(k)+" "+s+"%").join(" · ");
 }
 
 function roles(site, i) {
@@ -77,7 +79,9 @@ function roles(site, i) {
 function founding(site) {
   if(site.cause==="founding group")return "One of the founding groups in year 0.";
   if(site.cause==="drift landing")return "Founded in "+site.founded+" by "+countLabel(Math.round(site.survivors),"household")+" from "+site.parent+" whose vessel went astray on a trade route and came ashore on this island.";
-  let text="Founded in "+site.founded+" by households from "+site.parent;
+  const hard=site.marginal?" on hard ground that other settlers passed over":"";
+  if(site.cause==="refuge")return "Founded in "+site.founded+" as a refuge by households from "+site.parent+", which raiders from "+site.raider+" had "+(site.outcome==="seized"?"seized":"driven out")+(site.marginal?", on hard ground that other settlers passed over":"")+".";
+  let text="Founded in "+site.founded+" by households from "+site.parent+hard;
   if(site.cause==="longer expedition")text+=" on a longer expedition of "+site.journey_cost.toFixed(1)+" travel units";
   if(site.island)text+=", across the sea to an island";
   text+=".";
@@ -281,7 +285,7 @@ function showHistory(){
     for(const [,k] of polityYears[i])count[polityKinds[k]]++;
     lines.push(countLabel(count.kingdom,"kingdom")+" · "+countLabel(count.empire,"empire")+" · "+countLabel(count["city-state"],"city-state")+" · "+countLabel(count.chiefdom,"chiefdom"));
   }
-  if($("placeColour").value==="polity")colourLegend();
+  if($("placeColour").value!=="livelihood")colourLegend();
   $("historySummary").textContent=lines.join("\n");
   const choice=$("placeChoice"), prior=choice.value;
   choice.replaceChildren(new Option("Choose a place or route",""));
@@ -321,7 +325,12 @@ function legendEntry(id,label,style) {
 function colourLegend(){
   $("roleLegend").replaceChildren();
   if($("placeColour").value==="people"){
-    for(const p of peoples)legendEntry("roleLegend",peopleName(p.id)+" · founding group at "+p.founder,{"background-color":peopleColors[p.id%peopleColors.length]});
+    // Refuge peoples are listed only while some place identifies with them.
+    const i=yearIndex(), held=new Set(sites.map(s=>majorityPeople(s,i)));
+    for(const p of peoples){
+      const origin=p.year===undefined?"founding group at "+p.founder:"refuge people begun at "+p.founder+" in "+p.year;
+      if(p.year===undefined||held.has(p.id))legendEntry("roleLegend",peopleName(p.id)+" · "+origin,{"background-color":peopleColors[p.id%peopleColors.length]});
+    }
   }else if($("placeColour").value==="polity"){
     const {list,colour}=politiesAt(yearIndex());
     for(const [c,k,n] of list.slice(0,polityColors.length))legendEntry("roleLegend",capitalize(polityKinds[k])+" ruled from "+c+" · "+countLabel(n,"place"),{"background-color":colour[c]});

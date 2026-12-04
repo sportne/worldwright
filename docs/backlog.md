@@ -12,7 +12,7 @@ Things to look into later, in no fixed order. Each entry says what is open; what
 ## Settlement history
 
 - **Island villages.** Why they stay small and few, and whether isolated places need their own draw or livelihoods beyond fishing.
-- **New peoples and refuge.** New peoples forming in isolated offshoots, and groups that choose remote places to escape conflict. This would give lore shared ancestry and customs to draw on.
+- **Refuge peoples.** Refuges on marginal ground form peoples that marry among themselves and are adopted. Most stay single hamlets; test whether refuges near each other should share one people.
 - **Alliances and disputes.** Alliances, defensive aggregation, tribute paid in food, and political, religious and economic disputes that change who controls land or crossings or interrupt trade. Feuds between places are adopted.
 - **Innovation and economic change.** Techniques discovered and spreading between communities, and a once-ordinary resource becoming valuable as a result.
 - **Plague and boom–bust histories.** Plague severe enough to empty a region for generations, and wider booms or prolonged declines across several connected towns.

@@ -63,6 +63,13 @@ def history_view(record):
     order = sorted(routes)
     index = {key: i for i, key in enumerate(order)}
 
+    # Households leaving a seized or fleeing place may found a refuge that decade.
+    flights = {}
+    for e in record["events"]:
+        details = e.get("details", {})
+        if e["type"] == "raid" and details.get("outcome") in ("seized", "fled"):
+            flights.setdefault((details.get("refuge"), e["year"]), e)
+
     sites = []
     position = {}
     for entry in record["sites"]:
@@ -75,8 +82,15 @@ def history_view(record):
             site["well_households"] = WELL_HOUSEHOLDS
         if entry.get("resettlements"):
             site["resettlements"] = [[r["year"], r["parent"]] for r in entry["resettlements"]]
+        if entry.get("marginal"):
+            site["marginal"] = True
+        flight = flights.get((cell, entry["founded"]))
         if entry["parent"] is None:
             site["cause"] = "founding group"
+        elif flight is not None and flight["site"] == entry["parent"]:
+            site["cause"] = "refuge"
+            site["raider"] = flight["details"]["raider"]
+            site["outcome"] = flight["details"]["outcome"]
         elif departure is None:
             site["cause"] = "nearby daughter village"
         elif departure.get("band") == "drift":

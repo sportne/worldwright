@@ -66,7 +66,9 @@ def check_living(record, ocean):
     for site in sites.values():
         assert not ocean.flat[site["id"]]
         parent = sites.get(site["parent"])
-        assert site["parent"] is None or parent["founded"] < site["founded"]
+        # Raids follow founding within a decade, so a hamlet seized the decade it was founded
+        # can send its households to a refuge founded that same decade.
+        assert site["parent"] is None or parent["founded"] <= site["founded"]
     walked = set()
     for route in record["routes"]:
         walked.update(set(route["path"]) - set(route["boat"]))
@@ -126,6 +128,16 @@ def check_living(record, ocean):
                 abs_tol=1e-9,
             )
             departures += 1
+    # Households driven out by a raid may found a refuge, with no founding decision.
+    for e in record["events"]:
+        d = e["details"] if e["type"] == "raid" else {}
+        if d.get("outcome") in ("seized", "fled") and d.get("refuge") is not None:
+            site = sites[d["refuge"]]
+            founding = {"year": e["year"], "parent": e["site"]}
+            if (site["founded"], site["parent"]) == (e["year"], e["site"]) or founding in site.get(
+                "resettlements", []
+            ):
+                departures += 1
     assert departures == sum(
         (s["parent"] is not None) + len(s.get("resettlements", [])) for s in sites.values()
     )

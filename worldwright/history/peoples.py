@@ -1,10 +1,12 @@
 """Peoples: who each place descends from and who it identifies with. Record only.
 
-Each founding group starts a people. Every place carries two shares over those peoples.
-Descent follows daughter villages, which copy their sponsor, and migrants, who blend in
-by household weight. Linked places within MARRIAGE_COST exchange a share of both each
-decade through marriage, weighted by size and nearness. Identity then takes one step
-towards the local majority, so a minority fades over about three generations.
+Each founding group starts a people, and a refuge on marginal ground may start another (see
+conflict). Every place carries two shares over those peoples. Descent follows daughter
+villages, which copy their sponsor, and migrants, who blend in by household weight. Linked
+places within MARRIAGE_COST exchange a share of both each decade through marriage, weighted by
+size and nearness; places on marginal ground marry only each other, and other places only
+each other. Identity then takes one step towards the local majority, so a minority fades over
+about three generations.
 
 Nothing here changes a decision. The trials behind these rules are summarised in
 docs/research/record.md.
@@ -44,12 +46,13 @@ def blend(shares, households, arrivals):
     return mixed / (stay + total)
 
 
-def marriage_partners(cell, neighbors, live, households):
-    """Linked places within MARRIAGE_COST, weighted by size over travel cost."""
+def marriage_partners(cell, neighbors, live, households, marginal):
+    """Linked places within MARRIAGE_COST on the same side of marginal ground, weighted by
+    size over travel cost. marginal marks the cells of marginal sites."""
     partners = [
         (b, cost)
         for b, cost in neighbors.get(cell, {}).items()
-        if cost <= MARRIAGE_COST and b in live
+        if cost <= MARRIAGE_COST and b in live and marginal[b] == marginal[cell]
     ]
     weights = np.array([households[b] / max(cost, 1.0) for b, cost in partners])
     if not partners or weights.sum() <= 0:
@@ -61,6 +64,9 @@ class PeopleHistory(ChoiceHistory):
     def __init__(self, terrain):
         self.descent, self.identity = {}, {}
         self.peoples = len(terrain.founders)
+        # Peoples begun at refuges: id, founding place, year, and the place and people fled.
+        self.refuge_peoples = []
+        self.refuge_born = set()
         super().__init__(terrain)
 
     def found(self, cell, parent, people, provisions):
@@ -72,6 +78,25 @@ class PeopleHistory(ChoiceHistory):
             self.descent[cell] = self.descent[parent].copy()
             self.identity[cell] = self.identity[parent].copy()
         return super().found(cell, parent, people, provisions)
+
+    def new_people(self, cell, fled_from):
+        """Start a people at a refuge founded by households from fled_from. Returns its id."""
+        k = self.peoples
+        self.peoples += 1
+        for shares in (self.descent, self.identity):
+            for place in shares:
+                shares[place] = np.append(shares[place], 0.0)
+        self.refuge_born.add(k)
+        self.refuge_peoples.append(
+            {
+                "id": k,
+                "founder": cell,
+                "year": self.year,
+                "fled_from": fled_from,
+                "people_fled": int(np.argmax(self.identity[fled_from])),
+            }
+        )
+        return k
 
     def population(self, active, rows, neighbors, changes):
         before = {c: (self.descent[c].copy(), self.identity[c].copy()) for c in active}
@@ -103,7 +128,9 @@ class PeopleHistory(ChoiceHistory):
         households = {c: active[c].households for c in live}
         rows, cols, weights = [], [], []
         for cell in live:
-            for b, w in marriage_partners(cell, neighbors, index, households):
+            for b, w in marriage_partners(
+                cell, neighbors, index, households, self.terrain.marginal
+            ):
                 rows.append(index[cell])
                 cols.append(index[b])
                 weights.append(w)
@@ -128,5 +155,7 @@ class PeopleHistory(ChoiceHistory):
     def run(self):
         record = super().run()
         # People i began as the founding group at founders[i].
-        record["peoples"] = [{"id": i, "founder": c} for i, c in enumerate(self.terrain.founders)]
+        record["peoples"] = [
+            {"id": i, "founder": c} for i, c in enumerate(self.terrain.founders)
+        ] + self.refuge_peoples
         return record
