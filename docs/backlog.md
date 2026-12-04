@@ -23,5 +23,5 @@ Things to look into later, in no fixed order. Each entry says what is open; what
 
 ## Lore and exploration
 
-- **Cultures and connected lore.** Shared histories, customs, institutions, legends and mysteries that link several places, and communities that remember the same event differently.
+- **Cultures and connected lore.** Shared histories, customs, institutions, legends and mysteries that link several places, and communities that remember the same event differently. A proposed model is in the [modular lore notes](modular-lore.md).
 - **Ground-level exploration and 3D realization.** How different biomes feel to travel through, whether some terrain needs exaggeration, and how a downstream game turns the resolved world into an explorable landscape.
