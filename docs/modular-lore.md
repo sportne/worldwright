@@ -1,6 +1,6 @@
 # Modular lore · design notes
 
-Milestone 3 in the [project brief](project-brief.md) calls for compatible identities, shared histories and attributed accounts. This note records what the creator has decided, what prior work offers, and a proposed model. Nothing here is implemented or tested yet; the model is a proposal for review.
+Milestone 3 in the [project brief](project-brief.md) calls for compatible identities, shared histories and attributed accounts. This note records what the creator has decided, what prior work offers, and a proposed model. The model is a proposal for review. Exploratory prototypes have tried its first layers on saved histories; see [Lore](research/record.md#lore) in the record.
 
 ## Decided by the creator
 

@@ -252,6 +252,72 @@ The great plague was unchanged, and the current variant reproduced the generator
 
 *Learned:* refugees need ground that settlers pass over, and a refuge people needs to marry among itself. Together they make small peoples in hard country that last for centuries, a few spreading to several hamlets, and record who fled, from whom and when. *Decided:* adopt marginal sites, refuges, and refuge-born peoples that marry among themselves with daughters on marginal ground, as generator version 11. It reproduces design 40's runs exactly on all six worlds. On the benchmark seeds 9022, 9001 and 41, households in 1500 rose 1–4%, raids rose 6–69% as raiders reached refuges, and generation took 8–12% longer. *Open:* whether a world should hold this many one-hamlet peoples, or whether refuges near each other should share one.
 
+**Hunger raids.** Only crowded villages raided, and drought doubled their chance. On the six version 11 worlds, places in severe drought (summed drought weight 0.30 or more) lost 3–7 times the usual share of households to migration and 10–20 times to starvation. But they raided at 0.7–1.9 times the usual rate, because drought stops villages growing and so fewer become crowded. Hunger, not crowding, is the trigger the sources describe:
+- nomadic attacks on China's farmland rose with drought ([Bai and Kung 2011](https://ideas.repec.org:443/a/tpr/restat/v93y2011i3p970-981.html));
+- war nearly doubled in cold phases of 1400–1900 ([Zhang et al. 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC2148270));
+- Mesa Verde violence rose when maize per person fell, though the northern Rio Grande's did not ([Kohler et al.](https://www.cambridge.org/core/services/aop-cambridge-core/content/view/S0002731600003000));
+- theft and attacks on storage barns rose in the famine of 1315–17;
+- Turkana raids rose in dry years, while in Marsabit they rose in wet years.
+
+A frozen trial (design 43) at 857a85f, on the temperate and tropical climates with seeds 3170, 40411 and 71853, let any place whose net food and opening stores fell at least 10% short of its households raid a foreign neighbour within 30 travel units. Its chance was min(0.3, shortfall); the thresholds are assumptions. The **hunger** variant took the nearest target, and **hunger-stores** the one with the most stores.
+
+- Hunger raids were few, 28–171 per world, so raids rose only 5–31% in hunger and −2% to +20% in hunger-stores. Households in 1500 changed by −1.6% to +2.8%.
+- The ratio of raids by places in severe drought to raids by places in no drought rose on every world. In hunger it went from 0.67–1.86 to 0.89–2.67, and in hunger-stores to 0.66–2.42.
+- A failure: on temperate 40411 drought still brought no more raids (0.89 and 0.66). Only a fifth of its places had another people within 20 km, against a third or more elsewhere. Raids rose by less than the expected 20% on four of six worlds in hunger and five of six in hunger-stores.
+- Targeting stores raised plunder per successful hunger raid on every world, from 5.8–8.4 to 8.3–13.1 households' worth of food. It also made fewer hunger raids, since places with empty stores were passed over.
+- Hunger raids began only after about year 750, when peoples first met.
+
+*Learned:* hunger raids happen only on frontiers, so drought brings conflict only where peoples meet. In an interior, a famine drives households out and leaves the peace. Most hungry places draw on stores and trade before their shortfall reaches 10%. *Decided:* not adopted; the creator judged hunger raids not worth continuing.
+
+## Lore
+
+**First lore increment.** The model in the [modular lore notes](../modular-lore.md) was tried on the saved version 11 histories of the temperate and tropical climates on seeds 3170, 40411 and 71853 (design 41), with no supernatural, told in 1500. Authored patterns sifted four situations: refuge origins, feud chains of two or more raids, former mining villages, and declining towns that had reached 125 households. Twelve modules added up to two consequences each: entities such as a treaty stone, old workings, a carried hearthstone or a trail of flight; customs such as a flight day, an oath to marry within the hills, a blood price or an enmity; and figures with name slots. Each raid that drove a place out got a claim from the raiders and one from the refugees, marked true, false or unsupported from the events.
+
+- Every expectation held. A separate validator found no reference or truth mark at odds with the history on any world, and redrawing the names along one path changed nothing else.
+- 76–115 of 758–1,026 living places held a site identity: 7–23 refugee communities, 43–75 former mining villages and 21–57 declining towns.
+- Raids that drove a place out numbered 15–40 per world. The raiders' claim was true retaliation on 2–11, a true claim to the land on 3–10, and an unsupported charge of theft on 9–22. Where the raid was revenge, the refugees' claim that it was unprovoked was false: on 2–11 per world.
+- Declining towns claimed to have been their people's greatest place; 0–8 per world truly had been, and 13–37 had not.
+- A failure of selection: feud chains numbered 79–224 per world, and 51–158 of them were settled, giving 43–103 treaty stones a world. Most chains are one raid and its revenge between two places, with at most five places linked.
+- A failure of variety: every former mining village got the same two modules, old workings and a claim that its hills gave out, and that claim was true for 40–72 of 43–75 villages.
+- Only flight day and treaty stone add figures, so a path had at most two names to swap.
+
+*Learned:* sifted situations, authored modules and attributed claims give consistent, checkable lore from a saved history with no model, and true, false and unsupported claims arise from the events themselves. Lore needs selection as much as generation: a shared history should be rare enough to matter, and modules need alternatives that compete. *Open:* the creator has not yet read the samples.
+
+**More kinds of lore, selection and variety.** Real traditions tell mostly of origins, disasters, wars and lost places. They attach to something that still exists, and they survive only while someone carries them: Vansina's accounts, legends sorted by the monument they explain, the [dindsenchas](https://en.wikipedia.org/wiki/Dindsenchas), Oberammergau's plague vow, the [hunger stones](https://en.wikipedia.org/wiki/Hunger_stone), and the horse that found the Rammelsberg's ore. Design 42 added five situations drawn from events the history already records: founding lineages with living daughters, great dyings (40% lost to disease in a decade), hunger years (20% lost to deprivation), lost villages with a living neighbour, and ore finds by a living finder. It kept only feud chains with four or more raids, a seizure or flight, or three or more raids over 50 years. It capped each event situation at 12 per world by salience. Each situation got one module from each group of competing alternatives. It ran on the same six worlds.
+
+- The validator found no failure, and all nine situation kinds occurred on every world. 266–321 of 758–1,026 living places (30–37%) held some lore. Each swap check passed, but along paths with only two figures.
+- Selection: 15–39 feud chains per world were notable, of 79–224. With the cap, 12 were kept and 5–7 treaty stones resulted, down from 43–103.
+- Variety: mining villages now split between old workings and slag heaps, and between "worked out", "the finding" and "lean years". "Lean years" was true for half to six sevenths of them. Each world's lore includes plague pits, vows, hunger stones, granaries, founders' cairns, ruins, treasure tales and an animal that found the ore.
+- A failure: the expectation that no module exceeds 60% of its group failed on every world. Most cases were two-way groups of 12, where a split of 8 to 4 is ordinary chance. Others came from eligibility. The market square is possible more often than ruined quarters, and few refuges qualify for the hill oath. Two groups had a single module: the hunger cause, and the ruins every lost village receives.
+- A failure: no lost-village cause claim was false. The carrier blames the most memorable nearby blow. Across all 86 lost villages of one world, 11 such claims would have been false. But the 12 largest villages, which the cap keeps, had suffered that blow themselves.
+- Neighbours claiming that a great dying passed them by were wrong in 27 of 28 cases. Epidemics strike whole districts. Towns claiming the plague emptied them were right once in 121.
+
+*Learned:* a world's history already holds the stuff of origin legends, disasters and lost places, and these give each world varied lore. Salience caps keep shared histories rare. They also select against error: the most notable cases are the best remembered and the most often true. Variety readouts need groups of three or more alternatives, or more applications per group. *Open:* political memory (rulers, conquest, liberation), belief and shrines, and stories of landmarks need records the history does not yet keep in usable form. The creator has not read the samples.
+
+**Regional famine.** Hunger had been told one place at a time, but droughts are regional shocks with a centre, a radius and years. Famines are named and serve as reference points in oral chronologies, as with Luhya and Soninke famine names. Irish folk memory of the Great Famine centres on named people and places, stigma and denial. Finland keeps 78 quiet memorials of 1866–68, many at mass graves. Design 44 added a situation on the same six worlds: a drought whose struck places lost at least 100 households to deprivation in its decades, in at least five places. The five deadliest per world were kept. Each famine got a swappable name from eight canned epithets. It also got one module from each group: graves or a memorial stone at the worst-hit place; one struck place denying any deaths, or the worst-hit place accusing a neighbour of keeping its grain; and a haven outside the drought claiming it took in the hungry, or keeping a bread dole with an almsgiver.
+
+- Every expectation held. The validator found no failure, and every world kept five famines of 10–18 qualifying. Kept famines killed 410–5,200 households and linked 23–134 places living in 1500, across one to six peoples. Each had a haven. The swap check passed.
+- Denials were true 7 times and false twice, since most struck places lost no one; the worst-hit places were few. Accusations of hoarding were true 16 times and false 5.
+- Famines cluster after 1350, when the land is full, so most of them fall within or near living memory in 1500.
+- A failure: overlapping droughts become separate famines. On temperate 71853, two droughts of 1420–70 and 1430–70 share their worst-hit place. On tropical 71853, two share their haven.
+- A failure: eight epithets repeat within a world. Three of temperate 3170's five famines are "the Bitter Harvests". Across all worlds it was 12 of 30, though the draw itself is uniform.
+
+*Learned:* a famine told across the places it struck gives a shared history that touches far more places than a feud. The recorded migrations supply its haven and its debts of hospitality. Overlapping droughts need merging, and famine names need to be unique within a world, or drawn from what made each famine distinct.
+
+**Merged famines with distinct names.** Luhya famine names come from a famine's cause or context, and Soninke year names mark each crisis apart. Design 45 merged qualifying famines that struck a common place in a common decade. It named each famine first from a feature of its own among its world's kept famines: the most deaths ("the Great Hunger"), the longest span ("the Long Dry"), more households fleeing than dying ("the Years of Wandering"), 25 or more places with deaths, three or more peoples struck, or a haven that took in 100 or more households. Six generic epithets followed, then ordinals. Names were assigned in order of first year, never repeating within a world.
+
+- Every expectation held. Merging joined 2–4 droughts into famines of up to 90 years, leaving 8–15 famines per world, and no two kept famines shared a struck place in a common decade. Names were unique on every world before and after the swap. 20 of 30 famines were named from a feature of their own and 10 from the generic list; none needed an ordinal. The validator found no failure, every famine had a haven, and denials and hoarding claims were each both true and false.
+- Merging made the deadliest famines larger: up to 8,700 deaths and 203 struck places living in 1500.
+- The feature names are drawn in seeded order, so on two worlds the deadliest famine is "the Taking-In" rather than "the Great Hunger". On two worlds the swap drew the same name again, since only its one feature was free.
+
+*Learned:* merged famines read as distinct events, and names from each famine's own features make them recognisable. A provider should rank features by how much they set a famine apart, not draw them at random, and a swap should exclude the current name.
+
+**Ranked famine names.** Design 46 ranked a famine's feature names by how few of its world's kept famines shared them, ties in a fixed order, and made a swap skip the current name. Every expectation held. Every world's deadliest famine was "the Great Hunger", and each swap changed the famine's name while keeping names unique: "the Great Hunger" became "the Long Dry" on two worlds. 22 of 30 famines were named from a feature of their own. All of design 45's other checks held unchanged.
+
+- "The Taking-In" was never used. Most famines had a haven that took in many households, so the feature ranked last. The same six feature names now recur from world to world: names are distinct within a world, but not across worlds.
+
+*Learned:* ranking by rarity names each famine for what sets it apart on its world. Names that differ between worlds will need naming languages or place names, not more epithets. *Open:* the creator has not read the samples.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:
