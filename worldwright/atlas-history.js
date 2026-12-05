@@ -68,7 +68,7 @@ function majorityPeople(site, i) {
 }
 
 function sharesText(shares) {
-  return shares.map((s,k)=>[s,k]).filter(([s])=>s>=5).sort((a,b)=>b[0]-a[0]).map(([s,k])=>peopleLetter(k)+" "+s+"%").join(" · ");
+  return shares.map((s,k)=>[s,k]).filter(([s])=>s>=5).sort((a,b)=>b[0]-a[0]).map(([s,k])=>(names.peoples[k] ?? peopleLetter(k))+" "+s+"%").join(" · ");
 }
 
 function roles(site, i) {
@@ -111,7 +111,7 @@ function siteInfo(site) {
     const polity=capital!=null?politiesAt(i).byCapital[capital]:null;
     if(polity){
       const role=site.polity_role[i];
-      const where=role===2?"Capital of a "+polity.kind:(role===1?"Provincial seat of the "+polity.kind:role===3?"Vassal seat of the "+polity.kind:"Part of the "+polity.kind)+" ruled from "+placeName(capital);
+      const where=role===2?"Capital of "+(polity.kind==="empire"?"an ":"a ")+polity.kind:(role===1?"Provincial seat of the "+polity.kind:role===3?"Vassal seat of the "+polity.kind:"Part of the "+polity.kind)+" ruled from "+placeName(capital);
       info.push(where+" · "+countLabel(polity.places,"place"));
     }
   }
