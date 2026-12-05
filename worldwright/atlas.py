@@ -75,9 +75,10 @@ def climate_maps(settings, codes, ocean, temperature, moisture):
 
 
 def lore_names(region):
-    """Place and people names from the region's lore file, if it has one."""
+    """Place and people names from the region's lore file, if it has one: what each place name
+    means, and the form an old name took when it was given."""
     path = region / "lore.json.gz"
-    names = {"places": {}, "peoples": {}, "meanings": {}}
+    names = {"places": {}, "peoples": {}, "meanings": {}, "formed": {}}
     if path.exists():
         with gzip.open(path, "rt", encoding="utf-8") as source:
             for slot in json.load(source)["slots"]:
@@ -86,8 +87,11 @@ def lore_names(region):
                     ident = int(slot["roles"][kind].split(":")[1])
                     names[kind + "s"][ident] = slot["value"]
                     words = slot["values"].get("meaning") or []
-                    if any(words):
+                    if kind == "place" and any(words):
                         names["meanings"][ident] = " ".join(w or "..." for w in words)
+                    formed = slot["values"].get("formed_as")
+                    if kind == "place" and formed not in (None, slot["value"]):
+                        names["formed"][ident] = [formed, slot["values"]["formed_in"]]
     return names
 
 

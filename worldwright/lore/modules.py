@@ -55,17 +55,19 @@ class Lore:
         self.w, self.generation, self.layers = w, generation, layers
         self.figures, self.entities, self.customs, self.claims = [], [], [], []
         self.slots, self.applied, self.kinds_at = {}, [], set()
-        self.tongues = names.Tongues(w)
+        self.names = names.Names(w)
 
     def figure(self, role, people, situation):
         fid = f"f{len(self.figures) + 1}"
         slot = f"slot:{fid}:name"
+        value, meaning = self.names.person(people, slot, self.generation)
         self.slots[slot] = {
             "kind": "name",
             "provider": PROVIDERS["name"],
             "people": people,
             "generation": self.generation,
-            "value": self.tongues.person(people, slot, self.generation),
+            "value": value,
+            "meaning": meaning,
         }
         self.figures.append(
             {"id": fid, "role": role, "people": people, "name": slot, "situation": situation}

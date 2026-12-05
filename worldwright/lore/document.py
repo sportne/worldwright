@@ -277,14 +277,24 @@ FIGURES = {
     }.items()
 }
 SLOTS = {
-    "name": kind("a figure's name, in the language of its people", {"people": "people?"}),
-    "place_name": kind(
-        "a place's name, in the language of the people that founded it; meaning gives each "
-        "word's meaning from words, or null for a root with none",
-        {"place": "place", "people": "people?"},
-        {"meaning": "[str?]"},
+    "name": kind(
+        "a figure's name, in the language of its people as the lore is told; meaning gives "
+        "each word's meaning in order",
+        {"people": "people?"},
+        {"meaning": "[str]"},
     ),
-    "people_name": kind("a people's name for itself", {"people": "people"}),
+    "place_name": kind(
+        "a place's name, formed in formed_in from the language its founding people spoke then, "
+        "and changed with that language until aged_until, when another people held it or it was "
+        "abandoned; meaning gives each word's meaning from words, or null for a root with none",
+        {"place": "place", "people": "people?"},
+        {"meaning": "[str?]", "formed_in": "int", "formed_as": "str", "aged_until": "int"},
+    ),
+    "people_name": kind(
+        "a people's name for itself, formed in formed_in when the people arose",
+        {"people": "people"},
+        {"formed_in": "int", "formed_as": "str"},
+    ),
     "famine_name": kind(
         "a famine's name: its epithet and the name of its worst-hit place",
         {"situation": "situation", "place": "place"},
@@ -303,8 +313,11 @@ FIELDS = {
     "places": {"name": "the place's name slot"},
     "peoples": {
         "name": "the people's name slot",
-        "language": "the people whose language its own descends from, if any, the sound "
-        "changes that set it apart, and how it writes each of the words",
+        "language": "the year its language was born, the people whose language it descends "
+        "from if any, its dated sound changes, its word order, compound order and affixes, its "
+        "quality scores, how it writes each of the words, and for a living people a dictionary "
+        "giving each word's origin: native, inherited, replaced, coined from parts or borrowed "
+        "from a people, with the year it took its form and the event that gave it",
     },
 }
 VOCABULARY = {
@@ -569,11 +582,7 @@ def document(history, header, lore_record):
         parent = language["parent"]
         row |= {
             "name": named[("people_name", k)],
-            "language": {
-                "parent": None if parent is None else f"people:{parent}",
-                "sound_changes": language["sound_changes"],
-                "words": language["words"],
-            },
+            "language": language | {"parent": None if parent is None else f"people:{parent}"},
         }
         people_rows.append(row)
     out |= {

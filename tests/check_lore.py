@@ -330,7 +330,10 @@ def check_lore(record, lore):
 
 def check_names(record, lore, rows, major):
     """Every place and people is named; places, peoples and famines never share a name; a
-    place is named in its founding people's language, and a famine for its worst-hit place."""
+    place is named in its founding people's language in its founding year, and ages with that
+    language until another people holds it or it is abandoned; a famine is named for its
+    worst-hit place; and each word a history gave a language refers to the event that gave it,
+    in that event's year, and to the people it was borrowed from."""
     failures = []
     slots = {s["id"]: s for s in lore.data["slots"]}
     named = {}
@@ -350,6 +353,14 @@ def check_names(record, lore, rows, major):
         slot = named.get(f"place:{site['id']}")
         if slot is not None and slot["roles"]["people"] != want:
             failures.append(f"place {site['id']} is not named in its founding people's language")
+        if slot is not None:
+            until, told = slot["values"]["aged_until"], lore.settings["told_in"]
+            r = rows[site["id"]].get(until)
+            held = r is not None and not r["abandoned"] and major(site["id"], until) == founders
+            if slot["values"]["formed_in"] != site["founded"] or until < site["founded"]:
+                failures.append(f"place {site['id']} name is not formed at its founding")
+            elif until < told and held:
+                failures.append(f"place {site['id']} name stopped ageing while still held")
         meaning = set(slot["values"].get("meaning", [])) - {None} if slot else set()
         if meaning - set(lore.vocabulary["words"]):
             failures.append(f"place {site['id']} name uses words the vocabulary lacks")
@@ -366,6 +377,21 @@ def check_names(record, lore, rows, major):
                 or s["value"] != f"{s['values']['epithet']} of {named[worst]['value']}"
             ):
                 failures.append(f"{s['id']} is not named for its worst-hit place")
+    events = {e["id"]: e for e in record["events"]}
+    for k, digest in lore.peoples.items():
+        language = digest["language"]
+        for meaning, entry in language.get("dictionary", {}).items():
+            where = f"people {k} word {meaning}"
+            if entry["since"] < language["born"]:
+                failures.append(f"{where} is older than its language")
+            if "event" in entry:
+                e = events.get(lore.parse(entry["event"])[1])
+                if e is None or e["year"] != entry["since"]:
+                    failures.append(f"{where} does not match its event")
+            if entry["origin"] == "borrowed":
+                _, source = lore.parse(entry["from"])
+                if source == k or source >= len(record["peoples"]):
+                    failures.append(f"{where} is borrowed from no other people")
     return failures
 
 
