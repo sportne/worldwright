@@ -53,6 +53,7 @@ class ConflictHistory(PeopleHistory):
         # holder -> {raiding place: [year, feud, plunder]}
         self.grievances, self.feud_count = {}, 0
         self.refuges = []
+        self._raid_reach = {}
         super().__init__(terrain)
 
     def majority(self, cell):
@@ -81,9 +82,8 @@ class ConflictHistory(PeopleHistory):
             own = self.majority(a)
             targets = sorted(
                 (cost, b)
-                for b, cost in self.terrain.connections(a).items()
-                if cost <= RAID_COST
-                and self.live(b)
+                for b, cost in self.raid_reach(a).items()
+                if self.live(b)
                 and b not in raided
                 and self.majority(b) != own
                 and self.may_raid(a, b)
@@ -232,15 +232,21 @@ class ConflictHistory(PeopleHistory):
         for p in occupied:
             occupant = seized_by if p == cell and seized_by is not None else p
             if self.majority(occupant) != own:
-                exposed.update(
-                    x for x, cost in self.terrain.connections(p).items() if cost <= RAID_COST
-                )
+                exposed.update(self.raid_reach(p))
         options = sorted(
             (cost, s)
             for s, cost in self.terrain.connections(cell).items()
             if not taken[s] and not blocked[s] and s not in exposed
         )
         return options[0][1] if options else None
+
+    def raid_reach(self, place):
+        """Sites within raiding range of a place and their travel costs, which never change."""
+        if place not in self._raid_reach:
+            self._raid_reach[place] = {
+                x: cost for x, cost in self.terrain.connections(place).items() if cost <= RAID_COST
+            }
+        return self._raid_reach[place]
 
     def flee(self, cell, households, larger=False, seized_by=None):
         """Households leaving a seized or fleeing place found a refuge, or else join their people.

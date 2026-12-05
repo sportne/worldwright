@@ -682,8 +682,11 @@ class History:
         upcoming_floods = [
             e for e, _ in self.terrain.shocks_by_year[self.year] if e["type"] == "flood"
         ]
-        # A place's links to higher-numbered places, with their routes, never change.
+        # A place's links to higher-numbered places, with their routes, never change, and
+        # nor do a link's price and capacity when unused or used the decade before.
         upper = self.__dict__.setdefault("_upper_links", {})
+        # Whether a flood closes a link's crossings depends only on the two.
+        closes = self.__dict__.setdefault("_flood_closes", {})
         for a in active:
             links = upper.get(a)
             if links is None:
@@ -692,20 +695,27 @@ class History:
                     if b > a:
                         route = self.terrain.routes[a, b]
                         crossings = np.array(route["crossings"]) if route["crossings"] else None
-                        links.append((b, cost, route, crossings))
-            for b, cost, route, crossings in links:
-                if b not in active:
+                        fares = []
+                        for prior in (1, 0.91):
+                            price = cost * prior
+                            fares.append((price, 81 * max(0, 1 - price / ROUTE_LIMIT)))
+                        links.append(((a, b), route, crossings, fares))
+            for key, route, crossings, fares in links:
+                if key[1] not in active:
                     continue
-                key = a, b
                 impacts = []
                 if crossings is not None and upcoming_floods:
-                    impacts = [
-                        e["id"]
-                        for e in upcoming_floods
-                        if self.terrain.weight(crossings, e).max() >= 0.29
-                    ]
+                    for e in upcoming_floods:
+                        shut = closes.get((key, e["id"]))
+                        if shut is None:
+                            shut = closes[key, e["id"]] = (
+                                self.terrain.weight(crossings, e).max() >= 0.29
+                            )
+                        if shut:
+                            impacts.append(e["id"])
+                used = key in self.service_before
                 if impacts:
-                    if key in self.service_before:
+                    if used:
                         self.event(
                             "crossing_closed",
                             route=route["id"],
@@ -713,9 +723,7 @@ class History:
                             crossing_cells=route["crossings"],
                         )
                     continue
-                prior = 0.91 if key in self.service_before else 1
-                price = cost * prior
-                capacity = 81 * max(0, 1 - price / ROUTE_LIMIT)
+                price, capacity = fares[used]
                 if capacity >= 2:
                     currents[key] = (price, capacity)
         return currents
