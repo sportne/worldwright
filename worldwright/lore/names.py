@@ -65,6 +65,7 @@ QUALIFIERS = {
 MEANINGS = HEADS | QUALIFIERS
 RIVER_KM2 = 128  # the drainage area from which the atlas draws a river (region.CHANNEL_AREA)
 PLACE_LENGTH, PERSON_LENGTH = (4, 11), (3, 10)
+PERSON_SYLLABLES = 4
 # Words a figure's name may combine: a quality or a thing before a thing, as in Wolfheart.
 NAME_QUALITIES = "big good bright dark grey long red white black high far deep cold".split()
 NAME_THINGS = (
@@ -141,10 +142,10 @@ class Names:
     def __init__(self, w):
         self.w, self.tongues, self.figures = w, Tongues(w), set()
 
-    def draw(self, people, make, slot, generation, length, taken=(), changes=()):
+    def draw(self, people, make, slot, generation, length, taken=(), changes=(), syllables=99):
         """The first name make draws that, aged by changes, is within length and not taken;
         the form it first took; and its meaning. After 300 tries make is asked for long names,
-        and after 600 any length will do."""
+        and after 600 any length or number of syllables will do."""
         lang, rng = self.tongues.of(people), seeded(self.w.seed, slot, generation)
         for tries in range(2000):
             word, meaning = make(lang, rng, tries >= 300)
@@ -153,6 +154,7 @@ class Names:
                 continue
             name, formed = lang.sounds.spell(aged), lang.sounds.spell(word)
             fits = length[0] <= len(name) <= (length[1] if tries < 600 else 99)
+            fits = fits and (tries >= 600 or vowels_in(aged) <= syllables)
             if fits and name.lower() not in taken:
                 return name, formed, meaning
         raise ValueError(f"no name left for {slot}")
@@ -165,6 +167,7 @@ class Names:
             generation,
             PERSON_LENGTH,
             self.figures,
+            syllables=PERSON_SYLLABLES,
         )
         self.figures.add(name.lower())
         return name, meaning

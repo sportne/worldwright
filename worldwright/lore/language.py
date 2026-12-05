@@ -11,7 +11,9 @@ the other party or coined from its own words, dated to the event.
 Nothing here changes the history: languages are read from it after it is saved.
 """
 
+import math
 from bisect import bisect_right
+from collections import Counter
 
 from .sift import TOLD_IN, seeded
 
@@ -65,19 +67,33 @@ FUNCTION_WORDS = ["i", "you", "he", "we", "they", "and", "not"]
 REPLACE_PER_CENTURY = 0.021  # about 80% of basic words kept per millennium (Lees 1953)
 SOUND_SAMPLES = 4
 # Spellings a language may pick for sounds without one plain letter: x is sh, T th, D dh,
-# N ng, c ch and j the j of judge.
+# N ng, c ch, j the j of judge, and E and W diphthongs. Only spellings an English reader reads
+# as meant: no x for sh or c for k.
 SPELLINGS = {
-    "x": ["sh", "sch", "x", "sj"],
+    "x": ["sh"],
     "T": ["th"],
-    "D": ["dh", "th", "dd"],
+    "D": ["dh", "th"],
     "N": ["ng"],
-    "c": ["ch", "tch", "tz"],
-    "j": ["j", "dj", "dz"],
-    "E": ["ei", "ey", "ai"],
+    "c": ["ch"],
+    "j": ["j"],
+    "E": ["ei", "ai", "ey"],
     "W": ["ou", "au"],
-    "k": ["k", "k", "c"],
-    "y": ["y", "y", "j"],
 }
+# Word-initial consonant pairs an English reader can say, and how many distinct word endings
+# (last three sounds, by their entropy) count as fully varied: languages whose words read as
+# monotonous, most ending alike, had 60-70 over their core and place words, others 90-130.
+ONSETS = {(a, b) for a in "pbkgfv" for b in "lr"} | {(a, "r") for a in "tdT"}
+ONSETS |= {("s", "l"), ("x", "r")}
+NASALS = "mnN"
+VARIED_ENDINGS = 90
+# Core words averaging more letters than this read as long.
+SHORT_LETTERS = 5.0
+# Vowel shifts may turn u and i into diphthongs, written ou and ai; past this share of sounds
+# a language reads as all diphthongs, so a change that would pass it is avoided.
+MAX_DIPHTHONGS = 0.12
+# A sound change is avoided if it would make more than this share of words sound alike, as
+# contrasts that distinguish many words resist merging (Wedel, Kaplan and Jackson 2013).
+MAX_MERGED = 0.02
 # How a borrower replaces a sound it lacks, tried in turn.
 ADAPT = {
     "T": "t", "D": "d", "x": "s", "c": "t", "j": "d", "f": "p", "v": "b", "z": "s", "N": "n",
@@ -167,16 +183,46 @@ def tidy(word):
     return tuple(out)
 
 
+def final_pair(a, b):
+    """Whether a word may end in consonants a and b: after a nasal, liquid or s, never a nasal
+    before a nasal or liquid, and a nasal before a stop only where they match, as in -mp, -nt
+    and -nk."""
+    if a in NASALS and b in STOPS:
+        return b in {"m": "pb", "n": "td", "N": "kg"}[a]
+    return a in "mnNlrs" and not (a in NASALS and b in NASALS + "lr")
+
+
+def repair(word):
+    """A word a sound change left unspeakable, mended as languages mend such words: h dropped
+    before a consonant or at the end, the middle of three consonants dropped, a bad final
+    consonant dropped, and a bad initial pair opened by the word's first vowel."""
+    n = len(word)
+    out = []
+    for k, s in enumerate(word):
+        if s == "h" and (k + 1 == n or word[k + 1] not in VOWELS):
+            continue
+        if len(out) >= 2 and s not in VOWELS and out[-1] not in VOWELS and out[-2] not in VOWELS:
+            out.pop()
+        out.append(s)
+    if len(out) >= 2 and out[-1] not in VOWELS and out[-2] not in VOWELS:
+        if not final_pair(out[-2], out[-1]):
+            out.pop()
+    if len(out) >= 2 and out[0] not in VOWELS and out[1] not in VOWELS:
+        if (out[0], out[1]) not in ONSETS:
+            out.insert(1, next((s for s in out if s in VOWELS), "a"))
+    return tidy(tuple(out))
+
+
 def evolve(changes, word):
     for name in changes:
-        new = tidy(CHANGES[name](word))
+        new = repair(tidy(CHANGES[name](word)))
         word = new if len(new) >= 2 and any(s in VOWELS for s in new) else word
     return word
 
 
 def speakable(word):
-    """At most two consonants together, a word-initial pair only a stop or fricative before a
-    liquid, a word-final pair only after a nasal, liquid or s, and h only before a vowel."""
+    """At most two consonants together, a word-initial pair only one of ONSETS, a word-final
+    pair only as final_pair allows, and h only before a vowel."""
     if len(word) < 2:
         return False
     run = 0
@@ -186,10 +232,9 @@ def speakable(word):
         if run > 2 or (s == "h" and nxt not in VOWELS):
             return False
     first, last = word[:2], word[-2:]
-    lead = first[0] in VOWELS or first[1] in VOWELS
-    if not (lead or (first[1] in "lr" and first[0] in OBSTRUENTS)):
+    if not (first[0] in VOWELS or first[1] in VOWELS or tuple(first) in ONSETS):
         return False
-    return last[0] in VOWELS or last[1] in VOWELS or last[0] in "mnNlrs"
+    return last[0] in VOWELS or last[1] in VOWELS or final_pair(*last)
 
 
 # The three parts
@@ -224,10 +269,6 @@ class Sounds:
         self.exponent = float(rng.uniform(1.2, 2.0))
         self.two_syllables = float(rng.uniform(0.3, 0.7))
         self.spelling = {s: str(rng.choice(v)) for s, v in SPELLINGS.items()}
-        if self.spelling["k"] == "c" and self.spelling["c"] != "ch":
-            self.spelling["c"] = "ch"
-        if self.spelling["y"] == "j":
-            self.spelling["j"] = "dj"
 
     def coin(self, rng, syllables):
         while True:
@@ -330,27 +371,52 @@ def repeats_syllable(word):
     )
 
 
+def endings(forms):
+    """The effective number of distinct word endings, by the entropy of their last three
+    sounds."""
+    counts = Counter(f[-3:] for f in forms)
+    n = len(forms)
+    return math.exp(-sum(c / n * math.log(c / n) for c in counts.values()))
+
+
+def reads_back(word, spelling, inventory):
+    """Whether a reader who knows the spelling, taking the longest letter group that spells a
+    sound, reads the written word as the word."""
+    written = {spelling.get(s, s): s for s in inventory}
+    text, out, k = "".join(spelling.get(s, s) for s in word), [], 0
+    while k < len(text):
+        for size in (3, 2, 1):
+            if text[k : k + size] in written:
+                out.append(written[text[k : k + size]])
+                k += size
+                break
+        else:
+            return False
+    return tuple(out) == tuple(word)
+
+
 def quality(words, sounds):
-    """Five measures from 0 to 1 over the core and place words, and their geometric mean."""
+    """Seven measures from 0 to 1 over the core and place words, and their geometric mean."""
     forms = [words[m] for m in MEANINGS if words.get(m)]
-    counts = {}
-    for f in forms:
-        counts[f] = counts.get(f, 0) + 1
+    counts = Counter(forms)
     core = [words[m] for m in CORE_WORDS if words.get(m)]
-    mean = sum(map(len, core)) / len(core)
+    mean = sum(len(sounds.spell(w)) for w in core) / len(core)
     rng = seeded("roomy", *sounds.consonants, *sounds.vowels)
     sample = [sounds.coin(rng, 2) for _ in range(400)]
+    inventory = {s for f in forms for s in f}
     out = {
         "distinct": 1 - sum(c for c in counts.values() if c > 1) / len(forms),
         "clear": 1 - len(near_pairs(forms)) / len(forms),
-        "short": min(1.0, 5 / mean),
+        "short": min(1.0, SHORT_LETTERS / mean),
         "varied": 1 - sum(map(repeats_syllable, forms)) / len(forms),
         "roomy": len(set(sample)) / len(sample),
+        "endings": min(1.0, endings(forms) / VARIED_ENDINGS),
+        "spelling": sum(reads_back(f, sounds.spelling, inventory) for f in forms) / len(forms),
     }
     score = 1.0
     for v in out.values():
         score *= max(v, 0.01)
-    return {k: round(v, 3) for k, v in out.items()} | {"score": round(score ** (1 / 5), 3)}
+    return {k: round(v, 3) for k, v in out.items()} | {"score": round(score ** (1 / len(out)), 3)}
 
 
 # Languages over time
@@ -388,16 +454,36 @@ class Language:
 
     def drift(self, rng):
         """Dated sound changes: the first soon after a daughter splits off, then one every 150
-        to 350 years, each altering at least a tenth of the language's roots."""
-        roots = [self.parent.word(r, self.born) if self.parent else self.proto[r] for r in ROOTS]
+        to 350 years. Each alters at least a tenth of the language's roots, is not one it has
+        taken before or its parent took last, makes few words sound alike, leaves its words'
+        endings varied, and leaves few of its sounds diphthongs."""
+        keys = ROOTS + MEANINGS
+        words = [self.parent.word(k, self.born) if self.parent else self.proto[k] for k in keys]
+        used = set(self.parent.chain(self.born)[-1:]) if self.parent else set()
         year = self.born + 10 * int(rng.integers(3, 13) if self.parent else rng.integers(15, 36))
         out = []
         while year <= TOLD_IN:
-            for name in rng.permutation(sorted(CHANGES)):
-                after = [evolve([str(name)], w) for w in roots]
-                if sum(a != b for a, b in zip(after, roots, strict=True)) >= len(ROOTS) // 10:
-                    out.append((year, str(name)))
-                    roots = after
+            before = endings(words)
+            flat = [x for w in words for x in w]
+            share_before = sum(x in "EW" for x in flat) / len(flat)
+            for name in map(str, rng.permutation(sorted(CHANGES))):
+                if name in used:
+                    continue
+                after = [evolve([name], w) for w in words]
+                n = len(ROOTS)
+                altered = sum(a != b for a, b in zip(after[:n], words[:n], strict=True))
+                merged = len(set(words)) - len(set(after))
+                sounds = [x for w in after for x in w]
+                diphthongs = sum(x in "EW" for x in sounds) / len(sounds)
+                if (
+                    altered >= len(ROOTS) // 10
+                    and diphthongs <= max(MAX_DIPHTHONGS, share_before)
+                    and merged <= MAX_MERGED * len(words)
+                    and endings(after) >= min(before, VARIED_ENDINGS)
+                ):
+                    out.append((year, name))
+                    used.add(name)
+                    words = after
                     break
             year += 10 * int(rng.integers(15, 36))
         return out
