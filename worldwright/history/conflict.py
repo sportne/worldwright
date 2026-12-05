@@ -53,7 +53,6 @@ class ConflictHistory(PeopleHistory):
         # holder -> {raiding place: [year, feud, plunder]}
         self.grievances, self.feud_count = {}, 0
         self.refuges = []
-        self._raid_reach = {}
         super().__init__(terrain)
 
     def majority(self, cell):
@@ -251,11 +250,12 @@ class ConflictHistory(PeopleHistory):
 
     def raid_reach(self, place):
         """Sites within raiding range of a place and their travel costs, which never change."""
-        if place not in self._raid_reach:
-            self._raid_reach[place] = {
+        cache = self.__dict__.setdefault("_raid_reach", {})
+        if place not in cache:
+            cache[place] = {
                 x: cost for x, cost in self.terrain.connections(place).items() if cost <= RAID_COST
             }
-        return self._raid_reach[place]
+        return cache[place]
 
     def flee(self, cell, households, larger=False, seized_by=None):
         """Households leaving a seized or fleeing place found a refuge, or else join their people.
