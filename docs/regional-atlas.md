@@ -12,7 +12,7 @@ The seed drives every stage. To vary one stage while the rest stay the same, giv
 
 A saved `atlas.html` works offline on its own. To rebuild it after changing its presentation, run `python -m worldwright render runs/atlas/42`.
 
-Generator `worldwright-regional/14` also saves lore told from the history. Its geography and history are the same as generator 13's, which revised the relief at the map boundary, floodplain wetlands, settlement history and refuges. Regenerating a seed from before generator 13 can produce different geography and settlements. Open the saved region to revisit its original history.
+Generator `worldwright-regional/14` also saves lore told from the history. The lore file names its own library version, and lore library 2 changes the lore without changing the generator. Its geography and history are the same as generator 13's, which revised the relief at the map boundary, floodplain wetlands, settlement history and refuges. Regenerating a seed from before generator 13 can produce different geography and settlements. Open the saved region to revisit its original history.
 
 ## One-time setup
 

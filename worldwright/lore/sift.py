@@ -76,6 +76,7 @@ class World:
         for s in self.sites.values():
             if s["parent"] is not None:
                 self.daughters[s["parent"]].append(s["id"])
+        self.living_peoples = {self.people(p, TOLD_IN) for p in self.living_places()} - {None}
 
     def row(self, place, year):
         return self.rows[place].get(year)
@@ -84,6 +85,13 @@ class World:
         """The people a place mostly identifies with in a census year, if recorded."""
         row = self.row(place, year)
         return None if row is None or "identity" not in row else int(np.argmax(row["identity"]))
+
+    def last_people(self, place):
+        """The people of a place's last census that records one."""
+        for year in sorted(self.rows[place], reverse=True):
+            if (people := self.people(place, year)) is not None:
+                return people
+        return None
 
     def alive(self, place, year=TOLD_IN):
         row = self.row(place, year)

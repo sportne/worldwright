@@ -224,9 +224,6 @@ CLAIMS = {
     "plague_emptied_town": kind(
         "the plague emptied {place} after {after}", {"place": "place"}, {"after": "int"}
     ),
-    "founded_from": kind(
-        "{place} was founded from {mother}", {"place": "place", "mother": "place"}
-    ),
     "sickness_passed_us": kind(
         "the sickness that struck {struck} in {year} passed {place} by",
         {"place": "place", "struck": "place"},
@@ -285,8 +282,8 @@ SLOTS = {
 }
 FIELDS = {
     "claims": {
-        "speaker": "a place or people reference"
-        + ", or null where no one is recorded as telling the claim",
+        "speaker": "the living place that tells the claim, or once it is gone the living people "
+        "that carries it",
         "basis": "[event]",
         "status": "true, false or unsupported, judged from the history",
         "told_in": "year the claim is told",
@@ -466,9 +463,7 @@ def document(history, header, lore_record):
             {
                 "id": c["id"],
                 "situation": encode_ref("situation", c["situation"], c["id"]),
-                "speaker": None
-                if speaker is None
-                else encode_ref(speaker_kind, plain(speaker), c["id"]),
+                "speaker": encode_ref(speaker_kind, plain(speaker), c["id"]),
                 "predicate": a["predicate"],
                 "roles": parts["roles"],
                 "values": parts["values"],
