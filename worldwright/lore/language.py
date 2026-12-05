@@ -85,7 +85,15 @@ SPELLINGS = {
 ONSETS = {(a, b) for a in "pbkgfv" for b in "lr"} | {(a, "r") for a in "tdT"}
 ONSETS |= {("s", "l"), ("x", "r")}
 NASALS = "mnN"
+# Voiced and voiceless obstruents in pairs: neighbouring obstruents agree in voicing, as in
+# most languages, the first taking the voicing of the second.
+VOICED = dict(zip("ptkfsTxc", "bdgvzDzj", strict=True))
+VOICELESS = {b: a for a, b in VOICED.items() if a != "x"}
 VARIED_ENDINGS = 90
+# Likewise for beginnings, the first two sounds: 35-45 read as many words starting alike, 50-67
+# as varied.
+VARIED_BEGINNINGS = 50
+CLEAR_FLOOR = 0.25
 # Core words averaging more letters than this read as long.
 SHORT_LETTERS = 5.0
 # Vowel shifts may turn u and i into diphthongs, written ou and ai; past this share of sounds
@@ -93,7 +101,7 @@ SHORT_LETTERS = 5.0
 MAX_DIPHTHONGS = 0.12
 # A sound change is avoided if it would make more than this share of words sound alike, as
 # contrasts that distinguish many words resist merging (Wedel, Kaplan and Jackson 2013).
-MAX_MERGED = 0.02
+MAX_MERGED = 0.01
 # How a borrower replaces a sound it lacks, tried in turn.
 ADAPT = {
     "T": "t", "D": "d", "x": "s", "c": "t", "j": "d", "f": "p", "v": "b", "z": "s", "N": "n",
@@ -132,11 +140,15 @@ def drop_final_stop(w):
 
 
 def epenthesis(w):
-    out = list(w[:1])
+    """A cluster that begins with a stop or a fricative other than s is opened by a copy of the
+    vowel before it, as in Gaelic and Dutch, so the new vowels echo the word rather than all
+    being e."""
+    out, vowel = list(w[:1]), {"E": "i", "W": "u"}.get(w[0], w[0]) if w[0] in VOWELS else None
     for s in w[1:]:
-        if s not in VOWELS and out[-1] not in VOWELS:
-            out.append("e")
+        if vowel and s not in VOWELS and out[-1] not in VOWELS and out[-1] not in "mnNlrsh":
+            out.append(vowel)
         out.append(s)
+        vowel = {"E": "i", "W": "u"}.get(s, s) if s in VOWELS else vowel
     return tuple(out)
 
 
@@ -194,8 +206,9 @@ def final_pair(a, b):
 
 def repair(word):
     """A word a sound change left unspeakable, mended as languages mend such words: h dropped
-    before a consonant or at the end, the middle of three consonants dropped, a bad final
-    consonant dropped, and a bad initial pair opened by the word's first vowel."""
+    before a consonant or at the end, the middle of three consonants dropped, an obstruent
+    voiced or devoiced to match the one after it, a bad final consonant dropped, and a bad
+    initial pair opened by the word's first vowel."""
     n = len(word)
     out = []
     for k, s in enumerate(word):
@@ -204,6 +217,10 @@ def repair(word):
         if len(out) >= 2 and s not in VOWELS and out[-1] not in VOWELS and out[-2] not in VOWELS:
             out.pop()
         out.append(s)
+    for k in range(len(out) - 1):
+        a, b = out[k], out[k + 1]
+        if a in OBSTRUENTS and b in OBSTRUENTS and (a in VOICED) != (b in VOICED):
+            out[k] = VOICED.get(a, a) if b in VOICELESS else VOICELESS.get(a, a)
     if len(out) >= 2 and out[-1] not in VOWELS and out[-2] not in VOWELS:
         if not final_pair(out[-2], out[-1]):
             out.pop()
@@ -221,8 +238,9 @@ def evolve(changes, word):
 
 
 def speakable(word):
-    """At most two consonants together, a word-initial pair only one of ONSETS, a word-final
-    pair only as final_pair allows, and h only before a vowel."""
+    """At most two consonants together, neighbouring obstruents agreeing in voicing, a
+    word-initial pair only one of ONSETS, a word-final pair only as final_pair allows, and h
+    only before a vowel."""
     if len(word) < 2:
         return False
     run = 0
@@ -230,6 +248,8 @@ def speakable(word):
         nxt = word[k + 1] if k + 1 < len(word) else None
         run = 0 if s in VOWELS else run + 1
         if run > 2 or (s == "h" and nxt not in VOWELS):
+            return False
+        if s in OBSTRUENTS and nxt in OBSTRUENTS and (s in VOICED) != (nxt in VOICED):
             return False
     first, last = word[:2], word[-2:]
     if not (first[0] in VOWELS or first[1] in VOWELS or tuple(first) in ONSETS):
@@ -371,10 +391,10 @@ def repeats_syllable(word):
     )
 
 
-def endings(forms):
+def endings(forms, start=False):
     """The effective number of distinct word endings, by the entropy of their last three
-    sounds."""
-    counts = Counter(f[-3:] for f in forms)
+    sounds, or with start of their beginnings, by their first two."""
+    counts = Counter(f[:2] if start else f[-3:] for f in forms)
     n = len(forms)
     return math.exp(-sum(c / n * math.log(c / n) for c in counts.values()))
 
@@ -396,7 +416,10 @@ def reads_back(word, spelling, inventory):
 
 
 def quality(words, sounds):
-    """Seven measures from 0 to 1 over the core and place words, and their geometric mean."""
+    """Eight measures from 0 to 1 over the core and place words, and a score: 1 less the sum
+    of every measure's shortfall from 1, so 1 means no defect found. Clear counts only below
+    CLEAR_FLOOR, since short common words a sound apart are normal in languages and a reading
+    of generated languages did not find them to matter."""
     forms = [words[m] for m in MEANINGS if words.get(m)]
     counts = Counter(forms)
     core = [words[m] for m in CORE_WORDS if words.get(m)]
@@ -411,12 +434,12 @@ def quality(words, sounds):
         "varied": 1 - sum(map(repeats_syllable, forms)) / len(forms),
         "roomy": len(set(sample)) / len(sample),
         "endings": min(1.0, endings(forms) / VARIED_ENDINGS),
+        "beginnings": min(1.0, endings(forms, start=True) / VARIED_BEGINNINGS),
         "spelling": sum(reads_back(f, sounds.spelling, inventory) for f in forms) / len(forms),
     }
-    score = 1.0
-    for v in out.values():
-        score *= max(v, 0.01)
-    return {k: round(v, 3) for k, v in out.items()} | {"score": round(score ** (1 / len(out)), 3)}
+    shortfall = sum(1 - v for k, v in out.items() if k != "clear")
+    shortfall += 1 - min(1.0, out["clear"] / CLEAR_FLOOR)
+    return {k: round(v, 3) for k, v in out.items()} | {"score": round(max(0.0, 1 - shortfall), 3)}
 
 
 # Languages over time
@@ -438,6 +461,14 @@ class Language:
                     best = (score, sounds, words)
             _, self.sounds, self.proto = best
             self.grammar = Grammar(seeded(seed, "grammar", key), self.sounds)
+            # A grammatical form that happens to be a word is coined again, from its own seed,
+            # so the grammar stays independent of the vocabulary but for such clashes.
+            taken = set(self.proto.values()) | set(self.grammar.forms.values())
+            for form_key, form in self.grammar.forms.items():
+                if form in self.proto.values():
+                    new = self.sounds.coin_new(seeded(seed, "clash", key, form_key), taken, 1)
+                    self.grammar.forms[form_key] = new
+                    taken.add(new)
             self.proto |= self.grammar.forms
         else:
             self.sounds, self.grammar = parent.sounds, parent.grammar
@@ -445,25 +476,32 @@ class Language:
         self.years = [y for y, _ in self.changes]
         self.set = {}  # meaning -> [(year, form, origin)], in year order
         rng = seeded(seed, "replace", key)
+        self.cache = {}
         for century in range(born + 100, TOLD_IN + 1, 100):
             for m in MEANINGS:
                 if rng.random() < REPLACE_PER_CENTURY:
-                    raw = self.sounds.coin_new(rng, (), 1 if m in PLACE_WORDS else None)
-                    self.learn(century, m, evolve(self.chain(century), raw), {"origin": "replaced"})
+                    # A new word unlike every word the language then has.
+                    have = {self.word(k, century) for k in MEANINGS}
+                    for _ in range(50):
+                        raw = self.sounds.coin_new(rng, (), 1 if m in PLACE_WORDS else None)
+                        form = evolve(self.chain(century), raw)
+                        if form not in have:
+                            break
+                    self.learn(century, m, form, {"origin": "replaced"})
         self.cache = {}
 
     def drift(self, rng):
         """Dated sound changes: the first soon after a daughter splits off, then one every 150
         to 350 years. Each alters at least a tenth of the language's roots, is not one it has
         taken before or its parent took last, makes few words sound alike, leaves its words'
-        endings varied, and leaves few of its sounds diphthongs."""
+        endings and beginnings varied, and leaves few of its sounds diphthongs."""
         keys = ROOTS + MEANINGS
         words = [self.parent.word(k, self.born) if self.parent else self.proto[k] for k in keys]
         used = set(self.parent.chain(self.born)[-1:]) if self.parent else set()
         year = self.born + 10 * int(rng.integers(3, 13) if self.parent else rng.integers(15, 36))
         out = []
         while year <= TOLD_IN:
-            before = endings(words)
+            before, starts = endings(words), endings(words, start=True)
             flat = [x for w in words for x in w]
             share_before = sum(x in "EW" for x in flat) / len(flat)
             for name in map(str, rng.permutation(sorted(CHANGES))):
@@ -480,6 +518,7 @@ class Language:
                     and diphthongs <= max(MAX_DIPHTHONGS, share_before)
                     and merged <= MAX_MERGED * len(words)
                     and endings(after) >= min(before, VARIED_ENDINGS)
+                    and endings(after, start=True) >= min(starts, VARIED_BEGINNINGS)
                 ):
                     out.append((year, name))
                     used.add(name)

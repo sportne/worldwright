@@ -90,6 +90,10 @@ def place_name(lang, rng, year, facts, long=False):
     heads, qualifiers = facts
     head = skewed(rng, heads, 1.5)
     pattern = "long" if long else skewed(rng, lang.grammar.patterns, 1.5)
+    if pattern == "RH" and head == "town" and rng.random() < 0.6:
+        # Town fits every place and tells nothing, so a root and town mostly gives way to a
+        # name of roots; it would also start every name alike in a head-first language.
+        pattern = "R"
     word = {m: lang.word(m, year) for m in (head, *qualifiers)}
     if pattern == "QH" and qualifiers:
         q = qualifiers[int(rng.integers(len(qualifiers)))]

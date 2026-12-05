@@ -34,25 +34,30 @@ Library 3 gives each people a naming language and each refuge people a daughter 
 
 ## Quality
 
-A language is scored from 0 to 1 by the geometric mean of seven measures over its words for the core and place meanings:
+A language has eight measures from 0 to 1 over its words for the core and place meanings, and a score of 1 less the sum of each measure's shortfall from 1. A score of 1 means no defect was found, and each defect costs its size:
 
 - **distinct:** one minus the share of meanings sharing a word with another meaning.
-- **clear:** one minus the share of words that differ from another word by one sound.
+- **clear:** one minus the share of words that differ from another word by one sound. It counts against the score only below 0.25: short common words a sound apart are normal in languages, and a reading of generated languages found they did not matter.
 - **short:** 1 while core words average 5 written letters or fewer, and falling beyond.
 - **varied:** one minus the share of words that repeat a syllable, such as *rauraur*.
 - **roomy:** the share of distinct words among 400 two-syllable coinages, a measure of how many names the sounds allow.
 - **endings:** the effective number of distinct word endings (the last three sounds, by entropy) over 90. Languages whose words mostly end alike, such as in *-le* or *-iru*, had 60–70; others had 90–130.
+- **beginnings:** the effective number of distinct first two sounds over 50. Languages whose words mostly start alike had 35–45.
 - **spelling:** the share of words a reader reads back as spoken, taking the longest letter group that spells a sound. It falls when *s* then *h* could be read as *sh*.
 
 Readability also shapes generation, after a reading of twelve generated languages found that spelling and repeated endings decided most of how a language felt and the first five measures missed both:
 
 - Spellings are only those an English reader reads as meant: *sh*, *ch*, *th*, *dh*, *ng*, *j*, and *ei*, *ai*, *ey*, *ou* or *au* for diphthongs, never *x* or *sj* for *sh* or *c* for *k*.
 - A word may begin with a consonant pair only from a set an English reader can say (*pl*, *br*, *tr*, *sl*, *shr* and the like, not *tl*, *zl* or *sr*). It may end in one only after a nasal, liquid or *s*, never a nasal before a nasal or liquid, and a nasal before a stop only where they match (*-mp*, *-nt*, *-nk*).
+- Neighbouring obstruents agree in voicing, as in most languages: *kd* becomes *gd*.
+- Epenthesis opens a cluster that starts with a stop or fricative other than *s*, using a copy of the vowel before it, so the new vowels echo the word instead of all being *e*.
+- A word replaced over time, and a grammatical form, never takes a form the language already has for another meaning.
+- Town fits every place, so a name of a root and *town* mostly gives way to a name of roots. That keeps names from telling nothing, and keeps head-first languages from starting every name alike.
 - After every sound change, a word that broke these rules is mended: *h* dropped before a consonant, the middle of three consonants dropped, a bad final consonant dropped, a bad initial pair opened by the word's first vowel.
-- A language never takes the same sound change twice, nor starts with its parent's last. It skips a change that would make more than 2% of its words sound alike, as contrasts that distinguish many words resist merging ([Wedel, Kaplan and Jackson 2013](https://experts.arizona.edu/en/publications/high-functional-load-inhibits-phonological-contrast-loss-a-corpus/)). It also skips one that would push its endings below 90 or its diphthongs above 12% of its sounds.
+- A language never takes the same sound change twice, nor starts with its parent's last. It skips a change that would make more than 2% of its words sound alike, as contrasts that distinguish many words resist merging ([Wedel, Kaplan and Jackson 2013](https://experts.arizona.edu/en/publications/high-functional-load-inhibits-phonological-contrast-loss-a-corpus/)). It also skips one that would push its endings below 90, its beginnings below 50, or its diphthongs above 12% of its sounds.
 - A figure's name has at most four syllables.
 
-Generation draws four sound systems for each founding people and keeps the one whose first vocabulary scores best. At the world level, unrelated languages should share few words, and related ones should share more the more recently they split.
+Generation draws four sound systems for each founding people and keeps the one whose first vocabulary scores best. Against my own ratings of twelve languages, read aloud before the score was set, the score's rank agreement was 0.55. It finds defects well. Among languages without defects, it cannot tell which feel best. At the world level, unrelated languages should share few words, and related ones should share more the more recently they split.
 
 ## First increment
 

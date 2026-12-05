@@ -403,6 +403,17 @@ Spellings are now limited to those an English reader reads as meant. Initial and
 - On 9022, 9001 and 41 the history and layers were unchanged, building twice gave identical bytes, and `tests/check_region.py` passed. Languages in year 1500 scored 0.81–0.91, against 0.49–0.86 before.
 - Failures that remain: seed 12 still ends words in *-iru* and *-kiri*, and the score now says so (endings 0.77). Epenthesis fills names with *e*, as in *Himehisaus*. Palatalisation makes many names begin *Chi-*. The score still compresses: every language lands between 0.80 and 0.91, so it rejects bad draws better than it ranks good ones.
 
+**Remaining readability fixes.** The creator asked for the remaining problems to be fixed too:
+- Epenthesis now opens only clusters that start with a stop or a fricative other than *s*, with a copy of the vowel before it, so *Himehisaus*-style names full of *e* are gone.
+- Neighbouring obstruents agree in voicing.
+- Replaced words and grammatical forms never take a form the language already has, and a sound change may merge at most 1% of words. Ten of the twelve gallery languages now have no two meanings sharing a word, and the other two have one to four.
+- A new *beginnings* measure, which drift also respects, catches words that start alike.
+- A root and *town* mostly gives way to roots alone.
+
+The score was the last problem. Before setting it, I rated the gallery by ear. The old geometric mean had a rank agreement of 0.00 with those ratings: *clear* dominated it, and it ran against the ear. The score is now 1 less the sum of each measure's shortfall, with *clear* counted only below 0.25. On a fresh rating of the same seeds, after the score had changed which sound systems were kept, rank agreement was 0.55, and scores spread over 0.78–0.99. The two languages rated worst, *Lulselsis*/*Blilisle* (seed 2, 0.78) and *Therederewe*/*Eyeymo* (seed 10, 0.88), scored lowest. A measure of diphthong share added nothing.
+- On 9022, 9001 and 41 the history and layers were unchanged, building twice gave identical bytes, and `tests/check_region.py` passed. Languages scored 0.80–1.00, and lore built in 3.5 s on the 47-people world.
+- Limits: the ratings are one reader's, over twelve languages, so 0.55 is weak evidence. The score still ranks some languages wrongly, as seed 8 (0.99, rated 5 for names like *Pibabguk*) shows. Refuge peoples of one parent still share its people prefix (*Veng-* on 9001), by design.
+
 *Learned:* dated change gives names the layers Tolkien gave his: old names are worn and opaque, new ones transparent, and fossils keep the form of their last speakers. Words from events turn a history into a vocabulary. Most such words are coined, since first events fall within a people. *Open:* whether the creator finds the languages usable, a common ancestor for the founding peoples, grammar change in daughters, and words shaped by myth once claims age.
 
 ## Performance
