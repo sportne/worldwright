@@ -985,10 +985,16 @@ class History:
                 work_remaining = min(work_remaining, capacity[pair(shop, buyer)])
             if work_remaining < 0.15:
                 continue
+            # The workshop's own work per batch for this buyer grows only when its ore or
+            # fuel is local too, so once its labor cannot cover the smallest batch, no
+            # source can fill one.
+            shop_work = 1 / 0.60 + neighbors[shop].get(buyer, 0.0) / 110
             # Reserves, labor, fuel and freight only fall within a decade, so a source
             # that cannot fill the smallest batch for this workshop is dropped for good.
             spent_ores, spent_fuels = set(), set()
             for option in ore_options:
+                if in_shop["labor"] / shop_work < 0.15:
+                    break
                 _, ore_site, deposit = option
                 ore_yield = self.ore_yield[deposit]
                 ore_effort = 1 / ore_yield + neighbors[ore_site].get(shop, 0.0) / 74
@@ -1014,7 +1020,7 @@ class History:
                     # Combine and reserve all workers and freight when two legs use
                     # a common producer or route, including local ore and fuel use.
                     worker_per = defaultdict(float)
-                    worker_per[shop] += 1 / 0.60 + neighbors[shop].get(buyer, 0.0) / 110
+                    worker_per[shop] += shop_work
                     worker_per[ore_site] += ore_effort
                     worker_per[fuel_site] += 1.45 * fuel_effort
                     for a, labor in worker_per.items():
