@@ -42,8 +42,7 @@ def plain_values(lore, item):
 
 
 def check_lore(record, lore):
-    """Return (failures, gaps). Gaps are content the history leaves unrecorded, such as a claim
-    no one is recorded as telling."""
+    """Return the failures: every way the lore file disagrees with the history."""
     failures = [f"reader: {p}" for p in lore.problems]
     events = {e["id"]: (i, e) for i, e in enumerate(record["events"])}
     sites = {s["id"]: s for s in record["sites"]}
@@ -174,7 +173,7 @@ def check_lore(record, lore):
                     out.add(y)
         return out
 
-    gaps = []
+    living_peoples = {major(q, told) for q in sites if alive(q)} - {None}
     for c in lore.data["claims"]:
         cid, a = c["id"], plain_values(lore, c)
         predicate, p = c["predicate"], a.get("place")
@@ -231,8 +230,6 @@ def check_lore(record, lore):
                 if q != p and not r["abandoned"] and major(q, a["year"]) == a["people"]
             )
             want = "true" if top else "false"
-        elif predicate == "founded_from":
-            want = "true" if sites[p]["parent"] == a["mother"] else "false"
         elif predicate == "village_found_ore":
             found = any(
                 e["type"] == "ore_found"
@@ -318,28 +315,30 @@ def check_lore(record, lore):
         if want is not None and c["status"] != want:
             failures.append(f"{cid} {predicate} marked {c['status']}, the history says {want}")
         if c["speaker"] is None:
-            gaps.append(f"{cid} has no recorded speaker")
+            failures.append(f"{cid} has no speaker")
         else:
             kind, ident = lore.parse(c["speaker"])
             if kind == "place" and not alive(ident):
                 failures.append(f"{cid} speaker is not living")
+            if kind == "people" and ident not in living_peoples:
+                failures.append(f"{cid} speaker is a people no living place holds")
     for item in lore.data["entities"]:
         if item["kind"] == "ruins" and alive(lore.parse(item["roles"]["place"])[1]):
             failures.append(f"{item['id']} ruins at a living place")
-    return failures, gaps
+    return failures
 
 
 def check(region):
     with gzip.open(region / "history.json.gz", "rt", encoding="utf-8") as saved:
         record = json.load(saved)
     lore = LoreFile(region / FILE)
-    failures, gaps = check_lore(record, lore)
+    failures = check_lore(record, lore)
     if failures:
         raise AssertionError(f"{len(failures)} lore failures, first: {failures[:5]}")
     counts = lore.summary()["counts"]
     print(
         f"Seed {record['seed']} | lore: {counts['situations']} situations, {counts['claims']} claims, "
-        f"{counts['places']} places | {len(gaps)} claims with no recorded speaker"
+        f"{counts['places']} places"
     )
 
 

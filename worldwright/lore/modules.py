@@ -19,7 +19,7 @@ from .sift import (
     situations,
 )
 
-LIBRARY = {"name": "worldwright-lore", "version": "1"}
+LIBRARY = {"name": "worldwright-lore", "version": "2"}
 SETTINGS = {"supernatural": "none", "told_in": TOLD_IN, "living_memory_years": LIVING_MEMORY}
 PROVIDERS = {"name": "syllables-v0", "famine_name": "epithets-v2"}
 HOARD_KM, HOARD_STORES = 15, 0.3
@@ -118,9 +118,12 @@ class Lore:
             }
         )
 
-    def speaker(self, place, people):
-        """A living place tells its own claim; otherwise its people, which may be unknown."""
-        return {"place": place} if self.w.alive(place) else {"people": people}
+    def speaker(self, place, *peoples):
+        """A living place tells its own claim. Once it is gone, the first of its peoples still
+        living somewhere carries the claim; with none, nobody does and the claim is forgotten."""
+        if self.w.alive(place):
+            return {"place": place}
+        return next(({"people": p} for p in peoples if p in self.w.living_peoples), None)
 
 
 # Refuge origins
@@ -157,23 +160,29 @@ def raid_claims(lore, s):
         reason, truth = "land", "true"
     else:
         reason, truth = "thieves", "unsupported"
-    lore.claim(
-        lore.speaker(r["raider"], r["raider_people"]),
-        s["id"],
-        [raid],
-        {"predicate": "raid_justified", "reason": reason, **base},
-        truth,
-        s["year"],
-    )
-    lore.claim(
-        lore.speaker(r["refuge"], r["home_people"]),
-        s["id"],
-        [raid],
-        {"predicate": "raid_unprovoked", **base},
-        "false" if provoked else "true",
-        s["year"],
-    )
-    lore.claims[-2]["assertion"]["leader"] = lore.figure("raid_leader", r["raider_people"], s["id"])
+    # A gone place's claim passes to the people of its last census, then to the people it had
+    # when raided or fled, whichever still lives.
+    raiders = lore.speaker(r["raider"], w.last_people(r["raider"]), r["raider_people"])
+    if raiders is not None:
+        leader = lore.figure("raid_leader", r["raider_people"], s["id"])
+        lore.claim(
+            raiders,
+            s["id"],
+            [raid],
+            {"predicate": "raid_justified", "reason": reason, **base, "leader": leader},
+            truth,
+            s["year"],
+        )
+    refugees = lore.speaker(r["refuge"], w.last_people(r["refuge"]), r["home_people"])
+    if refugees is not None:
+        lore.claim(
+            refugees,
+            s["id"],
+            [raid],
+            {"predicate": "raid_unprovoked", **base},
+            "false" if provoked else "true",
+            s["year"],
+        )
 
 
 def m_flight_day(lore, s):
@@ -409,18 +418,6 @@ def m_cairn(lore, s):
     r = s["roles"]
     founder = lore.figure("founder", r["people"], s["id"])
     lore.entity("founders_cairn", s["id"], "founders_cairn", place=r["mother"], figures=[founder])
-
-
-def descent_claims(lore, s):
-    for d in s["roles"]["daughters"]:
-        lore.claim(
-            {"place": d},
-            s["id"],
-            [],
-            {"predicate": "founded_from", "place": d, "mother": s["roles"]["mother"]},
-            "true",
-            lore.w.sites[d]["founded"],
-        )
 
 
 # Great dyings and hunger years
@@ -1007,8 +1004,6 @@ def build(record):
             lore.applied.append({"situation": s["id"], "module": mid, "group": group})
         if s["kind"] == "refuge_origin":
             raid_claims(lore, s)
-        elif s["kind"] == "founding_lineage":
-            descent_claims(lore, s)
     name_famines(lore, [s for s in found if s["kind"] == "regional_famine"])
     identities = defaultdict(list)
     for s in found:

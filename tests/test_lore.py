@@ -100,11 +100,55 @@ class LoreFileTests(unittest.TestCase):
         self.assertTrue(
             {"refuge_origin", "founding_lineage", "lost_village", "ore_finding"} <= kinds
         )
-        self.assertEqual(check_lore(history, lore), ([], []))
+        self.assertEqual(check_lore(history, lore), [])
         refuge = lore.places[4]["lore"]
         self.assertIn("refugee_community", refuge["identities"])
         unprovoked = next(c for c in lore.data["claims"] if c["predicate"] == "raid_unprovoked")
         self.assertEqual((unprovoked["speaker"], unprovoked["status"]), ("place:4", "true"))
+
+    def test_a_gone_refuge_s_claim_passes_to_a_living_people_or_is_forgotten(self):
+        history = small_history()
+        last = history["snapshots"][-1]["sites"]
+        next(r for r in last if r["id"] == 4)["abandoned"] = True
+        # The refuge's own people still lives at another place.
+        history["sites"].append({"id": 6, "cell": 6, "founded": 20, "parent": 0, "kind": "open"})
+        for snap in history["snapshots"][2:]:
+            snap["sites"].append(row(6, 8, 2))
+        self.assertEqual(self.unprovoked_speakers(history), ["people:2"])
+        # With the refuge's people gone, the people it fled from carries the claim.
+        history["sites"].pop()
+        for snap in history["snapshots"][2:]:
+            snap["sites"].pop()
+        self.assertEqual(self.unprovoked_speakers(history), ["people:0"])
+        # With no people recorded for the home either, nobody tells it.
+        del next(r for r in history["snapshots"][1]["sites"] if r["id"] == 3)["identity"]
+        self.assertEqual(self.unprovoked_speakers(history), [])
+
+    def unprovoked_speakers(self, history):
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        self.assertEqual(check_lore(history, lore), [])
+        return [c["speaker"] for c in lore.data["claims"] if c["predicate"] == "raid_unprovoked"]
+
+    def test_the_checker_rejects_a_claim_nobody_living_tells(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        claim = lore.data["claims"][0]
+        for speaker, failure in ((None, "has no speaker"), ("people:9", "no living place holds")):
+            claim["speaker"] = speaker
+            self.assertTrue(any(failure in f for f in check_lore(history, lore)), speaker)
+
+    def test_a_lineage_is_recorded_once_and_not_claimed_by_every_daughter(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        (lineage,) = [s for s in lore.data["situations"] if s["kind"] == "founding_lineage"]
+        self.assertEqual(lineage["roles"]["daughters"], ["place:1", "place:2"])
+        self.assertEqual(
+            [c for c in lore.data["claims"] if c["situation"] == "situation:" + lineage["id"]], []
+        )
+        self.assertIn("founded 10 from place 0,", lore.place_text(1))
 
     def test_the_same_history_gives_the_same_bytes(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
@@ -118,7 +162,7 @@ class LoreFileTests(unittest.TestCase):
         for claim in lore.data["claims"]:
             original = claim["status"]
             claim["status"] = "false" if original != "false" else "true"
-            failures, _ = check_lore(history, lore)
+            failures = check_lore(history, lore)
             self.assertTrue(any(f.startswith(claim["id"] + " ") for f in failures), claim)
             claim["status"] = original
 

@@ -213,8 +213,9 @@ class LoreFile:
         p = self.places[pid]
         state = "living" if p["living"] else "abandoned"
         lines = [
-            f"Place {pid} ({p['x']} km E, {p['y']} km S), founded {p['founded']}, {state}, "
-            f"people {p['people']}"
+            f"Place {pid} ({p['x']} km E, {p['y']} km S), founded {p['founded']}"
+            + (f" from {self.name(p['parent'])}" if p["parent"] else "")
+            + f", {state}, people {p['people']}"
             + (f"; {', '.join(p['lore']['identities'])}" if p["lore"]["identities"] else "")
         ]
         for section in ("situations", "entities", "customs"):
