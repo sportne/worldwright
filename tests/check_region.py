@@ -70,11 +70,20 @@ def check_living(record, ocean):
         # can send its households to a refuge founded that same decade.
         assert site["parent"] is None or parent["founded"] <= site["founded"]
     walked = set()
+    links = set()
     for route in record["routes"]:
-        walked.update(set(route["path"]) - set(route["boat"]))
-    for cell, built, ended in record["roads"]:
+        land = set(route["path"]) - set(route["boat"])
+        walked.update(land)
+        links.update(tuple(sorted((a, b))) for a, b in pairwise(route["path"]) if {a, b} <= land)
+    for cell, built, ended in record.get("roads", []):
         assert cell in walked and built % 50 == 0 and (ended is None or built < ended <= end)
-    for route in record["routes"] + record["founding_choice"]["expedition_routes"]:
+    for a, b, built, ended in record.get("road_edges", []):
+        assert (a, b) in links and built % 50 == 0 and (ended is None or built < ended <= end)
+    voyages = record["founding_choice"]["expedition_routes"]
+    expedition_routes = {route["id"]: route for route in voyages}
+    trade_routes = {route["id"]: route for route in record["routes"]}
+    assert len(expedition_routes) == len(voyages)
+    for route in record["routes"] + voyages:
         assert (route["path"][0], route["path"][-1]) in (
             (route["a"], route["b"]),
             (route["b"], route["a"]),
@@ -83,6 +92,7 @@ def check_living(record, ocean):
             (ay, ax), (by, bx) = divmod(a, width), divmod(b, width)
             assert max(abs(ay - by), abs(ax - bx)) <= 2
     census = {}
+    deposits = {d["cell"] for d in record["geography"]["deposits"]}
     for snap in record["snapshots"]:
         rows = {row["id"]: row for row in snap["sites"]}
         assert set(rows) == {c for c, s in sites.items() if s["founded"] <= snap["year"]}
@@ -91,10 +101,25 @@ def check_living(record, ocean):
             for shares in (row.get("descent"), row.get("identity")):
                 assert shares is None or isclose(sum(shares), 1.0, abs_tol=1e-3)
             assert row["households"] == 0 or not row["abandoned"] or row["households"] < 1e-6
+        worked = snap.get("mines", [])
+        assert len({deposit for deposit, _ in worked}) == len(worked)
+        assert all(deposit in deposits and place in rows for deposit, place in worked)
         census[snap["year"]] = rows
     # Raids and wars after founding can change a sponsor's households later in the decade.
     raided = {}
+    founded = {}
     for e in record["events"]:
+        if e["type"] == "settlement_founded":
+            d = e["details"]
+            founded[e["year"], e["site"]] = d
+            if "setup_paid_by_settlers" in d:
+                assert 0 <= d["setup_paid_by_settlers"] <= d["provisions"] + 1e-9
+                assert d["setup_paid_by_sponsor"] >= 0
+                assert isclose(
+                    d["setup_paid_by_settlers"] + d["setup_paid_by_sponsor"],
+                    d["setup_cost"],
+                    abs_tol=1e-9,
+                )
         if e["type"] in ("raid", "place_seized"):
             d = e["details"]
             raided.setdefault(e["year"], set()).update(
@@ -110,6 +135,24 @@ def check_living(record, ocean):
                 census[decision["year"]][d["destination"]],
             )
             site = sites[d["destination"]]
+            event = founded[decision["year"], d["destination"]]
+            if "route" in d:
+                assert event["route"] == d["route"]
+                if d["band"] == "drift":
+                    route = trade_routes[d["route"]]
+                    assert route["boat"] and d["sponsor"] in (route["a"], route["b"])
+                else:
+                    route = expedition_routes[d["route"]]
+                    assert (route["a"], route["b"]) == (d["sponsor"], d["destination"])
+                    assert (route["path"][0], route["path"][-1]) == (route["a"], route["b"])
+                assert isclose(route["cost"], d["cost"])
+            if "landmass" in d:
+                assert d["island"] == (
+                    d["landmass"] != record["founding_choice"]["mainland_landmass"]
+                )
+            assert event["parent"] == d["sponsor"]
+            assert event["provisions"] == d["landing_provisions"]
+            assert event.get("setup_paid_by_sponsor", 0.0) == d.get("site_setup_paid", 0.0)
             assert site["parent"] == d["sponsor"] or {
                 "year": decision["year"],
                 "parent": d["sponsor"],

@@ -7,24 +7,25 @@ own people and takes half the stores. A raid that leaves a hamlet seizes it for 
 the raiders' households, and a small place raided twice within FLIGHT_YEARS flees whole.
 
 Households leaving a seized or fleeing place found a refuge at the nearest free site, ordinary
-or marginal, that no living place of another people can reach within RAID_COST. A refuge on
-marginal ground takes a refuge-born people: that of the nearest such place within
-MARRIAGE_COST, or else a new one. With no such site they go to the nearest place of their own
-people, a larger one if their place fled.
+or marginal, beyond RAID_COST of a place held by another people at the time of flight,
+including the place they leave if it is seized. A refuge on marginal ground takes a
+refuge-born people: that of the nearest such place within MARRIAGE_COST, or else a new one.
+With no such site they go to the nearest place of their own people, a larger one if their
+place fled.
 
 Every raid gives the place raided a grievance against the raider for GRIEVANCE_YEARS, held by
 the place its households fled to if it was seized or fled. Each decade, after the frontier
-raids, a grievance is settled with SETTLE_CHANCE, the raider paying back its plunder, and
-otherwise a place may raid the raider of its oldest grievance with REVENGE_CHANCE, whether or
-not it is crowded. Revenge that succeeds ends the grievance, and every revenge raid gives its
-target a grievance in turn; the chain of raids from one frontier raid is a feud. The trials
-behind these rules are summarised in docs/research/record.md.
+raids, a grievance is settled with SETTLE_CHANCE, the raider repaying its plunder up to its
+available stores. Otherwise a place may raid the raider of its oldest grievance with
+REVENGE_CHANCE, whether or not it is crowded. Revenge that succeeds ends the grievance, and
+every revenge raid gives its target a grievance in turn. The chain of raids from one frontier
+raid is a feud. The trials behind these rules are summarised in docs/research/record.md.
 """
 
 import numpy as np
 
-from .core import COHORT, rng
-from .peoples import MARRIAGE_COST, PeopleHistory, blend
+from .core import COHORT, covers_setup, rng
+from .peoples import MARRIAGE_COST, PeopleHistory
 
 RAID_CHANCE = 0.10
 # A harvest multiplier below this doubles the chance of a raid.
@@ -124,10 +125,11 @@ class ConflictHistory(PeopleHistory):
                 for target in sorted(items):
                     if draw.random() < SETTLE_CHANCE:
                         payer = self.people[target]
-                        paid = min(items.pop(target)[2], max(0.0, payer.stocks))
+                        _, feud, plunder = items.pop(target)
+                        paid = min(plunder, max(0.0, payer.stocks))
                         payer.stocks -= paid
                         self.people[holder].stocks += paid
-                        self.event("feud_settled", holder, raider=target, paid=paid)
+                        self.event("feud_settled", holder, raider=target, feud=feud, paid=paid)
             if not items:
                 del self.grievances[holder]
                 continue
@@ -172,7 +174,7 @@ class ConflictHistory(PeopleHistory):
             self.won.setdefault(b, []).append(self.year)
             if target.households <= SEIZE_HOUSEHOLDS:
                 outcome, fled = "seized", target.households
-                refuge = self.flee(b, fled)
+                refuge = self.flee(b, fled, seized_by=a)
                 self.seize(a, b, raider.households - raiders_killed)
             elif target.households < FLIGHT_HOUSEHOLDS and earlier:
                 outcome, fled = "fled", target.households
@@ -220,33 +222,39 @@ class ConflictHistory(PeopleHistory):
         )
         return options[0][1] if options else None
 
-    def refuge_site(self, cell):
+    def refuge_site(self, cell, seized_by=None):
         """The nearest free site from cell that no living place of another people can raid."""
         occupied = [c for c, s in self.people.items() if not s.abandoned]
         taken, blocked = self.availability(occupied)
         own = self.majority(cell)
         exposed = set()
         for p in occupied:
-            if self.majority(p) != own:
+            occupant = seized_by if p == cell and seized_by is not None else p
+            if self.majority(occupant) != own:
                 exposed.update(
                     x for x, cost in self.terrain.connections(p).items() if cost <= RAID_COST
                 )
         options = sorted(
             (cost, s)
             for s, cost in self.terrain.connections(cell).items()
-            if not taken[s] and not blocked[s] and s not in exposed
+            if not taken[s]
+            and not blocked[s]
+            and s not in exposed
+            and covers_setup(self.people[cell].stocks, self.minimum_site_setup_cost(s))
         )
         return options[0][1] if options else None
 
-    def flee(self, cell, households, larger=False):
+    def flee(self, cell, households, larger=False, seized_by=None):
         """Households leaving a seized or fleeing place found a refuge, or else join their people.
 
         Returns the place they went to, if any.
         """
-        site = self.refuge_site(cell)
+        site = self.refuge_site(cell, seized_by)
         if site is None:
             refuge = self.refuge(cell, larger=True) if larger else None
-            return self.move(cell, households, refuge or self.refuge(cell))
+            if refuge is None:
+                refuge = self.refuge(cell)
+            return self.move(cell, households, refuge)
         home = self.people[cell]
         provisions = min(float(households), max(0.0, home.stocks))
         home.households -= households
@@ -274,12 +282,8 @@ class ConflictHistory(PeopleHistory):
         """
         self.people[cell].households -= households
         if refuge is not None:
-            place = self.people[refuge]
-            place.households += households
-            for shares in (self.descent, self.identity):
-                shares[refuge] = blend(
-                    shares[refuge], place.households, [(households, shares[cell])]
-                )
+            self.people[refuge].households += households
+            self.mix_arrivals({refuge: [(cell, households)]})
             self._majority.pop(refuge, None)
         return refuge
 
@@ -291,7 +295,7 @@ class ConflictHistory(PeopleHistory):
         target.households = settlers
         target.weak = 0
         target.previous_households = target.previous_peak = settlers
-        self.descent[b], self.identity[b] = self.descent[a].copy(), self.identity[a].copy()
+        self.inherit_households(b, a)
         self._majority.pop(b, None)
         self.event("place_seized", b, raider=a, settlers=settlers, people_before=before)
 

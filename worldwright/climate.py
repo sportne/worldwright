@@ -222,8 +222,16 @@ def wetlands(fields, hydro, filled):
         stages[item["cell"]] = item["level_m"]
     level = np.where(lake, stages[fields["lake_id"]], np.where(channel, z, np.inf))
     level = np.where(fields["ocean"], np.inf, level)
-    near = ndi.minimum_filter(level, size=2 * FLOOD_CELLS + 1)
-    floodplain = np.isfinite(near) & (z - near <= FLOOD_M) & (fields["grade"] <= FLOOD_GRADE)
+    # A lower stream and a higher lake can share a window. Compare each stage
+    # with the land itself, keeping the original five-cell square neighborhood.
+    padded = np.pad(level, FLOOD_CELLS, constant_values=np.inf)
+    rows, cols = z.shape
+    floodplain = np.zeros(z.shape, dtype=bool)
+    for row in range(2 * FLOOD_CELLS + 1):
+        for col in range(2 * FLOOD_CELLS + 1):
+            stage = padded[row : row + rows, col : col + cols]
+            floodplain |= np.abs(z - stage) <= FLOOD_M
+    floodplain &= fields["grade"] <= FLOOD_GRADE
     fen = filled - z >= FEN_M
     levels = (z <= LEVEL_M) & (fields["grade"] <= LEVEL_GRADE)
     wet = ok & (floodplain | fen | levels)

@@ -1,6 +1,9 @@
 import hashlib
 import math
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -15,6 +18,13 @@ def small_mesh(spacing=50):
 
 
 class MapgenTests(unittest.TestCase):
+    def test_constraints_include_last_row_and_column(self):
+        constraints = np.array([[0, 2, 6], [10, 12, 16]])
+        positions = np.array([[0.75, 0.5], [1, 1], [1.1, -0.2], [-0.2, 1.1]]) * mapgen.EXTENT
+        np.testing.assert_allclose(
+            mapgen.sample_constraints(positions, constraints), [9, 16, 6, 10]
+        )
+
     def test_land_shape_matches_the_mapgen4_grid_for_seed_9001(self):
         # Checked against Mapgen4's own 128 x 128 constraint output for seed 9001.
         digest = hashlib.sha256(mapgen.land_shape(9001).tobytes()).hexdigest()
@@ -63,10 +73,21 @@ if __name__ == "__main__":
 
 
 class MeshCacheTests(unittest.TestCase):
-    def test_saved_mesh_loads_with_the_same_arrays(self):
-        import tempfile
-        from pathlib import Path
+    def test_corrupt_archive_is_rebuilt_and_replaced(self):
+        m = small_mesh(80)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / mapgen.MESH_CACHE
+            m.save(path)
+            path.write_bytes(path.read_bytes()[:100])
+            with (
+                patch.object(mapgen, "cache_dir", return_value=path.parent),
+                patch.object(mapgen, "build_mesh", return_value=m) as build,
+            ):
+                self.assertIs(mapgen.mesh.__wrapped__(), m)
+                np.testing.assert_array_equal(mapgen.mesh.__wrapped__().triangles, m.triangles)
+                build.assert_called_once()
 
+    def test_saved_mesh_loads_with_the_same_arrays(self):
         m = small_mesh(80)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "mesh.npz"

@@ -192,17 +192,16 @@ class PolityHistory(DiseaseHistory):
         return list(groups.values()) + [[c] for c in alone]
 
     def settle(self, p):
-        """Rebuild a polity, and every group that breaks away from it."""
+        """Rebuild a polity and return the capitals of the groups that break away."""
         queue = [p]
+        breakaways = set()
         while queue:
             q = queue.pop()
             for group in self.rebuild(q):
                 self.make(group[0], group)
-                if len(group) > 1:
-                    queue.append(group[0])
-                else:
-                    self.parent[group[0]] = None
-                    self.children.pop(group[0], None)
+                queue.append(group[0])
+                breakaways.add(group[0])
+        return breakaways
 
     def subtree(self, c):
         out, stack = [], [c]
@@ -341,16 +340,10 @@ class PolityHistory(DiseaseHistory):
 
     def absorb(self, i, cells):
         """Polity i takes cells. The capital of any whole polity taken becomes a vassal seat."""
-        cells = list(cells)
-        whole = {
-            c
-            for c in cells
-            if self.pid.get(c) == c
-            and len(self.members_of.get(c, ())) >= 2
-            and self.members_of[c] <= set(cells)
-        }
+        cells = set(cells)
+        whole = {c for c in cells if self.pid.get(c) == c and self.members_of[c] <= cells}
         self.vassals.setdefault(i, set()).update(whole)
-        for c in cells:
+        for c in sorted(cells):
             if self.pid.get(c) in self.members_of:
                 self.members_of[self.pid[c]].discard(c)
             self.pid[c] = i
@@ -382,12 +375,16 @@ class PolityHistory(DiseaseHistory):
         if draw.random() >= p * math.exp(-BETA * DELTA * (1 - p)) * fi / self.total0[i]:
             return
         if fi >= SUBMIT_RATIO * fj:
-            places = sorted(self.members_of[j])
+            places = self.members_of[j].copy()
             self.absorb(i, places)
             self.members_of.pop(j, None)
-            self.settle(i)
-            self.event("submission", j, overlord=i, places=len(places))
-            self.totals(i)
+            breakaways = self.settle(i)
+            retained = places & self.members_of[i]
+            if retained:
+                kind = "submission" if j in retained else "territorial_submission"
+                self.event(kind, j, overlord=i, places=len(retained))
+            for q in {i, *breakaways}:
+                self.totals(q)
             return
         target = max(
             (b for b in border if self.pid[b] == j), key=lambda b: (self.total.get(b, 0.0), -b)
@@ -403,31 +400,31 @@ class PolityHistory(DiseaseHistory):
             else:
                 lost += self.battle(i, target, DELTA * p, struck)
                 break
-        taken = []
+        taken, changed = [], {i, j}
         if last is not None:
             taken = self.subtree(last) if last != j else sorted(self.members_of[j])
             self.absorb(i, taken)
             if last == j:
                 self.members_of.pop(j, None)
-            self.settle(i)
+            changed.update(self.settle(i))
             if j in self.members_of and self.pid.get(j) == j:
-                self.settle(j)
+                changed.update(self.settle(j))
         self.event(
             "war",
             j,
             attacker=i,
-            places_taken=len(taken),
-            annexed=last == j,
+            places_taken=sum(self.pid[c] == i for c in taken),
+            annexed=self.pid.get(j) == i,
             deaths=lost,
             struck=sorted(struck),
         )
-        for q in {i, j}:
+        for q in changed:
             if q in self.members_of and self.pid.get(q) == q and self.live(q):
                 self.totals(q)
 
     # Record
-    def capture(self, rows, flows, extracted, newly):
-        super().capture(rows, flows, extracted, newly)
+    def capture(self, rows, flows, mines, newly):
+        super().capture(rows, flows, mines, newly)
         snapshot = self.snapshots[-1]
         for row in snapshot["sites"]:
             if not row["abandoned"] and row["id"] in self.pid:

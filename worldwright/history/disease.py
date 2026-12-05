@@ -6,10 +6,10 @@ and the paths of migrants, raiders and refugees. Each link carries it with CONTA
 chance. Most epidemics are fevers and fluxes that kill few and leave no immunity. The
 rest are a pox whose survivors stay immune until their children replace them, and which
 is endemic, with nearly every adult immune, in any linked group of places large enough to
-sustain it. One great plague per history arrives at a linked port in a decade between
-GREAT_PLAGUE_YEARS, and smaller waves return over the following decades. Plague also
-passes between neighbours within NEAR_KM. The trials behind these rules are summarised in
-docs/research/record.md.
+sustain it. Immunity follows cohorts that move or found places. One great plague per
+history arrives at a linked port in a decade between GREAT_PLAGUE_YEARS, and smaller waves
+return over the following decades. Plague also passes between neighbours within NEAR_KM.
+The trials behind these rules are summarised in docs/research/record.md.
 """
 
 from collections import defaultdict
@@ -60,8 +60,13 @@ class DiseaseHistory(ConflictHistory):
         super().__init__(terrain)
 
     def found(self, cell, parent, people, provisions):
-        super().found(cell, parent, people, provisions)
-        self.immune[cell] = self.immune.get(parent, 0.0) if parent is not None else 0.0
+        site = super().found(cell, parent, people, provisions)
+        if parent is None:
+            self.immune[cell] = 0.0
+        return site
+
+    def household_shares(self):
+        return (*super().household_shares(), self.immune)
 
     def population(self, active, rows, neighbors, changes):
         for cell, site in active.items():
@@ -69,6 +74,7 @@ class DiseaseHistory(ConflictHistory):
                 lost = AGUE * site.households
                 site.households -= lost
                 self.fen_fever_deaths += lost
+                rows[cell]["disease_losses"] += lost
         super().population(active, rows, neighbors, changes)
 
     def links(self, active):
@@ -112,8 +118,20 @@ class DiseaseHistory(ConflictHistory):
 
     def base_provisions(self, active, environment, effects):
         adjacency = self.links(active)
+        waves_before = len(self.waves)
         effects = self.outbreaks(active, effects, adjacency)
-        return super().base_provisions(active, environment, effects)
+        events_before = len(self.ledger)
+        rows = super().base_provisions(active, environment, effects)
+        if len(self.waves) > waves_before and self.waves[-1]["entry"] is not None:
+            lost = sum(
+                event["details"]["households_lost"]
+                for event in self.ledger[events_before:]
+                if event["type"] == "shock_impact" and event["details"]["hazard"] == "plague"
+            )
+            self.waves[-1].update(
+                households_lost=lost, share=lost / sum(row["before"] for row in rows.values())
+            )
+        return rows
 
     def endemic(self, active, adjacency):
         """Every place in a linked group large enough to sustain the pox is mostly immune."""
@@ -195,12 +213,10 @@ class DiseaseHistory(ConflictHistory):
         weights = np.array([active[c].households for c in ports])
         entry = int(ports[int(draw.choice(len(ports), p=weights / weights.sum()))])
         shock = {"id": f"plague{len(self.waves) + 1}", "type": "plague", "year": self.year}
-        lost = 0.0
         infected = self.spread(entry, adjacency, wave["chance"], draw, near, wave["near"])
         for c in infected:
             loss = float(draw.uniform(*wave["loss"]))
             kept[c].append((shock, loss))
-            lost += active[c].households * loss
         self.waves.append(
             {
                 "year": self.year,
@@ -208,8 +224,6 @@ class DiseaseHistory(ConflictHistory):
                 "entry": entry,
                 "places": len(infected),
                 "of": len(active),
-                "households_lost": lost,
-                "share": lost / sum(s.households for s in active.values()),
             }
         )
 

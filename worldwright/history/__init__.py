@@ -9,7 +9,7 @@ from .disease import DiseaseHistory
 from .founding import ChoiceHistory, charge
 from .peoples import PeopleHistory
 from .polities import PolityHistory
-from .roads import road_spans
+from .roads import road_edge_spans, road_spans
 from .services import ServiceHistory
 from .view import history_view
 
@@ -25,6 +25,7 @@ __all__ = [
     "history_view",
     "load_history",
     "regional_history",
+    "road_edge_spans",
     "road_spans",
     "save_history",
 ]
@@ -36,6 +37,7 @@ def regional_history(seed, layers, hydro):
     terrain = Terrain(seed, layers, hydro)
     record = PolityHistory(terrain).run()
     record["roads"] = road_spans(record, terrain.size)
+    record["road_edges"] = road_edge_spans(record)
     record["geography"] = terrain.shared_record()
     return record
 

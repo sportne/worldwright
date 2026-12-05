@@ -1,7 +1,11 @@
 """Reduce a saved settlement history to what the atlas draws for each decade."""
 
+from collections import defaultdict
+from math import isclose
+
 from .core import WELL_HOUSEHOLDS
 from .founding import NEAR_LIMIT
+from .roads import GOODS, road_edge_spans
 
 STAGES = [
     {"name": "hamlet", "min_households": 0},
@@ -35,6 +39,7 @@ SITE_EVENTS = {
     "rebellion",
     "succession_crisis",
     "submission",
+    "territorial_submission",
 }
 POLITY_KINDS = ["chiefdom", "city-state", "kingdom", "empire"]
 POLITY_ROLES = {"place": 0, "seat": 1, "capital": 2, "vassal": 3}
@@ -53,15 +58,16 @@ def history_view(record):
     """Return per-decade series, routes and site events small enough to embed in the atlas."""
     years = [snapshot["year"] for snapshot in record["snapshots"]]
     choice = record.get("founding_choice", {})
-    # A resettled site is described by the departure that first founded it.
-    departures = {}
-    for decision in choice.get("decisions", []):
-        for d in decision["departures"]:
-            departures.setdefault(d["destination"], {**d, "year": decision["year"]})
-    routes = {route["id"]: route for route in record["routes"]}
-    routes.update({route["id"]: route for route in choice.get("expedition_routes", [])})
-    order = sorted(routes)
-    index = {key: i for i, key in enumerate(order)}
+    departures = {
+        (decision["year"], d["sponsor"], d["destination"]): d
+        for decision in choice.get("decisions", [])
+        for d in decision["departures"]
+    }
+    trade = sorted(record["routes"], key=lambda route: route["id"])
+    expeditions = sorted(choice.get("expedition_routes", []), key=lambda route: route["id"])
+    routes = trade + expeditions
+    trade_index = {route["id"]: i for i, route in enumerate(trade)}
+    expedition_index = {route["id"]: i for i, route in enumerate(expeditions, len(trade))}
 
     # Households leaving a seized or fleeing place may found a refuge that decade.
     flights = {}
@@ -74,8 +80,8 @@ def history_view(record):
     position = {}
     for entry in record["sites"]:
         cell = entry["id"]
-        departure = departures.get(cell)
         site = {"id": cell, "founded": entry["founded"], "parent": entry["parent"]}
+        departure = departures.get((site["founded"], site["parent"], cell))
         if entry["kind"] != "open":
             site["kind"] = entry["kind"]
         if entry["kind"] == "well":
@@ -96,18 +102,32 @@ def history_view(record):
         elif departure.get("band") == "drift":
             # Survivors of a vessel that went astray on this trade route.
             site["cause"] = "drift landing"
-            site["island"] = True
+            site["by_boat"] = True
             site["survivors"] = departure["households_before"] - departure["households_after"]
-            if departure["route"] in index:
-                site["journey"] = index[departure["route"]]
+            if departure["route"] in trade_index:
+                site["journey"] = trade_index[departure["route"]]
         else:
             longer = departure["cost"] > NEAR_LIMIT
             site["cause"] = "longer expedition" if longer else "nearby daughter village"
             site["journey_cost"] = departure["cost"]
+            key = departure.get("route")
+            if key is None and (longer or departure["island"]):
+                # Older histories keyed these paths only by the pair of places.
+                a, b = sorted((cell, departure["sponsor"]))
+                key = f"{a}-{b}"
+            if key in expedition_index:
+                journey = expedition_index[key]
+                route = routes[journey]
+                # A legacy entry may have been overwritten by a journey in the opposite direction.
+                if (route["a"], route["b"]) == (departure["sponsor"], cell) and isclose(
+                    route["cost"], departure["cost"]
+                ):
+                    site["journey"] = journey
+                    site["by_boat"] = bool(route["boat"])
+        if departure is not None:
             site["island"] = departure["island"]
-            key = f"{min(cell, departure['sponsor'])}-{max(cell, departure['sponsor'])}"
-            if key in index and (longer or departure["island"]):
-                site["journey"] = index[key]
+            if "landmass" in departure:
+                site["landmass"] = departure["landmass"]
         site.update(
             {name: [] for name in SERIES},
             roles=[],
@@ -120,7 +140,10 @@ def history_view(record):
         sites.append(site)
 
     active, polities = [], []
+    worked = defaultdict(list)
     for snapshot in record["snapshots"]:
+        for deposit, miner in snapshot.get("mines", []):
+            worked[deposit].append([snapshot["year"], miner])
         present = set()
         for row in snapshot["sites"]:
             site = sites[position[row["id"]]]
@@ -145,10 +168,9 @@ def history_view(record):
         active.append(
             sorted(
                 {
-                    index[flow["id"]]
+                    trade_index[flow["id"]]
                     for flow in snapshot["routes"]
-                    if flow["id"] in index
-                    and any(flow.get(good, 0.0) > 0 for good in ("food", "ore", "fuel", "metal"))
+                    if flow["id"] in trade_index and any(flow.get(good, 0.0) > 0 for good in GOODS)
                 }
             )
         )
@@ -158,8 +180,12 @@ def history_view(record):
         if e["type"] in SITE_EVENTS and "site" in e
     ]
     geography = record.get("geography", {})
+    roads = record.get("roads", [])
+    edges = record.get("road_edges")
+    if edges is None:
+        edges = road_edge_spans(record) if roads else []
     return {
-        "version": 3,
+        "version": 4,
         "kind": "living",
         "years": years,
         "stages": STAGES,
@@ -167,23 +193,24 @@ def history_view(record):
         "sites": sites,
         "routes": [
             {
-                key: routes[k][key]
+                key: route[key]
                 for key in ("id", "a", "b", "cost", "path", "boat", "transfers", "crossings")
             }
-            for k in order
+            for route in routes
         ],
         "active_routes": active,
-        "roads": record.get("roads", []),
+        "roads": roads,
+        "road_edges": edges,
         "events": events,
-        "deposits": deposits(record["events"], geography.get("deposits", [])),
+        "deposits": deposits(record["events"], geography.get("deposits", []), worked),
         "peoples": record["peoples"],
         "polity_kinds": POLITY_KINDS,
         "polities": polities,
     }
 
 
-def deposits(events, occurrences):
-    """Known deposits, with the year a hidden one was found and deep workings opened."""
+def deposits(events, occurrences, worked):
+    """Known deposits, with dates of discoveries, deep workings and extraction."""
     found = {
         e["details"]["deposit"]: (e["year"], e["details"]["finder"])
         for e in events
@@ -195,13 +222,16 @@ def deposits(events, occurrences):
     shown = []
     for d in occurrences:
         cell = d["cell"]
-        if d["hidden"] and cell not in found:
+        hidden = d.get("hidden", False)
+        if hidden and cell not in found:
             continue
         item = {"cell": cell, "mineral": d["mineral"]}
-        if d["hidden"]:
+        if hidden:
             item["found"], item["finder"] = found[cell]
         if cell in deep:
             item["deep"] = deep[cell]
+        if cell in worked:
+            item["worked"] = worked[cell]
         shown.append(item)
     return shown
 
@@ -225,7 +255,7 @@ def brief(event):
         return {"attacker": details.get("attacker"), "taken": details.get("places_taken")}
     if event["type"] == "rebellion":
         return {"polity": details.get("polity"), "succeeded": details.get("succeeded")}
-    if event["type"] == "submission":
+    if event["type"] in ("submission", "territorial_submission"):
         return {"overlord": details.get("overlord"), "places": details.get("places")}
     if event["type"] == "succession_crisis":
         return {"lost": len(details.get("broke_away", []))}

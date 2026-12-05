@@ -108,7 +108,7 @@ def decision(households, net_food, stores, sites, routes, island=(), heard_of=()
     rows = {0: {"inundated": False, "jobs": households, "net_food": net_food}}
     environment = dict.fromkeys(sites, 1.0)
     choice, sponsors, _ = history.options({0: history.people[0]}, rows, environment, occupied=(0,))
-    return history.allocate(choice), sponsors[0]
+    return history.allocate(choice, rows, environment), sponsors[0]
 
 
 class FoundingChoiceTests(unittest.TestCase):
@@ -124,7 +124,14 @@ class FoundingChoiceTests(unittest.TestCase):
         self.assertEqual(picked, [(0, 20, 20.0)])
         self.assertEqual(record["best_longer"]["destination"], 9050)
 
-    def test_island_wins_only_when_nothing_nearer_qualifies(self):
+    def test_farther_site_with_a_higher_score_beats_a_qualifying_nearer_site(self):
+        sites = {20: 13.1, 9050: 34.0}
+        routes = {0: {20: 50.0, 9050: 60.0}}
+        picked, record = decision(40, 40, 30, sites, routes, heard_of=(9050,))
+        self.assertEqual(picked, [(0, 9050, 60.0)])
+        self.assertEqual(record["best_nearby"]["destination"], 20)
+
+    def test_known_island_can_win(self):
         sites = {9050: 16.0}
         routes = {0: {9050: 127.0}}
         picked, record = decision(40, 40, 30, sites, routes, island=(9050,), heard_of=(9050,))
@@ -151,33 +158,43 @@ class FoundingChoiceTests(unittest.TestCase):
 
 
 class DriftLandingTests(unittest.TestCase):
-    def test_survivors_settle_the_nearest_free_island_beside_a_boat_route(self):
+    def test_survivors_can_resettle_the_nearest_island_after_the_cooldown(self):
         # Island sites 10 and 15 km from the boat leg along row 50; another lies 40 km away.
         boat = [50 * WIDTH + x for x in range(30, 41)]
-        sites = {60 * WIDTH + 35: 20.0, 65 * WIDTH + 35: 20.0, 90 * WIDTH + 35: 20.0, 0: 0.0}
+        nearest, next_nearest = 60 * WIDTH + 35, 65 * WIDTH + 35
+        sites = {nearest: 20.0, next_nearest: 20.0, 90 * WIDTH + 35: 20.0, 0: 0.0}
         terrain = Grid(sites, {})
         terrain.routes = {(0, 5): {"id": "0-5", "boat": boat, "cost": 40.0}}
         history = ChoiceHistory.__new__(ChoiceHistory)
         history.terrain = terrain
         history.people = {0: Settlement(0, 0, None, 60, 30)}
         history.claims, history.ledger, history.heard = set(), [], {}
-        history.first, history.resettlements, history.starters = {}, {}, {}
+        history.first, history.resettlements, history.starters = {nearest: (0, None)}, {}, {}
         history.main = 1
         history.land = np.ones(WIDTH * WIDTH, int)
-        history.land[[60 * WIDTH + 35, 65 * WIDTH + 35, 90 * WIDTH + 35]] = 2
-        history._taken = history._blocked = np.zeros(WIDTH * WIDTH, dtype=bool)
+        history.land[[nearest, next_nearest, 90 * WIDTH + 35]] = 2
         history.decade_flows = {(0, 5): {"food": 3.0}}
         history.year = next(
             y for y in range(10, 10**6, 10) if rng(terrain.seed, "drift", y, 0, 5).random() < 0.005
         )
+        old = Settlement(nearest, 0, None, 0, 0, abandoned=True)
+        history.people[nearest] = old
+        old.abandoned_in = history.year - RESETTLE_YEARS + 1
+        environment = dict.fromkeys(sites, 1.0)
+        history._taken, history._blocked = history.availability((0,))
+        self.assertEqual(history.drift_site(boat, [], environment, 30), next_nearest)
+        old.abandoned_in -= 1
+        history._taken, history._blocked = history.availability((0,))
         rows = {0: {"founders_out": 0.0, "foundation_cost": 0.0}}
-        landed = history.drift_landings(rows, [], dict.fromkeys(sites, 1.0))
-        self.assertEqual([d["destination"] for d in landed], [60 * WIDTH + 35])
+        landed = history.drift_landings(rows, [], environment)
+        self.assertEqual([d["destination"] for d in landed], [nearest])
         survivors = 60 - history.people[0].households
         self.assertTrue(3 <= survivors <= 8)
         self.assertEqual(landed[0]["landing_provisions"], survivors)
         self.assertEqual(history.ledger[-1]["details"]["cause"], "drift landing")
-        self.assertEqual(history.heard, {0: {60 * WIDTH + 35}})
+        self.assertEqual(history.heard, {0: {nearest}})
+        self.assertEqual(history.resettlements, {nearest: [{"year": history.year, "parent": 0}]})
+        self.assertFalse(history.people[nearest].abandoned)
 
 
 class IslandNewsTests(unittest.TestCase):
@@ -232,6 +249,43 @@ class OverlandScoutTests(unittest.TestCase):
         history.scout({0: Settlement(0, 0, None, 27, 30)}, environment, occupied=(0, 7050))
         self.assertEqual(len(history.scouting), 1)  # too small to scout
 
+    def test_a_scouts_isolated_discovery_is_a_founding_option(self):
+        destination = 9050
+        terrain = Grid({0: 0.0, destination: 20.0}, {})
+        graph = csr_matrix([[0.0, 100.0], [100.0, 0.0]])
+        inputs = (
+            graph,
+            {},
+            terrain.cells,
+            terrain.size,
+            [],
+            171,
+            90,
+            terrain.cells,
+            np.array([[0, 1], [-1, -1]]),
+            np.array([], dtype=int),
+        )
+        terrain.far = {c: searches.search(inputs, c)[1] for c in (0, destination)}
+        self.assertEqual(terrain.far[destination][0].tolist(), [0])
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.terrain, history.ledger, history.scouting = terrain, [], []
+        history.people = {0: Settlement(0, 0, None, 40, 30)}
+        history.claims, history.partners, history.heard, history.near = set(), {}, {}, {}
+        history.used, history.service_routes_used, history.reach = set(), set(), {}
+        history.main, history.land = 1, np.ones(terrain.size, int)
+        history.year = next(
+            y
+            for y in range(100, 10**6, 10)
+            if rng(terrain.seed, "scout", y, 0).random() < SCOUT_CHANCE
+            and rng(terrain.seed, "founding", y, 0, destination).uniform(0.65, 1.35) >= DRAW_PASS
+        )
+        rows = {0: {"inundated": False, "jobs": 40, "net_food": 40}}
+        environment = dict.fromkeys(terrain.cells, 1.0)
+        self.assertEqual(history.known(0)[0].tolist(), [])
+        history.scout(history.people, environment, occupied=(0,))
+        choice, _, _ = history.options(history.people, rows, environment, occupied=(0,))
+        self.assertEqual(history.allocate(choice, rows, environment), [(0, destination, 100.0)])
+
 
 class PioneerAndWellTests(unittest.TestCase):
     def founding(self, kind, sponsor_stores, start=(1, 2, 3, 4), parent=0):
@@ -270,6 +324,103 @@ class PioneerAndWellTests(unittest.TestCase):
         self.assertAlmostEqual(details["setup_cost"], CLEAR_WOODLAND)
         self.assertEqual((sponsor.stocks, details["setup_paid_by_sponsor"]), (30.0, 0.0))
         self.assertAlmostEqual(site.stocks, COHORT - CLEAR_WOODLAND)
+
+    def test_founders_only_clear_fields_they_can_pay_for(self):
+        site, _, details = self.founding("open", 0.0, parent=None)
+        self.assertEqual(site.fields, [1, 3, 4])
+        self.assertAlmostEqual(details["setup_cost"], CLEAR_WOODLAND)
+        self.assertAlmostEqual(details["setup_paid_by_settlers"], CLEAR_WOODLAND)
+        self.assertAlmostEqual(site.stocks, COHORT - CLEAR_WOODLAND)
+
+    def test_funded_well_needs_enough_provisions_left_after_travel(self):
+        cell = 9050
+        cost = 90.4
+        terrain = Grid({0: 0.0, cell: 20.0}, {})
+        terrain.trace = lambda a, b, _: {"path": [a, b], "boat": []}
+        terrain.far = {cell: (np.array([0]), np.array([cost]))}
+        terrain.candidates[cell] = Candidate(cell, (1, 2), (1, 2), {}, {cell: 20.0}, (), 20, "well")
+        terrain.timber[[1, 2]] = True
+        sponsor = Settlement(0, 0, None, 40, charge(cost))
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.terrain, history.ledger, history.scouting = terrain, [], []
+        history.people = {0: sponsor}
+        history.claims, history.partners, history.heard, history.near = set(), {}, {}, {}
+        history.heard[0] = {cell}
+        history.first, history.resettlements, history.starters = {0: (0, None)}, {}, {}
+        history.used, history.service_routes_used, history.decade_flows = set(), set(), {}
+        history.voyages, history.decisions = [], []
+        history.expedition_routes = {}
+        history.main, history.land = 1, np.ones(terrain.size, int)
+        history.island_sites = np.array([], dtype=int)
+        history.reach = {0: history.reach_arrays({cell: cost})}
+        history.year = next(
+            y
+            for y in range(100, 10000, 10)
+            if rng(terrain.seed, "founding", y, 0, cell).uniform(0.65, 1.35) >= DRAW_PASS
+        )
+        rows = {0: dict.fromkeys(("founders_out", "foundation_cost", "food_spoiled"), 0.0)}
+        rows[0].update(inundated=False, jobs=40, net_food=40)
+        environment = dict.fromkeys(terrain.cells, 1.0)
+        active = {0: sponsor}
+
+        self.assertEqual(history.new_settlements(active, rows, environment), [])
+        self.assertEqual(
+            history.decisions[-1]["sponsors"][0]["rejections"], {"cannot fund site setup": 1}
+        )
+        self.assertEqual((sponsor.households, sponsor.stocks), (40, charge(cost)))
+        self.assertEqual(history.claims, set())
+
+        setup = WELL_COST + 2 * CLEAR_WOODLAND
+        sponsor.stocks = charge(cost) + setup - COHORT
+        self.assertEqual(history.new_settlements(active, rows, environment), [cell])
+        first_route = history.decisions[-1]["departures"][0]["route"]
+        first = history.people[cell]
+        self.assertEqual(first.fields, [1, 2])
+        self.assertEqual(first.stocks, 0)
+        self.assertAlmostEqual(sponsor.stocks, 0)
+
+        first.abandoned, first.abandoned_in = True, history.year + 10
+        history.claims.difference_update(first.fields)
+        sponsor.households, sponsor.stocks = 40, charge(cost) + setup + 25
+        rows[0]["foundation_cost"] = 0.0
+        history.year = next(
+            y
+            for y in range(history.year + 30, 10000, 10)
+            if rng(terrain.seed, "founding", y, 0, cell).uniform(0.65, 1.35) >= DRAW_PASS
+        )
+        self.assertEqual(history.new_settlements(active, rows, environment), [cell])
+        details = history.ledger[-1]["details"]
+        self.assertAlmostEqual(details["setup_paid_by_sponsor"], setup)
+        self.assertAlmostEqual(details["setup_paid_by_settlers"], 0.0)
+        self.assertAlmostEqual(rows[0]["foundation_cost"], charge(cost) + setup)
+        self.assertAlmostEqual(rows[0]["food_spoiled"], 25 - 0.64 * (40 - COHORT))
+        self.assertEqual(history.people[cell].stocks, COHORT)
+        second_route = history.decisions[-1]["departures"][0]["route"]
+        self.assertEqual(details["route"], second_route)
+        self.assertNotEqual(first_route, second_route)
+        history.collect({})
+        self.assertEqual(
+            {route["id"] for route in history.expedition_routes.values()},
+            {first_route, second_route},
+        )
+
+    def test_allocation_rechecks_setup_cost_after_a_shared_field_is_claimed(self):
+        first, second = 9050, 9058
+        terrain = Grid({first: 20.0, second: 20.0}, {})
+        terrain.candidates[first] = Candidate(first, (1,), (1,), {}, {first: 20.0}, (), 20)
+        fields = (1, 2, 3, 4)
+        terrain.candidates[second] = Candidate(
+            second, fields, fields, {}, {second: 20.0}, (), 20, "well"
+        )
+        terrain.timber[4] = True
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.terrain, history.claims = terrain, set()
+        history.people = {0: Settlement(0, 0, None, 40, 30), 20: Settlement(20, 0, None, 40, 14)}
+        proposals = [(-1.0, 0, first, 50), (-0.9, 20, second, 50)]
+        rows = {0: {"net_food": 40}, 20: {"net_food": 40}}
+        environment = dict.fromkeys(terrain.cells, 1.0)
+        self.assertEqual(history.allocate(proposals[1:], rows, environment), [(20, second, 50)])
+        self.assertEqual(history.allocate(proposals, rows, environment), [(0, first, 50)])
 
     def test_a_well_village_sends_households_beyond_the_well_limit_away(self):
         terrain = Grid({}, {})
@@ -707,7 +858,7 @@ def tiny_record():
             {"id": 0, "founded": 0, "parent": None, "kind": "open"},
             {"id": 9050, "founded": 10, "parent": 0, "kind": "open"},
         ],
-        "routes": [],
+        "routes": [{**route, "path": [0, 2, 9050], "boat": [2], "transfers": [[0, 2], [2, 9050]]}],
         "snapshots": [
             {"year": 0, "sites": [row(0, 12)], "routes": [], "polities": []},
             {
@@ -715,6 +866,7 @@ def tiny_record():
                 "sites": [row(0, 30, market=True), row(9050, 8)],
                 "routes": [{"id": "0-9050", "from": 0, "to": 9050, "food": 1.0}],
                 "polities": [],
+                "mines": [[5, 0]],
             },
         ],
         "peoples": [],
@@ -736,7 +888,7 @@ def tiny_record():
         },
         "geography": {
             "deposits": [
-                {"cell": 5, "mineral": "copper", "stock": 1.0, "hidden": False},
+                {"cell": 5, "mineral": "copper", "stock": 1.0},
                 {"cell": 6, "mineral": "bog iron", "stock": 1.0, "hidden": True},
                 {"cell": 7, "mineral": "copper", "stock": 1.0, "hidden": True},
             ]
@@ -756,11 +908,13 @@ class HistoryViewTests(unittest.TestCase):
         self.assertTrue(island["island"])
         self.assertEqual(view["routes"][island["journey"]]["id"], "0-9050")
         self.assertEqual(view["active_routes"], [[], [0]])
+        self.assertEqual(view["routes"][0]["path"], [0, 2, 9050])
+        self.assertEqual(view["routes"][island["journey"]]["path"], [0, 1, 9050])
         # A hidden deposit appears once found; one never found stays off the atlas.
         self.assertEqual(
             view["deposits"],
             [
-                {"cell": 5, "mineral": "copper", "deep": 10},
+                {"cell": 5, "mineral": "copper", "deep": 10, "worked": [[10, 0]]},
                 {"cell": 6, "mineral": "bog iron", "found": 10, "finder": 0},
             ],
         )

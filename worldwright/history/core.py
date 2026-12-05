@@ -83,6 +83,11 @@ def clipped(value, lower, upper):
     return max(lower, min(upper, value))
 
 
+def covers_setup(provisions, cost):
+    """Allow for roundoff when provisions are split between sponsor and settlers."""
+    return cost - provisions <= 1e-9
+
+
 @dataclass(frozen=True)
 class Candidate:
     """A potential settlement site.
@@ -576,16 +581,47 @@ class History:
             item["route"] = route
         self.ledger.append(item)
 
+    def minimum_site_setup_cost(self, cell):
+        return WELL_COST if self.terrain.candidates[cell].kind == "well" else 0.0
+
+    def starter_setup(self, cell, *, claims=None, budget=float("inf")):
+        """Plan the well, if needed, and the best available fields the group can open."""
+        candidate = self.terrain.candidates[cell]
+        if claims is None:
+            claims = self.claims
+        fields = []
+        cost = self.minimum_site_setup_cost(cell)
+        for field_cell in candidate.start_fields:
+            if field_cell in claims:
+                continue
+            field_cost = CLEAR_WOODLAND if self.terrain.timber[field_cell] else 0.0
+            if covers_setup(budget, cost + field_cost):
+                fields.append(field_cell)
+                cost += field_cost
+                if len(fields) == START_FIELDS:
+                    break
+        return fields, cost
+
     def found(self, cell, parent, people, provisions):
         candidate = self.terrain.candidates[cell]
-        fields = [c for c in candidate.start_fields if c not in self.claims][:START_FIELDS]
+        sponsor = self.people[parent] if parent is not None else None
+        sponsor_funds = max(0.0, sponsor.stocks) if sponsor is not None else 0.0
+        budget = sponsor_funds + provisions
+        if not covers_setup(budget, self.minimum_site_setup_cost(cell)):
+            raise ValueError(f"Founders at site {cell} cannot pay for a well")
+        fields, cost = self.starter_setup(cell, budget=budget)
+        # Pay for the well and wooded fields with sponsor stores first and landing supplies second.
+        paid = min(cost, sponsor_funds)
+        if sponsor is not None:
+            sponsor.stocks -= paid
+        settler_paid = min(provisions, cost - paid)
         self.claims.update(fields)
         site = Settlement(
             cell,
             self.year,
             parent,
             people,
-            provisions,
+            provisions - settler_paid,
             fields,
             fuel=3.2 * len(candidate.woodland),
             previous_households=people,
@@ -597,18 +633,12 @@ class History:
             self.first[cell] = (self.year, parent)
         self.people[cell] = site
         details = {}
-        # Settlers clear wooded first fields and dig any well on arrival. A sponsor pays
-        # first; any shortfall comes from the settlers' own provisions.
-        cost = CLEAR_WOODLAND * sum(bool(self.terrain.timber[f]) for f in fields)
-        cost += WELL_COST if candidate.kind == "well" else 0.0
         if cost:
-            paid = 0.0
-            if parent is not None:
-                sponsor = self.people[parent]
-                paid = min(cost, max(0.0, sponsor.stocks))
-                sponsor.stocks -= paid
-            site.stocks = max(0.0, site.stocks - (cost - paid))
-            details = {"setup_cost": cost, "setup_paid_by_sponsor": paid}
+            details = {
+                "setup_cost": cost,
+                "setup_paid_by_sponsor": paid,
+                "setup_paid_by_settlers": settler_paid,
+            }
         self.event(
             "settlement_founded",
             cell,
@@ -816,6 +846,7 @@ class History:
 
     def industry(self, active, rows, neighbors, capacity, flows, extracted):
         extractors = {}
+        worked = {}
         # Each finite deposit is worked by at most one accessible settlement per step.
         licensees = {}
         for a in active:
@@ -963,6 +994,7 @@ class History:
                     demand[buyer] -= amount
                     work_remaining -= amount
                     extracted[deposit] += amount
+                    worked[deposit] = ore_site
                     rows[ore_site]["ore"] += amount
                     rows[ore_site]["mining"] += amount / ore_yield
                     rows[ore_site]["hauling"] += amount * (ore_effort - 1 / ore_yield)
@@ -988,6 +1020,7 @@ class History:
                 ore_options[:] = [o for o in ore_options if o not in spent_ores]
             if spent_fuels:
                 providers[:] = [p for p in providers if p[0] not in spent_fuels]
+        return worked
 
     def provisions_trade(self, active, rows, neighbors, capacity, flows):
         peers = defaultdict(dict)
@@ -1079,8 +1112,12 @@ class History:
         """Household work in local services this decade."""
         return row["local"]
 
+    def mix_arrivals(self, arrivals):
+        """Update household attributes after a batch of arrivals has joined its destinations."""
+
     def population(self, active, rows, neighbors, changes):
         capacity = {}
+        arrivals = defaultdict(list)
         # Households a site can house this decade: fewer while flooded, and at most
         # WELL_HOUSEHOLDS where a well is the only water.
         housing_limit, water_bound = {}, set()
@@ -1143,6 +1180,7 @@ class History:
                 excess -= move
                 row["migration_out"] += move
                 rows[destination]["migration_in"] += move
+                arrivals[destination].append((cell, move))
                 self.event(
                     "migration",
                     cell,
@@ -1189,6 +1227,9 @@ class History:
             if cell in changes:
                 site.fields.append(changes[cell])
             site.weak = site.weak + 1 if site.households < MIN_VIABLE_HOUSEHOLDS else 0
+        # Ordinary departures are simultaneous. Households leaving an abandoned place
+        # below include the arrivals already received in this decade.
+        self.mix_arrivals(arrivals)
         for cell, site in active.items():
             if site.weak >= 2:
                 row = rows[cell]
@@ -1207,6 +1248,7 @@ class History:
                     # The remaining group leaves with its own provisions. Relocations
                     # scheduled later in the step see the updated capacity.
                     receiver.households += move
+                    self.mix_arrivals({destination: [(cell, move)]})
                     row["migration_out"] += move
                     rows[destination]["migration_in"] += move
                     self.event(
@@ -1343,7 +1385,7 @@ class History:
                 setattr(site, name, value)
         row["suppliers"] = suppliers
 
-    def capture(self, rows, flows, extracted, newly):
+    def capture(self, rows, flows, mines, newly):
         snapshots = []
         for cell, site in sorted(self.people.items()):
             row = rows.get(cell, {})
@@ -1379,7 +1421,14 @@ class History:
             }
             for a, b in sorted(flows)
         ]
-        self.snapshots.append({"year": self.year, "sites": snapshots, "routes": route_rows})
+        self.snapshots.append(
+            {
+                "year": self.year,
+                "sites": snapshots,
+                "routes": route_rows,
+                "mines": [[deposit, place] for deposit, place in sorted(mines.items())],
+            }
+        )
 
     def run(self):
         self.terrain.prepare_searches(first=self.terrain.founders)
@@ -1410,7 +1459,7 @@ class History:
             flows = defaultdict(lambda: defaultdict(float))
             extracted = defaultdict(float)
             rows = self.base_provisions(active, environmental, effects)
-            self.industry(active, rows, neighbors, capacity, flows, extracted)
+            mines = self.industry(active, rows, neighbors, capacity, flows, extracted)
             peers = self.provisions_trade(active, rows, neighbors, capacity, flows)
             changes = self.expand_fields(active, rows)
             self.population(active, rows, neighbors, changes)
@@ -1426,7 +1475,7 @@ class History:
             newly = self.new_settlements(active, rows, environmental)
             for cell, site in active.items():
                 self.roles(cell, site, rows[cell], peers[cell])
-            self.capture(rows, flows, extracted, set(newly))
+            self.capture(rows, flows, mines, set(newly))
             self.ore_changes()
         return {
             "schema": 3,

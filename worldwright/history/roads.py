@@ -1,11 +1,6 @@
-"""Roads recorded from the traffic of a finished history.
+"""Land cells and links worn by the traffic of a finished history."""
 
-Every WINDOW decades, each land cell on the path of a route that carried goods counts the food,
-ore, fuel and metal that passed along it. A cell that averaged at least BUILD units a decade
-becomes a road; a road that averaged under DECAY a decade over the last two windows goes back
-to track. Boat legs are never roads. Roads are a record of traffic: they change no travel cost,
-so the history is the same with or without them.
-"""
+from itertools import pairwise
 
 import numpy as np
 
@@ -22,6 +17,30 @@ def road_spans(record, size):
     for route in record["routes"]:
         boat = set(route["boat"])
         walking[route["id"]] = np.array([c for c in route["path"] if c not in boat], dtype=np.int64)
+    return traffic_spans(record, walking, size)
+
+
+def walking_edges(route):
+    """Unoriented path segments, including river crossings and excluding boat approaches."""
+    boat = set(route["boat"])
+    return [tuple(sorted((a, b))) for a, b in pairwise(route["path"]) if not ({a, b} & boat)]
+
+
+def road_edge_spans(record):
+    """Each worn link as [cell, next cell, year built, year reverted to track or None]."""
+    paths = {route["id"]: walking_edges(route) for route in record["routes"]}
+    edges = sorted({edge for path in paths.values() for edge in path})
+    index = {edge: i for i, edge in enumerate(edges)}
+    walking = {
+        key: np.array([index[edge] for edge in path], dtype=np.int64) for key, path in paths.items()
+    }
+    return [
+        [*edges[i], built, ended] for i, built, ended in traffic_spans(record, walking, len(edges))
+    ]
+
+
+def traffic_spans(record, walking, size):
+    """Accumulate cargo over five decades to build roads and ten decades to retire them."""
     traffic, windows = np.zeros(size), []
     road, built, spans = np.zeros(size, bool), {}, []
     for snapshot in record["snapshots"]:
@@ -30,7 +49,8 @@ def road_spans(record, size):
             moved = sum(flow.get(good, 0.0) for good in GOODS)
             volume[flow["id"]] = volume.get(flow["id"], 0.0) + moved
         for key, moved in volume.items():
-            np.add.at(traffic, walking[key], moved)
+            if moved > 0:
+                np.add.at(traffic, walking[key], moved)
         year = snapshot["year"]
         if not year or year % (10 * WINDOW):
             continue

@@ -12,6 +12,8 @@ Nothing here changes a decision. The trials behind these rules are summarised in
 docs/research/record.md.
 """
 
+from copy import copy
+
 import numpy as np
 from scipy.sparse import csr_matrix
 
@@ -70,14 +72,36 @@ class PeopleHistory(ChoiceHistory):
         super().__init__(terrain)
 
     def found(self, cell, parent, people, provisions):
+        site = super().found(cell, parent, people, provisions)
         if parent is None:
             start = np.zeros(self.peoples)
             start[self.terrain.founders.index(cell)] = 1.0
             self.descent[cell], self.identity[cell] = start, start.copy()
         else:
-            self.descent[cell] = self.descent[parent].copy()
-            self.identity[cell] = self.identity[parent].copy()
-        return super().found(cell, parent, people, provisions)
+            self.inherit_households(cell, parent)
+        return site
+
+    def household_shares(self):
+        return self.descent, self.identity
+
+    def inherit_households(self, cell, source):
+        """Copy the shares of a cohort that becomes the entire population of a place."""
+        for shares in self.household_shares():
+            shares[cell] = copy(shares[source])
+
+    def mix_arrivals(self, arrivals):
+        for shares in self.household_shares():
+            # Compute all changes before updating any sources in a simultaneous batch.
+            shares.update(
+                {
+                    cell: blend(
+                        shares[cell],
+                        self.people[cell].households,
+                        [(size, shares[source]) for source, size in incoming],
+                    )
+                    for cell, incoming in arrivals.items()
+                }
+            )
 
     def new_people(self, cell, fled_from):
         """Start a people at a refuge founded by households from fled_from. Returns its id."""
@@ -99,24 +123,7 @@ class PeopleHistory(ChoiceHistory):
         return k
 
     def population(self, active, rows, neighbors, changes):
-        before = {c: (self.descent[c].copy(), self.identity[c].copy()) for c in active}
-        start = len(self.ledger)
         super().population(active, rows, neighbors, changes)
-        arriving = {}
-        for item in self.ledger[start:]:
-            if item["type"] == "migration":
-                destination = item["details"]["destination"]
-                arriving.setdefault(destination, []).append(
-                    (item["details"]["households"], before[item["site"]])
-                )
-        for cell, arrivals in arriving.items():
-            households = self.people[cell].households
-            self.descent[cell] = blend(
-                before[cell][0], households, [(m, s[0]) for m, s in arrivals]
-            )
-            self.identity[cell] = blend(
-                before[cell][1], households, [(m, s[1]) for m, s in arrivals]
-            )
         self.marry(active, neighbors)
 
     def marry(self, active, neighbors):
@@ -145,8 +152,8 @@ class PeopleHistory(ChoiceHistory):
         for k, cell in enumerate(live):
             self.descent[cell], self.identity[cell] = descent[k], identity[k]
 
-    def capture(self, rows, flows, extracted, newly):
-        super().capture(rows, flows, extracted, newly)
+    def capture(self, rows, flows, mines, newly):
+        super().capture(rows, flows, mines, newly)
         for row in self.snapshots[-1]["sites"]:
             if not row["abandoned"]:
                 row["descent"] = [round(v, 4) for v in self.descent[row["id"]].tolist()]

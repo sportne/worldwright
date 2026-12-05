@@ -18,6 +18,7 @@ import os
 import tempfile
 from functools import cache
 from pathlib import Path
+from zipfile import BadZipFile
 
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -282,7 +283,7 @@ class Mesh:
     @classmethod
     def load(cls, path):
         m = cls.__new__(cls)
-        with np.load(path, allow_pickle=False) as saved:
+        with path.open("rb") as stream, np.load(stream, allow_pickle=False) as saved:
             for name in CACHED:
                 setattr(m, name, saved[name])
             m.exterior = int(saved["exterior"])
@@ -307,7 +308,7 @@ def mesh():
     if path.is_file():
         try:
             return Mesh.load(path)
-        except (OSError, KeyError, ValueError):
+        except (OSError, KeyError, ValueError, BadZipFile, EOFError):
             pass
     m = build_mesh()
     try:
@@ -329,6 +330,19 @@ def build_mesh():
     return Mesh(points, len(outer), peak_range)
 
 
+def sample_constraints(centroids, constraints):
+    """Bilinearly sample the land-shape grid, extending its boundary outside the map."""
+    rows, cols = constraints.shape
+    x = np.clip(centroids[:, 0] / EXTENT * (cols - 1), 0, cols - 1)
+    y = np.clip(centroids[:, 1] / EXTENT * (rows - 1), 0, rows - 1)
+    xi, yi = x.astype(int), y.astype(int)
+    xj, yj = np.minimum(xi + 1, cols - 1), np.minimum(yi + 1, rows - 1)
+    xf, yf = x - xi, y - yi
+    top = constraints[yi, xi] * (1 - xf) + constraints[yi, xj] * xf
+    bottom = constraints[yj, xi] * (1 - xf) + constraints[yj, xj] * xf
+    return top * (1 - yf) + bottom * yf
+
+
 def triangle_elevation(m, seed, constraints):
     noise = simplex2(rand_float(seed))
     nx, ny = (m.centroids[:, 0] - 500) / 500, (m.centroids[:, 1] - 500) / 500
@@ -338,14 +352,7 @@ def triangle_elevation(m, seed, constraints):
     n4 = noise(16 * nx + 15, 16 * ny + 15)
     n5 = noise(32 * nx + 31, 32 * ny + 31)
     n6 = noise(64 * nx + 67, 64 * ny + 67)
-    size = constraints.shape[0]
-    x = np.clip(m.centroids[:, 0] / EXTENT * (size - 1), 0, size - 2)
-    y = np.clip(m.centroids[:, 1] / EXTENT * (size - 1), 0, size - 2)
-    xi, yi = np.floor(x).astype(int), np.floor(y).astype(int)
-    xf, yf = x - xi, y - yi
-    c = constraints.astype(float)
-    e = (c[yi, xi] * (1 - xf) + c[yi, xi + 1] * xf) * (1 - yf)
-    e += (c[yi + 1, xi] * (1 - xf) + c[yi + 1, xi + 1] * xf) * yf
+    e = sample_constraints(m.centroids, constraints)
     p = ELEVATION
     e = e + p["noisy_coastlines"] * (1 - e**4) * (n4 + n5 / 2 + n6 / 4)
 

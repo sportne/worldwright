@@ -18,6 +18,41 @@ from worldwright.resources import food_resources
 
 
 class ClimateTests(unittest.TestCase):
+    def test_floodplain_requires_a_matching_nearby_stage(self):
+        shape = (5, 17)
+        z = np.full(shape, 50.0)
+        # Separate alternative stages by three cells. Neither a stage far above
+        # the ground nor two stages bracketing it make a match by themselves.
+        z[:, 0] = 30
+        z[:, 1] = 44
+        z[:, 2] = 45
+        z[:, 3] = 40
+        z[:, 4] = 55
+        z[:, 5] = 56
+        z[:, 7] = 24
+        q = np.zeros(shape)
+        q[:, 0] = 1
+        lake = np.full(shape, -1)
+        lake[:, 3] = 3
+        fields = {
+            "z": z,
+            "q": q,
+            "lake_id": lake,
+            "water": lake >= 0,
+            "ocean": np.zeros(shape, bool),
+            "temperature_c": np.ones(shape),
+            "moisture_ratio": np.full(shape, 1.5),
+            "grade": np.zeros(shape),
+            "biome_id": np.ones(shape, np.uint8),
+        }
+        codes = wetlands(fields, {"lakes": [{"cell": 3, "level_m": 50}]}, z)
+        # The lake's surface is at 50 even though its bed is at 40. Columns at
+        # +/-5 m qualify, and the lake's influence ends five cells away.
+        for col in (2, 4, 6, 8):
+            self.assertTrue((codes[:, col] == MARSH).all(), col)
+        for col in (0, 1, 3, 5, 7, 9, 16):
+            self.assertTrue((codes[:, col] == 1).all(), col)
+
     def test_reviewed_stream_and_forest_boundaries(self):
         settings = climate_settings(9001, "temperate")
         self.assertAlmostEqual(settings["central_sea_level_c"], 14.036953788344235)

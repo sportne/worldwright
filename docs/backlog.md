@@ -5,7 +5,7 @@ Things to look into later, in no fixed order. Each entry says what is open; what
 ## Climate and biomes
 
 - **Wide climates.** Arid, tropical and cold worlds are adopted, each keeping a temperate edge. Open: whether the temperate preset should take Holdridge moisture demand, whether a seed should vary each climate's centre, and true polar desert, which the cold climate leaves mostly to the sea.
-- **Wetter lowlands.** Broad fens and levels need flatter, lower terrain than the relief now gives; wetland covers only 2–4% of land. Draining wetland for farmland is also open.
+- **Wetter lowlands.** Compare the extent and connectedness of fens, coastal levels and floodplains across climates after the floodplain correction in generator 12. Draining wetland for farmland is also open.
 - **Tropical rainforest and jungle.** Swidden farming lets rainforest hold about 1.4–2.0 households per km². Humid mixed and humid warm forest still cannot be farmed, and founders now seldom start there. What makes a place feel like dense jungle at ground level is open.
 - **Seasons.** Seasonal temperature, rainfall and freezing cycles.
 

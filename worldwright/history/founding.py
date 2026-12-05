@@ -19,11 +19,10 @@ from .core import (
     COHORT,
     FOUNDING_INTERVAL,
     MIN_DISTANCE,
-    START_FIELDS,
     TOWN_HOUSEHOLDS,
+    covers_setup,
     pair,
     rng,
-    route_id,
 )
 from .services import ServiceHistory
 
@@ -69,7 +68,7 @@ class ChoiceHistory(ServiceHistory):
         self.reach = {}
         self.near = {}
         self.partners = {}
-        # Island sites each place has heard of, from voyages, landings and trade news.
+        # Sites each place has heard of, from scouting, voyages, landings and trade news.
         self.heard = {}
         self.voyages = []
         self.scouting = []
@@ -81,8 +80,10 @@ class ChoiceHistory(ServiceHistory):
         self.expedition_routes = {}
 
     def known(self, origin):
-        """Sites a village knows: within expedition reach, and within the ordinary 57-unit
-        range of the village itself or of a place it has traded goods or services with.
+        """Sites a village knows within expedition reach.
+
+        These include heard-of sites and sites within ordinary range of the village,
+        its trading partners or a heard-of site.
 
         Returns cell IDs in ascending order, their costs, whether each is on an island,
         and the counts of known sites by band.
@@ -113,7 +114,7 @@ class ChoiceHistory(ServiceHistory):
         return cells, costs, islands, counts
 
     def heard_mask(self, place):
-        """Sites within the ordinary range of any site a place has heard of.
+        """Sites a place has heard of and the sites within their ordinary range.
 
         Heard-of sets only grow, so the mask is kept and each new site is added once.
         """
@@ -123,6 +124,7 @@ class ChoiceHistory(ServiceHistory):
         if new:
             parts = [self.near_mask(p) for p in sorted(new)]
             mask = np.logical_or.reduce(parts if mask is None else [mask, *parts])
+            mask[np.searchsorted(self.terrain.cells, sorted(new))] = True
             cache[place] = (seen | new, mask)
         return mask
 
@@ -168,9 +170,8 @@ class ChoiceHistory(ServiceHistory):
             site is not None and site.abandoned and self.year - site.abandoned_in >= RESETTLE_YEARS
         )
 
-    def starter_food(self, cell, environment):
+    def starter_food(self, cell, environment, fields):
         c = self.terrain.candidates[cell]
-        fields = [f for f in c.start_fields if f not in self.claims][:START_FIELDS]
         start = sum(self.terrain.field_yield[fields]) * environment[cell]
         start += sum(c.pasture.values()) + sum(c.fish.values())
         return float(start)
@@ -240,7 +241,8 @@ class ChoiceHistory(ServiceHistory):
                 band = "nearby" if cost <= NEAR_LIMIT else "longer"
                 option = {"destination": b, "cost": cost, "band": band, "island": island}
                 failed = None
-                food = self.starter_food(b, environment)
+                fields, setup = self.starter_setup(b)
+                food = self.starter_food(b, environment, fields)
                 option["starter_food"] = food
                 if food < MIN_FOOD:
                     failed = "starter food below 13"
@@ -253,12 +255,17 @@ class ChoiceHistory(ServiceHistory):
                         draw=draw,
                         score=fit,
                         charge=charge(cost),
+                        setup_cost=setup,
                         settler_food_per_household=min(food, FOOD_CAP) / COHORT,
                     )
                     if draw < DRAW_PASS:
                         failed = "founding draw below 1.09"
                     if failed is None and site.stocks < option["charge"]:
                         failed = "cannot fund the journey"
+                    elif failed is None and not covers_setup(
+                        site.stocks - option["charge"] + COHORT, setup
+                    ):
+                        failed = "cannot fund site setup"
                     elif failed is None and option["settler_food_per_household"] <= home:
                         failed = "no better than staying"
                 option["status"] = failed or "qualifies"
@@ -277,8 +284,9 @@ class ChoiceHistory(ServiceHistory):
                     record["best_island"] = option
         return choice, sponsors, screen_counts
 
-    def allocate(self, proposals):
+    def allocate(self, proposals, rows, environment):
         sent, newly, chosen = set(), [], []
+        claims = set(self.claims)
         for _, a, b, cost in sorted(proposals):
             if (
                 a in sent
@@ -287,6 +295,17 @@ class ChoiceHistory(ServiceHistory):
                 or any(self.terrain.dist(b, other) < MIN_DISTANCE for other in newly)
             ):
                 continue
+            # Higher-ranked departures may have claimed the same starter fields.
+            fields, setup = self.starter_setup(b, claims=claims)
+            home = self.people[a]
+            food = self.starter_food(b, environment, fields)
+            if (
+                not covers_setup(home.stocks - charge(cost) + COHORT, setup)
+                or food < MIN_FOOD
+                or min(food, FOOD_CAP) / COHORT <= rows[a]["net_food"] / home.households
+            ):
+                continue
+            claims.update(fields)
             newly.append(b)
             sent.add(a)
             chosen.append((a, b, cost))
@@ -349,7 +368,8 @@ class ChoiceHistory(ServiceHistory):
                 c = int(cells[i])
                 if taken[c] or blocked[c] or c in known:
                     continue
-                if self.starter_food(c, environment) >= MIN_FOOD:
+                fields, _ = self.starter_setup(c)
+                if self.starter_food(c, environment, fields) >= MIN_FOOD:
                     found = c
                     break
             if found is not None:
@@ -363,7 +383,7 @@ class ChoiceHistory(ServiceHistory):
         self.spread_news()
         self.explore(active)
         choice, sponsors, screen_counts = self.options(active, rows, environment, occupied)
-        choice_pick = self.allocate(choice)
+        choice_pick = self.allocate(choice, rows, environment)
         winners = {a: (b, cost) for a, b, cost in choice_pick}
         for a, record in sponsors.items():
             if a in winners:
@@ -379,8 +399,7 @@ class ChoiceHistory(ServiceHistory):
                 record["choice"] = "stay"
                 qualifying = record["best_nearby"] or record["best_longer"]
                 record["why"] = (
-                    "every qualifying site was taken or too close to a site founded earlier "
-                    "this decade"
+                    "no site still qualified after higher-ranked departures that decade"
                     if qualifying
                     else "no known site passed all tests"
                 )
@@ -404,30 +423,33 @@ class ChoiceHistory(ServiceHistory):
             site.last_foundation = self.year
             row["founders_out"] += COHORT
             row["foundation_cost"] += debit
+            self.found(b, a, COHORT, COHORT)
+            setup = self.ledger[-1]["details"].get("setup_paid_by_sponsor", 0.0)
+            row["foundation_cost"] += setup
             spoiled = 0.0
             if site.stocks > 0.64 * site.households:
                 spoiled = site.stocks - 0.64 * site.households
                 row["food_spoiled"] += spoiled
                 site.stocks = 0.64 * site.households
-            self.found(b, a, COHORT, COHORT)
-            setup = self.ledger[-1]["details"].get("setup_paid_by_sponsor", 0.0)
-            row["foundation_cost"] += setup
             newly.append(b)
-            if cost > NEAR_LIMIT or int(self.land[b]) != self.main:
-                key = route_id(pair(a, b))
-                self.expedition_routes[key] = self.terrain.trace(a, b, cost)
-                self.ledger[-1]["details"].update(
-                    cause="funded longer expedition" if cost > NEAR_LIMIT else "nearby island",
-                    route=key,
-                    route_cost=cost,
-                )
+            landmass = int(self.land[b])
+            band = "nearby" if cost <= NEAR_LIMIT else "longer"
+            key = f"founding-{self.year}-{a}-{b}"
+            self.expedition_routes[key] = self.terrain.trace(a, b, cost)
+            self.ledger[-1]["details"].update(route=key, route_cost=cost)
+            if band == "longer":
+                self.ledger[-1]["details"]["cause"] = "funded longer expedition"
+            elif landmass != self.main:
+                self.ledger[-1]["details"]["cause"] = "nearby island"
             departures.append(
                 {
                     "sponsor": a,
                     "destination": b,
                     "cost": cost,
-                    "band": "nearby" if cost <= NEAR_LIMIT else "longer",
-                    "island": int(self.land[b]) != self.main,
+                    "band": band,
+                    "island": landmass != self.main,
+                    "landmass": landmass,
+                    "route": key,
                     "households_before": before["households"],
                     "stores_before": before["stores"],
                     "charge": debit,
@@ -462,7 +484,7 @@ class ChoiceHistory(ServiceHistory):
             home = self.people[sender]
             if home.households - survivors < KEEP_AT_HOME:
                 continue
-            site = self.drift_site(t.routes[key]["boat"], newly, environment)
+            site = self.drift_site(t.routes[key]["boat"], newly, environment, home.stocks)
             if site is None:
                 continue
             provisions = min(float(survivors), home.stocks)
@@ -486,6 +508,7 @@ class ChoiceHistory(ServiceHistory):
                     "band": "drift",
                     "route": t.routes[key]["id"],
                     "island": True,
+                    "landmass": int(self.land[site]),
                     "households_before": before["households"],
                     "stores_before": before["stores"],
                     "charge": provisions,
@@ -499,7 +522,7 @@ class ChoiceHistory(ServiceHistory):
             )
         return landed
 
-    def drift_site(self, boat, newly, environment):
+    def drift_site(self, boat, newly, environment, budget):
         """The free island site nearest a boat leg, within the drift radius."""
         t = self.terrain
         islands = t.cells[(self.land[t.cells] != self.main) & ~t.marginal[t.cells]]
@@ -513,16 +536,20 @@ class ChoiceHistory(ServiceHistory):
             cell = int(free[i])
             if gap[i] > DRIFT_RADIUS:
                 break
-            if cell in self.people or any(t.dist(cell, o) < MIN_DISTANCE for o in newly):
+            if any(t.dist(cell, o) < MIN_DISTANCE for o in newly):
                 continue
-            if self.starter_food(cell, environment) >= MIN_FOOD:
+            if not covers_setup(budget, self.minimum_site_setup_cost(cell)):
+                continue
+            fields, _ = self.starter_setup(cell, budget=budget)
+            if self.starter_food(cell, environment, fields) >= MIN_FOOD:
                 return cell
         return None
 
     def collect(self, record):
         for key, route in self.expedition_routes.items():
             if hasattr(route, "result"):
-                self.expedition_routes[key] = route.result()
+                route = route.result()
+            self.expedition_routes[key] = {**route, "id": key}
         return super().collect(record)
 
     def run(self):

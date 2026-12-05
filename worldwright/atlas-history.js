@@ -81,13 +81,12 @@ function founding(site) {
   if(site.cause==="drift landing")return "Founded in "+site.founded+" by "+countLabel(Math.round(site.survivors),"household")+" from "+site.parent+" whose vessel went astray on a trade route and came ashore on this island.";
   const hard=site.marginal?" on hard ground that other settlers passed over":"";
   if(site.cause==="refuge")return "Founded in "+site.founded+" as a refuge by households from "+site.parent+", which raiders from "+site.raider+" had "+(site.outcome==="seized"?"seized":"driven out")+(site.marginal?", on hard ground that other settlers passed over":"")+".";
-  let text="Founded in "+site.founded+" by households from "+site.parent+hard;
+  let text="Founded in "+site.founded+(site.island?" on an island":"")+" by households from "+site.parent+hard;
   if(site.cause==="longer expedition")text+=" on a longer expedition of "+site.journey_cost.toFixed(1)+" travel units";
-  if(site.island)text+=", across the sea to an island";
   text+=".";
+  if(site.by_boat)text+=" The journey included a boat passage.";
   if(site.kind==="pioneer")text+=" The settlers cleared their first fields from woodland.";
   if(site.kind==="well")text+=" With no lake or river nearby, the village relies on a well that can supply at most "+countLabel(site.well_households,"household")+".";
-  for(const [year,parent] of site.resettlements ?? [])text+=" Resettled in "+year+" by households from "+parent+".";
   return text;
 }
 
@@ -95,6 +94,9 @@ function siteInfo(site) {
   const i=yearIndex(), year=years[i];
   const kinds=occupied(site,i)?roles(site,i):[];
   const info=[siteName(site,i)+(kinds.length?" · "+kinds.join(", "):""), founding(site)];
+  for(const [resettled,parent] of site.resettlements ?? []){
+    if(resettled<=year)info.push("Resettled in "+resettled+" by households from "+parent+".");
+  }
   if(occupied(site,i)){
     const h=site.households[i];
     const before=i>0 && present(site,i-1) ? h-site.households[i-1] : null;
@@ -119,6 +121,7 @@ function siteInfo(site) {
       :e.type==="war"?"attacked by the polity of "+e.attacker+(e.taken?", losing "+countLabel(e.taken,"place"):", and held")
       :e.type==="rebellion"?(e.succeeded?"broke away from ":"rebelled against ")+e.polity
       :e.type==="submission"?"submitted to the polity of "+e.overlord+" with "+countLabel(e.places,"place")
+      :e.type==="territorial_submission"?"lost "+countLabel(e.places,"place")+" to the polity of "+e.overlord+" by submission"
       :e.type==="succession_crisis"?"succession crisis"+(e.lost?", "+countLabel(e.lost,"subordinate")+" broke away":"")
       :e.type.replaceAll("_"," ")+(e.hazard?" ("+e.hazard.replaceAll("_"," ")+")":"");
     for(const e of recent)info.push(e.year+" · "+describe(e));
@@ -129,18 +132,22 @@ function siteInfo(site) {
 function routeInfo(i) {
   const route=living.routes[i];
   const mode=route.transfers.length?"Overland and by boat":"Overland";
-  const info=[mode+" between places "+route.a+" and "+route.b, route.cost.toFixed(1)+" travel units"];
+  const info=[mode+" between places "+route.a+" and "+route.b, "Base travel cost · "+route.cost.toFixed(1)+" units"];
   if(route.crossings.length)info.push(countLabel(route.crossings.length,"river crossing"));
   info.push(living.active_routes[yearIndex()].includes(i)?"Carried goods this decade.":"Not used this decade.");
   return info.join("\n");
 }
 
 function depositInfo(dep) {
-  const mine=sites.find(s=>s.id===dep.cell), year=years[yearIndex()];
+  const year=years[yearIndex()];
   const info=[dep.mineral+" deposit · "+coords(dep.cell).join(", ")+" km"];
-  if(dep.found!==undefined)info.push("Found in year "+dep.found+" by prospectors from place "+dep.finder+".");
-  if(dep.deep!==undefined && dep.deep<=year)info.push("Worked deeper from year "+dep.deep+", at half the output.");
-  if(mine)info.push("Worked from place "+mine.id+".");
+  if(dep.found<=year)info.push("Found in year "+dep.found+" by prospectors from place "+dep.finder+".");
+  if(dep.deep<=year)info.push("Deep workings opened in year "+dep.deep+" at half the original yield.");
+  const last=dep.worked?.findLast(([worked])=>worked<=year);
+  if(last){
+    const [worked,place]=last;
+    info.push(worked===year?"Worked this decade from place "+place+".":"Last worked in year "+worked+" from place "+place+".");
+  }
   return info.join("\n");
 }
 
@@ -170,7 +177,10 @@ function inspectFeature(key, focus=false) {
   const journey=route ?? (site?.journey!==undefined ? living.routes[site.journey] : null);
   if(journey && $("inhabited").checked){
     svgMark($("selectedJourney"),"path",{d:line({cells:journey.path}),fill:"none",stroke:"#f7d85e","stroke-width":6,"stroke-linejoin":"round","stroke-linecap":"round","vector-effect":"non-scaling-stroke"});
-    if(!route)travelPath($("selectedJourney"),line({cells:journey.path}),travelStyles.expedition);
+    if(!route){
+      travelPath($("selectedJourney"),line({cells:journey.path}),travelStyles.expedition);
+      drawBoatLeg($("selectedJourney"),journey);
+    }
   }
   for(const mark of $("map").querySelectorAll("[data-feature]")){
     if(mark.dataset.feature===key && !route)mark.setAttribute("filter","drop-shadow(0 0 2px #ffde75)");
@@ -221,38 +231,41 @@ function travelPath(parent,shape,style) {
   if(dash)stroke.setAttribute("stroke-dasharray",dash);
 }
 
+function drawBoatLeg(parent, route) {
+  if(!route.transfers.length)return;
+  const [boarding,landing]=route.transfers;
+  travelPath(parent,line({cells:[boarding[0],...route.boat,landing[1]]}),travelStyles.boat);
+}
+
 function drawJourney(i) {
   const route=living.routes[i];
   const group=svgMark($("journeys"),"g",{"data-feature":routeKey(i),cursor:"pointer"});
   const shape=line({cells:route.path});
   travelPath(group,shape,travelStyles.trail);
-  if(route.transfers.length){
-    const [boarding,landing]=route.transfers;
-    travelPath(group,line({cells:[boarding[0],...route.boat,landing[1]]}),travelStyles.boat);
-  }
+  drawBoatLeg(group,route);
   svgMark(group,"path",{d:shape,fill:"none",stroke:"transparent","stroke-width":6,"pointer-events":"stroke","vector-effect":"non-scaling-stroke"});
   svgMark(group,"title",{}).textContent="Places "+route.a+" ↔ "+route.b;
 }
 
 function roadsAt(year) {
-  return new Set((living.roads ?? []).filter(([,built,ended])=>built<=year && (ended===null || ended>year)).map(([cell])=>cell));
+  const active=(built,ended)=>built<=year && (ended===null || year<ended);
+  const cells=living.roads.filter(([,built,ended])=>active(built,ended)).map(([cell])=>cell);
+  const edges=living.road_edges.filter(([,,built,ended])=>active(built,ended));
+  return {cells,edges};
 }
 
-function drawRoads(road) {
-  // Join each road cell to its road neighbours; a cell with none is drawn as a dot.
+function drawRoads({cells,edges}) {
+  const joined=new Set();
   let shape="";
-  for(const cell of road){
-    const [cx,cy]=coords(cell), column=cell%width;
-    const ahead=[column<width-1?cell+1:-1,column>0?cell+width-1:-1,cell+width,column<width-1?cell+width+1:-1];
-    const behind=[column>0?cell-1:-1,column<width-1?cell-width+1:-1,cell-width,column>0?cell-width-1:-1];
-    let joined=behind.some(n=>road.has(n));
-    for(const next of ahead){
-      if(!road.has(next))continue;
-      const [nx,ny]=coords(next);
-      shape+=`M${cx} ${cy}L${nx} ${ny}`;
-      joined=true;
-    }
-    if(!joined)shape+=`M${cx} ${cy}l0 0`;
+  for(const [a,b] of edges){
+    const [ax,ay]=coords(a), [bx,by]=coords(b);
+    shape+=`M${ax} ${ay}L${bx} ${by}`;
+    joined.add(a).add(b);
+  }
+  for(const cell of cells){
+    if(joined.has(cell))continue;
+    const [cx,cy]=coords(cell);
+    shape+=`M${cx} ${cy}l0 0`;
   }
   if(shape)travelPath($("infrastructure"),shape,travelStyles.road);
 }
@@ -275,9 +288,13 @@ function showHistory(){
   const markets=live.filter(s=>has(s,i,"market")).length;
   const active=living.active_routes[i];
   const road=roadsAt(year);
+  const roadKm=road.edges.reduce((distance,[a,b])=>{
+    const [ax,ay]=coords(a), [bx,by]=coords(b);
+    return distance+Math.hypot(ax-bx,ay-by);
+  },0);
   const lines=[countLabel(live.length,"place")+" · "+countLabel(Math.round(households),"household"),
     countLabel(towns,"town")+" and "+countLabel(cities,"city").replace("citys","cities")+" by size · "+countLabel(markets,"market"),
-    countLabel(active.length,"trade route")+" used this decade"+(road.size?" · about "+road.size.toLocaleString()+" km of road":"")];
+    countLabel(active.length,"trade route")+" used this decade"+(roadKm?" · about "+Math.round(roadKm).toLocaleString()+" km of road":"")];
   const ruins=visible.length-live.length;
   if(ruins)lines.push(countLabel(ruins,"abandoned site"));
   if(polityYears.length){
