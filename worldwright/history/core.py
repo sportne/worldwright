@@ -54,6 +54,8 @@ WELL_COST = 2 * CLEAR_WOODLAND
 # this grade, marsh and swamp allowed, with this much starter food.
 MARGINAL_GRADE, MARGINAL_FOOD = 0.15, 8
 WELL_HOUSEHOLDS = 30
+# Stores beyond this much food per household spoil.
+STORE_CAP = 0.64
 # Each decade bog iron regrows this share of its stock. A worked-out copper deposit is
 # followed deeper once, gaining DEEP_STOCK times its stock at DEEP_YIELD of its output per
 # worker. A hidden deposit within reach of a place is found with PROSPECT_CHANCE a decade.
@@ -1298,7 +1300,9 @@ class History:
             row = rows[cell]
             after_usage = site.stocks + row["net_food"] - row["clearance_cost"]
             row["consumption"] = max(0.0, min(site.households, after_usage))
-            site.stocks = clipped(after_usage - row["consumption"], 0.0, 0.64 * site.households)
+            site.stocks = clipped(
+                after_usage - row["consumption"], 0.0, STORE_CAP * site.households
+            )
             row["food_spoiled"] = max(0.0, after_usage - row["consumption"] - site.stocks)
             row["unmet"] = site.households - row["consumption"]
             if row["before"] >= 10 and site.households <= 0.79 * row["before"]:

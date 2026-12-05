@@ -19,6 +19,7 @@ from .core import (
     COHORT,
     FOUNDING_INTERVAL,
     MIN_DISTANCE,
+    STORE_CAP,
     TOWN_HOUSEHOLDS,
     covers_setup,
     pair,
@@ -55,6 +56,11 @@ SPACING_DY, SPACING_DX = _DY[_NEAR], _DX[_NEAR]
 def charge(cost):
     """Provision equivalents a sponsor pays for one group; identical on every landmass."""
     return BASE_CHARGE + SETUP * max(0.0, cost - NEAR_LIMIT) / NEAR_LIMIT
+
+
+def stores_after_departure(site, debit):
+    """A sponsor's stores once a group has left with its charge and the excess has spoiled."""
+    return min(site.stocks - debit, STORE_CAP * (site.households - COHORT))
 
 
 class ChoiceHistory(ServiceHistory):
@@ -263,7 +269,7 @@ class ChoiceHistory(ServiceHistory):
                     if failed is None and site.stocks < option["charge"]:
                         failed = "cannot fund the journey"
                     elif failed is None and not covers_setup(
-                        site.stocks - option["charge"] + COHORT, setup
+                        stores_after_departure(site, option["charge"]) + COHORT, setup
                     ):
                         failed = "cannot fund site setup"
                     elif failed is None and option["settler_food_per_household"] <= home:
@@ -300,7 +306,7 @@ class ChoiceHistory(ServiceHistory):
             home = self.people[a]
             food = self.starter_food(b, environment, fields)
             if (
-                not covers_setup(home.stocks - charge(cost) + COHORT, setup)
+                not covers_setup(stores_after_departure(home, charge(cost)) + COHORT, setup)
                 or food < MIN_FOOD
                 or min(food, FOOD_CAP) / COHORT <= rows[a]["net_food"] / home.households
             ):
@@ -423,14 +429,15 @@ class ChoiceHistory(ServiceHistory):
             site.last_foundation = self.year
             row["founders_out"] += COHORT
             row["foundation_cost"] += debit
+            # Stores the smaller village cannot keep spoil before it pays for the new site.
+            spoiled = 0.0
+            if site.stocks > STORE_CAP * site.households:
+                spoiled = site.stocks - STORE_CAP * site.households
+                row["food_spoiled"] += spoiled
+                site.stocks = STORE_CAP * site.households
             self.found(b, a, COHORT, COHORT)
             setup = self.ledger[-1]["details"].get("setup_paid_by_sponsor", 0.0)
             row["foundation_cost"] += setup
-            spoiled = 0.0
-            if site.stocks > 0.64 * site.households:
-                spoiled = site.stocks - 0.64 * site.households
-                row["food_spoiled"] += spoiled
-                site.stocks = 0.64 * site.households
             newly.append(b)
             landmass = int(self.land[b])
             band = "nearby" if cost <= NEAR_LIMIT else "longer"

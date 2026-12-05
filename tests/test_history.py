@@ -27,6 +27,7 @@ from worldwright.history.conflict import (
 from worldwright.history.core import (
     CLEAR_WOODLAND,
     COHORT,
+    STORE_CAP,
     WELL_COST,
     WELL_HOUSEHOLDS,
     Candidate,
@@ -393,7 +394,10 @@ class PioneerAndWellTests(unittest.TestCase):
         self.assertAlmostEqual(details["setup_paid_by_sponsor"], setup)
         self.assertAlmostEqual(details["setup_paid_by_settlers"], 0.0)
         self.assertAlmostEqual(rows[0]["foundation_cost"], charge(cost) + setup)
-        self.assertAlmostEqual(rows[0]["food_spoiled"], 25 - 0.64 * (40 - COHORT))
+        # The village of 32 left behind keeps 20.48 of its stores; the rest spoils first.
+        kept = STORE_CAP * (40 - COHORT)
+        self.assertAlmostEqual(rows[0]["food_spoiled"], setup + 25 - kept)
+        self.assertAlmostEqual(sponsor.stocks, kept - setup)
         self.assertEqual(history.people[cell].stocks, COHORT)
         second_route = history.decisions[-1]["departures"][0]["route"]
         self.assertEqual(details["route"], second_route)
@@ -421,6 +425,26 @@ class PioneerAndWellTests(unittest.TestCase):
         environment = dict.fromkeys(terrain.cells, 1.0)
         self.assertEqual(history.allocate(proposals[1:], rows, environment), [(20, second, 50)])
         self.assertEqual(history.allocate(proposals, rows, environment), [(0, first, 50)])
+
+    def test_a_sponsor_cannot_fund_a_well_from_stores_that_spoil_when_its_founders_leave(self):
+        cell = 9050
+        terrain = Grid({cell: 20.0}, {})
+        terrain.candidates[cell] = Candidate(
+            cell, (1, 2, 3), (1, 2, 3), {}, {cell: 20.0}, (), 20, "well"
+        )
+        terrain.timber[1] = True
+        history = ChoiceHistory.__new__(ChoiceHistory)
+        history.terrain, history.claims = terrain, set()
+        proposals = [(-1.0, 0, cell, 50)]
+        rows = {0: {"net_food": 0.0}}
+        environment = dict.fromkeys(terrain.cells, 1.0)
+        # The well and a wooded field cost 12.3; the settlers carry 8 and the sponsor has 10
+        # to spare, but a village of 4 households left behind keeps only 2.56 of it.
+        stores = charge(50) + 10.0
+        history.people = {0: Settlement(0, 0, None, 12, stores)}
+        self.assertEqual(history.allocate(proposals, rows, environment), [])
+        history.people = {0: Settlement(0, 0, None, 40, stores)}
+        self.assertEqual(history.allocate(proposals, rows, environment), [(0, cell, 50)])
 
     def test_a_well_village_sends_households_beyond_the_well_limit_away(self):
         terrain = Grid({}, {})
