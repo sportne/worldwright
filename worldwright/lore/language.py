@@ -57,6 +57,11 @@ EVENT_WORDS = {
     "city": ("its first city", 0.4, [("many", "house"), ("stone", "wall")]),
 }
 AFFIXES = ("plural", "possessive", "agent", "place", "little", "people", "person")
+# Tense on verbs and the cases for "to" and "at" on nouns, drawn after the affixes above.
+MARKERS = ("past", "future", "to", "at")
+# Pronouns and two particles: drawn after every other word, and like pronouns in real
+# languages never replaced, though sound changes reach them.
+FUNCTION_WORDS = ["i", "you", "he", "we", "they", "and", "not"]
 REPLACE_PER_CENTURY = 0.021  # about 80% of basic words kept per millennium (Lees 1953)
 SOUND_SAMPLES = 4
 # Spellings a language may pick for sounds without one plain letter: x is sh, T th, D dh,
@@ -250,17 +255,19 @@ class Sounds:
 
 
 def vocabulary(rng, sounds):
-    """Words for every meaning, one syllable for place words, and meaningless roots."""
+    """Words for every meaning, one syllable for place words and function words, and
+    meaningless roots."""
     words = {}
-    for key in ROOTS + CORE_WORDS + PLACE_WORDS:
-        one = 1 if key in PLACE_WORDS else None
+    for key in ROOTS + CORE_WORDS + PLACE_WORDS + FUNCTION_WORDS:
+        one = 1 if key in PLACE_WORDS or key in FUNCTION_WORDS else None
         words[key] = sounds.coin_new(rng, set(words.values()), one)
     return words
 
 
 class Grammar:
-    """Word order, compound order, affixes and the patterns of place names. Affix forms are coined from the sounds with the
-    grammar's own seed, so a grammar can be swapped without touching the vocabulary."""
+    """Word order, compound order, affixes, tense and case markers, and the patterns of place
+    names. Affix forms are coined from the sounds with the grammar's own seed, so a grammar can
+    be swapped without touching the vocabulary."""
 
     def __init__(self, rng, sounds):
         self.order = str(rng.choice(["SOV", "SVO", "VSO"], p=[0.45, 0.42, 0.13]))
@@ -275,6 +282,13 @@ class Grammar:
         self.patterns = [
             str(p) for p in [*rng.permutation(["QH", "RH"]), *rng.permutation(["R", "RR"])]
         ]
+        # A case may be a separate word, an adposition, which comes after its noun in a
+        # verb-final language and before it otherwise, as Greenberg's universals 3 and 4 have it.
+        for marker in MARKERS:
+            free = "adposition" if marker in ("to", "at") else "particle"
+            self.positions[marker] = str(rng.choice(["suffix", "prefix", free]))
+            self.forms["~" + marker] = sounds.coin_new(rng, set(self.forms.values()), 1)
+        self.postpositions = self.order == "SOV"
 
     def compound(self, modifier, head):
         return [modifier, head] if self.modifier_first else [head, modifier]

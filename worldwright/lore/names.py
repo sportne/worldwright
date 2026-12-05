@@ -17,6 +17,8 @@ from .language import (
     AFFIXES,
     CORE_WORDS,
     EVENT_WORDS,
+    FUNCTION_WORDS,
+    MARKERS,
     ROOTS,
     VOWELS,
     Tongues,
@@ -341,7 +343,7 @@ def languages(lore):
     for people, src in enumerate(lore.w.peoples):
         lang = tongues.of(people)
         g = lang.grammar
-        words = {m: lang.word(m) for m in lang_meanings(lang)}
+        words = {m: lang.word(m) for m in lang_meanings()}
         record = {
             "born": lang.born,
             "parent": src.get("people_fled"),
@@ -351,19 +353,20 @@ def languages(lore):
                 "modifier_first": g.modifier_first,
                 "affixes": {
                     a: [g.positions[a], lang.sounds.spell(lang.word("~" + a)).lower()]
-                    for a in AFFIXES
+                    for a in AFFIXES + MARKERS
                 },
+                "postpositions": g.postpositions,
             },
             "quality": quality(words, lang.sounds),
             "words": {m: lang.sounds.spell(lang.word(m)).lower() for m in MEANINGS},
         }
         if people in lore.w.living_peoples:
             record["dictionary"] = {
-                m: entry_record(lang, m) for m in lang_meanings(lang) if lang.word(m) is not None
+                m: entry_record(lang, m) for m in lang_meanings() if lang.word(m) is not None
             }
         out[people] = record
     return out
 
 
-def lang_meanings(lang):
-    return CORE_WORDS + list(MEANINGS) + list(EVENT_WORDS)
+def lang_meanings():
+    return CORE_WORDS + list(MEANINGS) + list(EVENT_WORDS) + FUNCTION_WORDS

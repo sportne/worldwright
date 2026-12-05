@@ -314,7 +314,8 @@ FIELDS = {
     "peoples": {
         "name": "the people's name slot",
         "language": "the year its language was born, the people whose language it descends "
-        "from if any, its dated sound changes, its word order, compound order and affixes, its "
+        "from if any, its dated sound changes, its word order, compound order, affixes, tense and "
+        "case markers (an adposition comes after its noun where postpositions is true), its "
         "quality scores, how it writes each of the words, and for a living people a dictionary "
         "giving each word's origin: native, inherited, replaced, coined from parts or borrowed "
         "from a people, with the year it took its form and the event that gave it",
