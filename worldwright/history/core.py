@@ -895,6 +895,11 @@ class History:
                 fuel = min(fuel, capacity[pair(fuel_site, shop)])
             return fuel_effort, fuel
 
+        # Fuel burned where it is cut takes the least work, so a site that could not fill
+        # the smallest batch that way supplies no workshop this decade.
+        fuel_sites = {
+            a for a in active if min(active[a].fuel, rows[a]["labor"] / 0.38) / 1.45 >= 0.15
+        }
         # A workshop's suppliers and ore sources stay fixed within a decade. Reserves,
         # labor, fuel and freight only fall, so a source that cannot fill the smallest
         # batch now never will, and a workshop left without ore or fuel takes no orders.
@@ -923,10 +928,13 @@ class History:
                     ores.append(option)
             if not ores:
                 continue
-            near = sorted(neighbors[shop].items(), key=lambda r: (r[1], r[0]))
+            near = sorted(
+                ((b, cost) for b, cost in neighbors[shop].items() if b in fuel_sites),
+                key=lambda r: (r[1], r[0]),
+            )
             fuels = [
                 (fuel_site, distance)
-                for fuel_site, distance in [(shop, 0.0), *near]
+                for fuel_site, distance in [(shop, 0.0)] * (shop in fuel_sites) + near
                 if fuel_limit(fuel_site, distance, shop)[1] / 1.45 >= 0.15
             ]
             if fuels:
