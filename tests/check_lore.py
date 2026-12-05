@@ -1,0 +1,350 @@
+"""Check a lore file against the history it refers to.
+
+Separate code from the builder: it reads the file through worldwright.lore.reader, resolves every
+history reference, compares place and people digests, and judges every claim's status again from
+the recorded events. Usage: python tests/check_lore.py REGION [REGION ...]
+"""
+
+import argparse
+import gzip
+import hashlib
+import json
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from worldwright.lore.document import FILE, all_refs  # noqa: E402
+from worldwright.lore.modules import HOARD_KM, HOARD_STORES  # noqa: E402
+from worldwright.lore.reader import SECTIONS, LoreFile  # noqa: E402
+from worldwright.lore.sift import (  # noqa: E402
+    BLOW_KM,
+    BLOW_YEARS,
+    DEPOSIT_KM,
+    HUNGER,
+    REGION_PLAGUE,
+)
+
+
+def plain_values(lore, item):
+    """A record's roles and values as one dict of bare ids and literals."""
+    out = {}
+    for group in ("roles", "links"):
+        for key, value in item.get(group, {}).items():
+            if isinstance(value, list):
+                out[key] = [None if r is None else lore.parse(r)[1] for r in value]
+            else:
+                out[key] = None if value is None else lore.parse(value)[1]
+    return out | item.get("values", {})
+
+
+def check_lore(record, lore):
+    """Return (failures, gaps). Gaps are content the history leaves unrecorded, such as a claim
+    no one is recorded as telling."""
+    failures = [f"reader: {p}" for p in lore.problems]
+    events = {e["id"]: (i, e) for i, e in enumerate(record["events"])}
+    sites = {s["id"]: s for s in record["sites"]}
+    snaps = {snap["year"]: {r["id"]: r for r in snap["sites"]} for snap in record["snapshots"]}
+    rows = defaultdict(dict)
+    for year, snap in snaps.items():
+        for pid, r in snap.items():
+            rows[pid][year] = r
+    width = record["geography"]["shape"][1]
+    told = lore.settings["told_in"]
+    known = {
+        "place": set(sites),
+        "event": set(events),
+        "people": {p["id"] for p in record["peoples"]},
+        "shock": {s["id"] for s in record["geography"]["shocks"]},
+        "deposit": {d["cell"] for d in record["geography"]["deposits"]},
+    }
+    figures = {f["id"] for f in lore.data["figures"]}
+
+    # References, header and digests
+    refs = [(item["id"], r) for s in SECTIONS for item in lore.data[s] for r in all_refs(item)]
+    for p in lore.data["places"]:
+        refs += [(p["id"], f"place:{p['id']}")] + ([(p["id"], p["parent"])] if p["parent"] else [])
+    for p in lore.data["peoples"]:
+        refs += [(p["id"], f"people:{p['id']}"), (p["id"], p["founder"])]
+        refs += [(p["id"], p["fled_from"])] if "fled_from" in p else []
+    for owner, ref in refs:
+        kind, ident = lore.parse(ref)
+        if kind in known and ident not in known[kind]:
+            failures.append(f"{owner}: {ref} not in the history")
+    text = json.dumps(record, allow_nan=False, separators=(",", ":"))
+    if lore.world["history"]["sha256"] != hashlib.sha256(text.encode("utf-8")).hexdigest():
+        failures.append("history digest differs")
+    if lore.world["seed"] != record["seed"] or lore.world["history"]["schema"] != record["schema"]:
+        failures.append("world header differs from the history")
+
+    def major(place, year):
+        r = snaps.get(year, {}).get(place)
+        return None if r is None or "identity" not in r else int(np.argmax(r["identity"]))
+
+    def last_people(place):
+        return next(
+            (
+                major(place, y)
+                for y in sorted(rows[place], reverse=True)
+                if major(place, y) is not None
+            ),
+            None,
+        )
+
+    def alive(place, year=told):
+        r = snaps.get(year, {}).get(place)
+        return r is not None and not r["abandoned"]
+
+    for p in lore.data["places"]:
+        s = sites.get(p["id"])
+        if s is None:
+            continue
+        want = {
+            "x": s["cell"] % width,
+            "y": s["cell"] // width,
+            "site_kind": s["kind"],
+            "founded": s["founded"],
+            "parent": None if s["parent"] is None else f"place:{s['parent']}",
+            "living": alive(p["id"]),
+            "people": last_people(p["id"]),
+        }
+        if {k: p[k] for k in want} != want:
+            failures.append(f"place {p['id']} digest differs from the history")
+    for p in lore.data["peoples"]:
+        src = record["peoples"][p["id"]]
+        if p["founder"] != f"place:{src['founder']}" or p.get("arose") != src.get("year"):
+            failures.append(f"people {p['id']} digest differs from the history")
+
+    # Claims judged again from the events
+    def dist(a, b):
+        return float(np.hypot(*np.subtract(divmod(a, width), divmod(b, width))))
+
+    loss = {
+        (e["site"], e["year"]): e["details"]
+        for _, e in events.values()
+        if e["type"] == "population_loss"
+    }
+
+    def frac(p, y, key):
+        d = loss.get((p, y))
+        return 0.0 if d is None or d["before"] <= 0 else d[key] / d["before"]
+
+    def struck(p, start, end, kind):
+        if kind == "raid":
+            return any(
+                e["type"] == "raid" and e["site"] == p and start <= e["year"] <= end
+                for e in record["events"]
+            )
+        key, cut = (
+            ("disease_losses", REGION_PLAGUE)
+            if kind == "plague"
+            else ("deprivation_losses", HUNGER)
+        )
+        return any(frac(p, y, key) >= cut for y in snaps if start <= y <= end)
+
+    shocks = {s["id"]: s for s in record["geography"]["shocks"]}
+    famine = {
+        s["id"]: plain_values(lore, s)
+        for s in lore.data["situations"]
+        if s["kind"] == "regional_famine"
+    }
+    starving = defaultdict(float)
+    moved = defaultdict(list)
+    for _, e in events.values():
+        if e["type"] == "population_loss":
+            starving[(e["site"], e["year"])] += e["details"]["deprivation_losses"]
+        elif e["type"] == "migration" and e["details"]["cause"] == "food shortage":
+            moved[e["details"]["destination"]].append((e["site"], e["year"]))
+
+    def famine_years(sid):
+        out = set()
+        for k in famine[sid]["shocks"]:
+            out.update(range(shocks[k]["year"], shocks[k]["end"] + 10, 10))
+        return sorted(out)
+
+    def famine_hit(place, sid):
+        out = set()
+        for k in famine[sid]["shocks"]:
+            shock = shocks[k]
+            for y in range(shock["year"], shock["end"] + 10, 10):
+                if dist(place, shock["cell"]) < shock["radius_km"] and alive(place, y - 10):
+                    out.add(y)
+        return out
+
+    gaps = []
+    for c in lore.data["claims"]:
+        cid, a = c["id"], plain_values(lore, c)
+        predicate, p = c["predicate"], a.get("place")
+        want = None
+        if predicate in ("raid_justified", "raid_unprovoked"):
+            index, e = events[a["raid"]]
+            d = e["details"]
+            if (a["year"], a["raider"], a["target"], a["outcome"]) != (
+                e["year"],
+                d["raider"],
+                e["site"],
+                d["outcome"],
+            ):
+                failures.append(f"{cid} does not match its raid")
+            earlier = any(
+                x["type"] == "raid"
+                and x["site"] == a["raider"]
+                and x["details"]["raider"] == a["target"]
+                for x in record["events"][:index]
+            )
+            provoked = bool(d.get("revenge")) or earlier
+            if predicate == "raid_unprovoked":
+                want = "false" if provoked else "true"
+            else:
+                if a.get("leader") not in figures:
+                    failures.append(f"{cid} has no raid leader")
+                if a["reason"] == "retaliation":
+                    want = "true" if provoked else "false"
+                elif a["reason"] == "land":
+                    home = sites[a["target"]]
+                    same = home["parent"] is not None and major(
+                        home["parent"], home["founded"]
+                    ) == major(a["raider"], a["year"])
+                    want = "true" if same else "false"
+                else:
+                    want = "unsupported"
+        elif predicate == "hills_gave_out":
+            near = {
+                d["cell"]
+                for d in record["geography"]["deposits"]
+                if dist(d["cell"], p) <= DEPOSIT_KM
+            }
+            gone = any(
+                x["type"] == "ore_exhausted" and x["details"]["deposit"] in near
+                for x in record["events"]
+            )
+            want = "true" if gone else "false"
+        elif predicate == "greatest_of_people":
+            snap = snaps[a["year"]]
+            mine = snap[p]["households"]
+            top = all(
+                r["households"] < mine
+                for q, r in snap.items()
+                if q != p and not r["abandoned"] and major(q, a["year"]) == a["people"]
+            )
+            want = "true" if top else "false"
+        elif predicate == "founded_from":
+            want = "true" if sites[p]["parent"] == a["mother"] else "false"
+        elif predicate == "village_found_ore":
+            found = any(
+                e["type"] == "ore_found"
+                and e["details"]["finder"] == p
+                and dist(e["details"]["deposit"], p) <= DEPOSIT_KM
+                for e in record["events"]
+            )
+            want = "true" if found else "false"
+        elif predicate == "shrank_after_mine":
+            y = a["last_mined"]
+            want = "true" if snaps[y + 20][p]["households"] < snaps[y][p]["households"] else "false"
+        elif predicate == "plague_emptied_town":
+            peak = max(snap[p]["households"] for snap in snaps.values() if p in snap)
+            dead = sum(
+                d["disease_losses"] for (q, y), d in loss.items() if q == p and y > a["after"]
+            )
+            want = "true" if dead >= 0.25 * peak else "false"
+        elif predicate == "sickness_passed_us":
+            want = "true" if frac(p, a["year"], "disease_losses") < 0.1 else "false"
+        elif predicate == "hunger_cause":
+            if a["cause"] == "failed_harvest":
+                want = "unsupported"
+            else:
+                hit = any(
+                    e["type"] == "shock_impact"
+                    and e["site"] == p
+                    and e["details"]["hazard"] == a["cause"]
+                    and a["year"] - 20 < e["year"] <= a["year"]
+                    for e in record["events"]
+                )
+                want = "true" if hit else "false"
+        elif predicate == "village_lost_to":
+            if a["cause"] == "unknown":
+                want = "unsupported"
+            else:
+                start = a["year"] - BLOW_YEARS
+                want = "true" if struck(a["village"], start, a["year"], a["cause"]) else "false"
+                region = [q for q in sites if dist(q, a["village"]) <= BLOW_KM]
+                if not any(struck(q, start, a["year"], a["cause"]) for q in region):
+                    failures.append(f"{cid} names a blow that never struck the region")
+        elif predicate == "ancestor_found_ore":
+            ok = any(
+                e["type"] == "ore_found"
+                and e["details"]["finder"] == p
+                and e["details"]["deposit"] == a["deposit"]
+                for e in record["events"]
+            )
+            want = "true" if ok else "false"
+            if a["finder"] not in figures:
+                failures.append(f"{cid} has no finder")
+        elif predicate in ("treasure_in_ruins", "beast_found_ore"):
+            want = "unsupported"
+        elif predicate == "none_died_here":
+            if not famine_hit(p, a["famine"]):
+                failures.append(f"{cid} speaker was not struck")
+            died = sum(starving[(p, y)] for y in famine_years(a["famine"]))
+            want = "true" if died == 0 else "false"
+        elif predicate == "kept_their_grain":
+            if (
+                not famine_hit(a["accused"], a["famine"])
+                or not famine_hit(p, a["famine"])
+                or dist(p, a["accused"]) > HOARD_KM
+            ):
+                failures.append(f"{cid} accuses a place that was not a struck neighbour")
+            years = famine_years(a["famine"])
+            per = [
+                r["stocks"] / r["households"]
+                for y in years
+                if (r := snaps.get(y, {}).get(a["accused"]))
+                and not r["abandoned"]
+                and r["households"] > 0
+            ]
+            stores = sum(per) / len(per) if per else 0.0
+            died = sum(starving[(a["accused"], y)] for y in years)
+            want = "true" if stores >= HOARD_STORES and died == 0 else "false"
+        elif predicate == "took_in_hungry":
+            came = [src for src, y in moved[p] if y in famine_hit(src, a["famine"])]
+            want = "true" if came else "false"
+            if famine_hit(p, a["famine"]):
+                failures.append(f"{cid} haven was itself struck")
+        else:
+            failures.append(f"{cid}: no rule judges {predicate}")
+        if want is not None and c["status"] != want:
+            failures.append(f"{cid} {predicate} marked {c['status']}, the history says {want}")
+        if c["speaker"] is None:
+            gaps.append(f"{cid} has no recorded speaker")
+        else:
+            kind, ident = lore.parse(c["speaker"])
+            if kind == "place" and not alive(ident):
+                failures.append(f"{cid} speaker is not living")
+    for item in lore.data["entities"]:
+        if item["kind"] == "ruins" and alive(lore.parse(item["roles"]["place"])[1]):
+            failures.append(f"{item['id']} ruins at a living place")
+    return failures, gaps
+
+
+def check(region):
+    with gzip.open(region / "history.json.gz", "rt", encoding="utf-8") as saved:
+        record = json.load(saved)
+    lore = LoreFile(region / FILE)
+    failures, gaps = check_lore(record, lore)
+    if failures:
+        raise AssertionError(f"{len(failures)} lore failures, first: {failures[:5]}")
+    counts = lore.summary()["counts"]
+    print(
+        f"Seed {record['seed']} | lore: {counts['situations']} situations, {counts['claims']} claims, "
+        f"{counts['places']} places | {len(gaps)} claims with no recorded speaker"
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("region", nargs="+", type=Path)
+    for path in parser.parse_args().region:
+        check(path)

@@ -2,7 +2,7 @@
 
 Worldwright is a standalone project for creating fictional worlds worth mapping and exploring. The intended experience is to choose a seed, set a few parameters, generate a world offline, and open a read-only atlas. The same resolved geography should be useful to a cartographer, a tabletop campaign, or a future 3D game.
 
-Generate a 512 km region from a seed and follow 1,500 years of its settlement history in a read-only atlas. Move through the decades to see where villages form and grow, which ones fail, and when crowded villages send settlers on longer expeditions, including to islands. The same map shows regional climate, biomes, rivers and lakes. [Atlas commands and rules](docs/regional-atlas.md)
+Generate a 512 km region from a seed and follow 1,500 years of its settlement history in a read-only atlas. Move through the decades to see where villages form and grow, which ones fail, and when crowded villages send settlers on longer expeditions, including to islands. The same map shows regional climate, biomes, rivers and lakes. Each region also saves lore told from its history, such as refuges, feuds, lost villages and famines, and who tells what about them, as structured data for other tools. [Atlas commands and rules](docs/regional-atlas.md)
 
 After setup, run `python -m worldwright generate --seed 42` from the repository root to save the region and open its atlas.
 

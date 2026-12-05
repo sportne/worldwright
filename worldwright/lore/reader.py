@@ -1,0 +1,269 @@
+"""Read a Worldwright lore file (worldwright-lore/1).
+
+Uses only the Python standard library and nothing else from Worldwright, so a downstream tool can
+copy this file on its own.
+
+Usage: python reader.py REGION_OR_LORE_FILE [--places N]
+prints the header, counts and a gazetteer of the N places with the most kinds of lore.
+"""
+
+import argparse
+import gzip
+import json
+from collections import defaultdict
+from pathlib import Path
+
+SCHEMA = "worldwright-lore"
+MAJOR = 1
+SECTIONS = ("situations", "figures", "entities", "customs", "claims", "slots")
+# Which field holds a record's kind in each section, and its vocabulary.
+KIND_FIELD = {
+    "situations": "kind",
+    "figures": "role",
+    "entities": "kind",
+    "customs": "kind",
+    "claims": "predicate",
+    "slots": "kind",
+}
+LORE_KIND = {
+    "situations": "situation",
+    "figures": "figure",
+    "entities": "entity",
+    "customs": "custom",
+    "claims": "claim",
+    "slots": "slot",
+}
+
+
+class LoreFile:
+    def __init__(self, path):
+        path = Path(path)
+        if path.is_dir():
+            path = path / "lore.json.gz"
+        opener = gzip.open if path.suffix == ".gz" else open
+        with opener(path, "rt", encoding="utf-8") as source:
+            self.data = json.load(source)
+        name, _, version = self.data.get("schema", "").partition("/")
+        if name != SCHEMA or not version.isdigit() or int(version) != MAJOR:
+            raise ValueError(f"not a {SCHEMA}/{MAJOR} file: {self.data.get('schema')!r}")
+        self.path = path
+        self.world = self.data["world"]
+        self.library = self.data["library"]
+        self.settings = self.data["settings"]
+        self.providers = self.data["providers"]
+        self.references = self.data["references"]
+        self.vocabulary = self.data["vocabulary"]
+        self.problems = []
+        self.records = {}  # lore reference -> record
+        for section in SECTIONS:
+            for item in self.data[section]:
+                ref = f"{LORE_KIND[section]}:{item['id']}"
+                if ref in self.records:
+                    self.problems.append(f"duplicate {ref}")
+                self.records[ref] = item
+        self.places = {p["id"]: dict(p, lore=defaultdict(list)) for p in self.data["places"]}
+        self.peoples = {p["id"]: p for p in self.data["peoples"]}
+        self._check_and_index()
+
+    # References
+
+    def parse(self, ref):
+        """Split 'kind:id' at the first colon and type the id from the references table."""
+        kind, sep, ident = ref.partition(":")
+        if not sep or kind not in self.references:
+            raise ValueError(f"bad reference {ref!r}")
+        return kind, int(ident) if self.references[kind]["id"] == "int" else ident
+
+    def get(self, ref):
+        """The record a lore reference points to, the digest for a place or people, else None."""
+        kind, ident = self.parse(ref)
+        if kind == "place":
+            return self.places.get(ident)
+        if kind == "people":
+            return self.peoples.get(ident)
+        return self.records.get(ref)
+
+    def name(self, ref):
+        """A display name: a figure's or famine's name slot, else the kind and id."""
+        if ref is None:
+            return "unknown"
+        kind, ident = self.parse(ref)
+        item = self.records.get(ref)
+        if kind == "slot" and item:
+            return item["value"]
+        if kind == "figure" and item:
+            return self.records[item["name"]]["value"]
+        if kind == "situation" and item and "name" in item.get("links", {}):
+            return self.records[item["links"]["name"]]["value"]
+        if kind == "deposit":
+            rows, cols = self.world["grid"]
+            return f"the deposit at {ident % cols} km E, {ident // cols} km S"
+        return f"{kind} {ident}"
+
+    # Records
+
+    def kind_of(self, section, item):
+        return item[KIND_FIELD[section]]
+
+    def spec(self, section, item):
+        return self.vocabulary[section][self.kind_of(section, item)]
+
+    def refs_of(self, section, item):
+        """Every (field, role, reference) in a record, lists flattened."""
+        out = []
+        groups = ["roles", "links"] if section == "situations" else ["roles"]
+        for group in groups:
+            for role, value in item.get(group, {}).items():
+                for ref in value if isinstance(value, list) else [value]:
+                    if ref is not None:
+                        out.append((group, role, ref))
+        for field in ("situation", "speaker", "name"):
+            if isinstance(item.get(field), str):
+                out.append((field, field, item[field]))
+        for ref in item.get("basis", []):
+            out.append(("basis", "basis", ref))
+        return out
+
+    def _check_and_index(self):
+        modules = self.vocabulary["modules"]
+        for section in SECTIONS:
+            for item in self.data[section]:
+                kind = self.kind_of(section, item)
+                if kind not in self.vocabulary[section]:
+                    self.problems.append(f"{item['id']}: {kind} not in vocabulary")
+                    continue
+                spec = self.spec(section, item)
+                for group in ("roles", "links"):
+                    declared = spec.get(group, {})
+                    for role, value in item.get(group, {}).items():
+                        want = declared.get(role)
+                        if want is None:
+                            self.problems.append(f"{item['id']}: undeclared {group} {role}")
+                            continue
+                        many = want.startswith("[")
+                        base = want.strip("[]?")
+                        if many != isinstance(value, list):
+                            self.problems.append(f"{item['id']}: {role} list mismatch")
+                            continue
+                        for ref in value if many else [value]:
+                            if ref is None:
+                                if "?" not in want:
+                                    self.problems.append(f"{item['id']}: {role} is empty")
+                                continue
+                            if self.parse(ref)[0] != base:
+                                self.problems.append(f"{item['id']}: {role} is not a {base}")
+                if item.get("module") is not None and item["module"] not in modules:
+                    self.problems.append(f"{item['id']}: unknown module {item['module']}")
+                for _, role, ref in self.refs_of(section, item):
+                    kind_, ident = self.parse(ref)
+                    if self.references[kind_]["in"] == "lore" and ref not in self.records:
+                        self.problems.append(f"{item['id']}: {role} {ref} unresolved")
+                    if kind_ == "place":
+                        place = self.places.get(ident)
+                        if place is None:
+                            self.problems.append(f"{item['id']}: {ref} not in places")
+                        elif section != "slots":
+                            place["lore"][section].append(item["id"])
+        for i in self.data["identities"]:
+            self.places[self.parse(i["place"])[1]]["lore"]["identities"].append(i["identity"])
+        for a in self.data["applied"]:
+            if a["situation"] not in self.records or a["module"] not in modules:
+                self.problems.append(f"bad application {a}")
+        for place in self.places.values():
+            for section, ids in place["lore"].items():
+                place["lore"][section] = sorted(set(ids), key=ids.index)
+
+    # Views
+
+    def figure(self, fid):
+        f = self.records[f"figure:{fid}"]
+        return dict(f, display=self.name(f"figure:{fid}"))
+
+    def gloss(self, section, item):
+        spec = self.spec(section, item)
+        words = {}
+        for group in ("roles", "links"):
+            for role, value in item.get(group, {}).items():
+                if isinstance(value, list):
+                    words[role] = (
+                        ", ".join(self.name(r) for r in value)
+                        if len(value) <= 3
+                        else f"{len(value)} {self.parse(value[0])[0]}s"
+                    )
+                else:
+                    words[role] = self.name(value)
+        for key, value in item.get("values", {}).items():
+            if isinstance(value, float):
+                value = f"{value:.0%}" if key == "share" else f"{value:.0f}"
+            elif isinstance(value, list):
+                value = f"{value[0]} to {value[-1]}" if value else "none"
+            words[key] = str(value).replace("_", " ")
+        text = spec["gloss"]
+        for key, value in words.items():
+            text = text.replace("{" + key + "}", value)
+        return text
+
+    def claim_text(self, item):
+        return (
+            f"{self.name(item['speaker'])} says: {self.gloss('claims', item)} "
+            f"[{item['status']}{', in living memory' if item['living_memory'] else ''}]"
+        )
+
+    def place_text(self, pid):
+        p = self.places[pid]
+        state = "living" if p["living"] else "abandoned"
+        lines = [
+            f"Place {pid} ({p['x']} km E, {p['y']} km S), founded {p['founded']}, {state}, "
+            f"people {p['people']}"
+            + (f"; {', '.join(p['lore']['identities'])}" if p["lore"]["identities"] else "")
+        ]
+        for section in ("situations", "entities", "customs"):
+            for rid in p["lore"].get(section, []):
+                item = self.records[f"{LORE_KIND[section]}:{rid}"]
+                lines.append(f"  {LORE_KIND[section]}: {self.gloss(section, item)}")
+        for rid in p["lore"].get("claims", []):
+            lines.append("  claim: " + self.claim_text(self.records[f"claim:{rid}"]))
+        return "\n".join(lines)
+
+    def richest(self, n):
+        """The n places with the most kinds of lore, then the most items."""
+
+        def key(pid):
+            lore = self.places[pid]["lore"]
+            kinds = {
+                self.records[f"{LORE_KIND[s]}:{i}"][KIND_FIELD[s]]
+                for s in SECTIONS
+                for i in lore.get(s, [])
+            }
+            return (-len(kinds), -sum(map(len, lore.values())), pid)
+
+        return sorted(self.places, key=key)[:n]
+
+    def summary(self):
+        return {
+            "schema": self.data["schema"],
+            "world": self.world,
+            "library": self.library,
+            "settings": self.settings,
+            "counts": {s: len(self.data[s]) for s in SECTIONS}
+            | {"places": len(self.places), "peoples": len(self.peoples)},
+            "problems": len(self.problems),
+        }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--places", type=int, default=5)
+    args = parser.parse_args()
+    lore = LoreFile(args.path)
+    print(json.dumps(lore.summary(), indent=1))
+    for problem in lore.problems[:20]:
+        print("problem:", problem)
+    for pid in lore.richest(args.places):
+        print()
+        print(lore.place_text(pid))
+
+
+if __name__ == "__main__":
+    main()

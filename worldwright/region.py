@@ -8,14 +8,16 @@ import numpy as np
 import scipy
 
 from .climate import climate_settings, rain_factor, regional_climate, wetlands
-from .history import regional_history, save_history, searches
+from .history import load_history, regional_history, save_history, searches
 from .history.core import RNG_CHANNELS
 from .hydrology import drainage
+from .lore import document as lore_file
 from .mapgen import relief
 from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
 from .resources import settlement_fields
 from .rivers import ordinary_network
 
+GENERATOR = "worldwright-regional/14"
 WIDTH = 512
 CHANNEL_AREA = 128
 # Stages whose randomness can take its own seed, so an experiment can vary one while the
@@ -130,12 +132,19 @@ def _generate(seed, dest, stage_seeds=None):
     record = regional_history(seed, geography, graph, stage_seeds)
     lap("history")
     save_history(dest / "history.json.gz", record)
+    # Lore is told from the saved history alone, so it can be rebuilt from the file.
+    header = {"generator": GENERATOR, "seed": seed, "climate": climate["kind"]}
+    lore_file.save(
+        dest / lore_file.FILE,
+        lore_file.regional_lore(load_history(dest / "history.json.gz"), header),
+    )
+    lap("lore")
     write_json(dest / "rivers.json", graph)
     write_json(
         dest / "world.json",
         {
             "schema_version": 5,
-            "generator": "worldwright-regional/13",
+            "generator": GENERATOR,
             "seed": seed,
             **({"stage_seeds": stage_seeds} if stage_seeds else {}),
             "preset": "regional-512-v1",
@@ -152,6 +161,7 @@ def _generate(seed, dest, stage_seeds=None):
             "river_threshold_km2": CHANNEL_AREA,
             "water_preset": "ordinary-atlas-1km-v1",
             "settlement_history": "Decadal settlement history, years 0-1500. history.json.gz holds censuses, trade routes, recorded events, funded departures and roads worn by traffic.",
+            "lore": "lore.json.gz holds lore told in 1500 from the history: site identities, shared histories, located remnants, customs, figures and claims with their speakers and truth, as schema worldwright-lore/1.",
             "drainage": "Ordinary runoff on terrain D8 catchments with nested natural lake storage and spill. Filled drainage layers describe potential flow to the exterior.",
             "relief": settings,
             "runtime": {

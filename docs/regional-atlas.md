@@ -12,7 +12,7 @@ The seed drives every stage. To vary one stage while the rest stay the same, giv
 
 A saved `atlas.html` works offline on its own. To rebuild it after changing its presentation, run `python -m worldwright render runs/atlas/42`.
 
-Generator `worldwright-regional/13` revises the relief at the map boundary, floodplain wetlands, settlement history and refuges. Regenerating an earlier seed can produce different geography and settlements. Open the saved region to revisit its original history.
+Generator `worldwright-regional/14` also saves lore told from the history. Its geography and history are the same as generator 13's, which revised the relief at the map boundary, floodplain wetlands, settlement history and refuges. Regenerating a seed from before generator 13 can produce different geography and settlements. Open the saved region to revisit its original history.
 
 ## One-time setup
 
@@ -71,8 +71,9 @@ The thresholds are working assumptions, not calibrated yields. [Experiments behi
 | `layers.npz` | Relief, metric elevation, filled drainage surface, ocean, water and lake masks, temperature, precipitation, moisture and biome IDs |
 | `rivers.json` | River reaches, junctions, discharge and lakes |
 | `history.json.gz` | Decadal censuses, trade routes and cargo, founding departures and their itineraries, road cells and links with construction and decay years, deposits and the places that worked them each decade, the event ledger and hazards |
+| `lore.json.gz` | Lore told in 1500 from the history, schema `worldwright-lore/1`: site identities, shared histories such as feuds, lineages and named famines, remnants such as ruins and treaty stones, customs, figures with swappable names, and claims with their speakers and a status judged from the history. Every reference is typed, such as `place:151307`, and the file declares its vocabulary. `worldwright/lore/reader.py` reads it with the Python standard library alone and can be copied on its own |
 | `atlas.html` | The self-contained atlas built from the files above |
 
 Re-rendering an earlier schema 5 region can recover its worn road links from saved freight paths and cargo. Older histories show only founding itineraries still present in the save and mining details supported by their event ledgers.
 
-Check a saved region with `python tests/check_region.py runs/atlas/42`.
+Check a saved region with `python tests/check_region.py runs/atlas/42`. Where the region has lore, the check also resolves every reference against the history and judges every claim again. Print a gazetteer of the places with the most lore with `python worldwright/lore/reader.py runs/atlas/42`.

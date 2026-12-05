@@ -1,6 +1,6 @@
 # Modular lore · design notes
 
-Milestone 3 in the [project brief](project-brief.md) calls for compatible identities, shared histories and attributed accounts. This note records what the creator has decided, what prior work offers, and a proposed model. The model is a proposal for review. Exploratory prototypes have tried its first layers on saved histories; see [Lore](research/record.md#lore) in the record.
+Milestone 3 in the [project brief](project-brief.md) calls for compatible identities, shared histories and attributed accounts. This note records what the creator has decided, what prior work offers, and a proposed model. The model is a proposal for review. Prototypes tried its first layers on saved histories, and generator 14 writes their lore beside every history; see [Lore](research/record.md#lore) in the record.
 
 ## Decided by the creator
 
@@ -33,7 +33,7 @@ Milestone 3 in the [project brief](project-brief.md) calls for compatible identi
 
 ## Proposed model
 
-Five layers, each built from the one before. Only the first exists.
+Five layers, each built from the one before. Generator 14 has facts, situations, modules and claims in a first form: claims carry a speaker and a status but do not yet age, and the supernatural level is always none. Rendering does not exist.
 
 1. **Facts.** The history's events, places, peoples, polities and routes, with their IDs. Their outcomes are true by definition: who died, which places were abandoned, what the land is like. Nothing in lore contradicts an outcome. At high supernatural a module may replace what an event was, its nature and cause, and the replacement becomes the fact.
 2. **Situations.** Authored patterns pick out sequences worth telling, and bind roles. A refuge origin is a raid that drove a place out, a refuge on hard ground, and its people still living centuries later. A feud chain runs from a raid through revenge to a settlement. A lost town grew into a city and was later abandoned. A disputed crossing changed polities several times.
@@ -55,7 +55,7 @@ The level decides what may be a fact and what may only be believed. It changes n
 
 ### Output
 
-A separate versioned lore file beside the history, referring to its IDs: situations, applied modules, figures and entities with locations, claims with speakers, slot bindings, and optional rendered text. The world records the module library version, the supernatural setting and the providers used, so a seed, generator version, library version and settings reproduce the same lore. Output from an optional model is saved, since it cannot be reproduced. A validator checks that every claim marked as true agrees with the facts, and that every entity's requirements hold at its location.
+A separate versioned lore file beside the history, referring to its IDs: situations, applied modules, figures and entities with locations, claims with speakers, slot bindings, and optional rendered text. The world records the module library version, the supernatural setting and the providers used, so a seed, generator version, library version and settings reproduce the same lore. Output from an optional model is saved, since it cannot be reproduced. A validator checks that every claim marked as true agrees with the facts, and that every entity's requirements hold at its location. Generator 14 writes this file as `lore.json.gz`, schema `worldwright-lore/1`, without rendered text; its validator judges every claim's status again but does not yet check entity requirements.
 
 ### Content
 

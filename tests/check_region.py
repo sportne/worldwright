@@ -8,6 +8,7 @@ from math import isclose
 from pathlib import Path
 
 import numpy as np
+from check_lore import check as check_lore_file
 
 
 def check_ordinary(world, graph, layers):
@@ -207,6 +208,9 @@ def check(region):
         for key in ("temperature_c", "precipitation_mm_year", "moisture_ratio"):
             assert layers[key].shape == wet.shape and np.isfinite(layers[key]).all()
         check_ordinary(world, graph, layers)
+    # Regions from generator 14 on tell lore from their history.
+    if (region / "lore.json.gz").exists():
+        check_lore_file(region)
 
 
 if __name__ == "__main__":
