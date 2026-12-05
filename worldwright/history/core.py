@@ -887,14 +887,6 @@ class History:
             + 0.10 * max(0.0, rows[b]["food"] - active[b].households)
             for b in active
         }
-
-        def fuel_limit(fuel_site, distance, shop):
-            fuel_effort = 0.38 + distance / 80
-            fuel = min(active[fuel_site].fuel, rows[fuel_site]["labor"] / fuel_effort)
-            if fuel_site != shop:
-                fuel = min(fuel, capacity[pair(fuel_site, shop)])
-            return fuel_effort, fuel
-
         # Fuel burned where it is cut takes the least work, so a site that could not fill
         # the smallest batch that way supplies no workshop this decade.
         fuel_sites = {
@@ -926,19 +918,9 @@ class History:
                     ore_limit = min(ore_limit, capacity[pair(ore_site, shop)])
                 if ore_limit >= 0.15:
                     ores.append(option)
-            if not ores:
-                continue
-            near = sorted(
-                ((b, cost) for b, cost in neighbors[shop].items() if b in fuel_sites),
-                key=lambda r: (r[1], r[0]),
-            )
-            fuels = [
-                (fuel_site, distance)
-                for fuel_site, distance in [(shop, 0.0)] * (shop in fuel_sites) + near
-                if fuel_limit(fuel_site, distance, shop)[1] / 1.45 >= 0.15
-            ]
-            if fuels:
-                supply[shop] = (fuels, ores)
+            if ores:
+                # Fuel sources, nearest first, are listed when the workshop first has work.
+                supply[shop] = [None, ores]
         # Pooled orders find reachable workshops, then the workshop must purchase
         # physically deliverable inputs for each batch. Large plants have lower setup friction.
         # Orders are taken cheapest first across all workshops. Each workshop's orders
@@ -961,13 +943,19 @@ class History:
             _, shop, buyer = heads[0]
             stream = streams[shop]
             providers, ore_options = supply[shop]
-            spent = rows[shop]["labor"] < 0.40 or not ore_options or not providers
+            spent = rows[shop]["labor"] < 0.40 or not ore_options or providers == []
             if spent or not stream:
                 heapq.heappop(heads)
             else:
                 heapq.heapreplace(heads, heapq.heappop(stream))
             if spent or demand[buyer] < 0.15:
                 continue
+            if providers is None:
+                near = sorted(
+                    ((b, cost) for b, cost in neighbors[shop].items() if b in fuel_sites),
+                    key=lambda r: (r[1], r[0]),
+                )
+                providers = supply[shop][0] = [(shop, 0.0)] * (shop in fuel_sites) + near
             in_shop = rows[shop]
             work_remaining = min(
                 demand[buyer], 0.60 * in_shop["labor"], 0.30 * active[shop].households
@@ -995,7 +983,10 @@ class History:
                 for fuel_site, distance in providers:
                     if fuel_site in spent_fuels:
                         continue
-                    fuel_effort, fuel = fuel_limit(fuel_site, distance, shop)
+                    fuel_effort = 0.38 + distance / 80
+                    fuel = min(active[fuel_site].fuel, rows[fuel_site]["labor"] / fuel_effort)
+                    if fuel_site != shop:
+                        fuel = min(fuel, capacity[pair(fuel_site, shop)])
                     amount = min(input_limit, fuel / 1.45)
                     # Later limits only lower the batch, so a small one can stop here.
                     # The input limit is at least 0.15, so the fuel source is spent.

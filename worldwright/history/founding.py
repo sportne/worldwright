@@ -125,6 +125,8 @@ class ChoiceHistory(ServiceHistory):
         """
         cache = self.__dict__.setdefault("_heard_masks", {})
         seen, mask = cache.get(place, (frozenset(), None))
+        if len(self.heard[place]) == len(seen):
+            return mask
         new = self.heard[place] - seen
         if new:
             parts = [self.near_mask(p) for p in sorted(new)]
