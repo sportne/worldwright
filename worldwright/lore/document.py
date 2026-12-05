@@ -8,10 +8,12 @@ predicate, figure role and slot kind, so a reader needs no knowledge of the libr
 import gzip
 import hashlib
 import json
+from pathlib import Path
 
 import numpy as np
 
 from .modules import ALWAYS, LIBRARY, MODULES, PROVIDERS, SETTINGS, build
+from .names import MEANINGS
 from .sift import TOLD_IN
 
 SCHEMA = "worldwright-lore/1"
@@ -277,8 +279,10 @@ FIGURES = {
 SLOTS = {
     "name": kind("a figure's name, in the language of its people", {"people": "people?"}),
     "place_name": kind(
-        "a place's name, in the language of the people that founded it",
+        "a place's name, in the language of the people that founded it; meaning gives each "
+        "word's meaning from words, or null for a root with none",
         {"place": "place", "people": "people?"},
+        {"meaning": "[str?]"},
     ),
     "people_name": kind("a people's name for itself", {"people": "people"}),
     "famine_name": kind(
@@ -299,8 +303,8 @@ FIELDS = {
     "places": {"name": "the place's name slot"},
     "peoples": {
         "name": "the people's name slot",
-        "language": "the people whose language its own descends from, if any, and the sound "
-        "changes that set it apart",
+        "language": "the people whose language its own descends from, if any, the sound "
+        "changes that set it apart, and how it writes each of the words",
     },
 }
 VOCABULARY = {
@@ -311,6 +315,7 @@ VOCABULARY = {
     "customs": CUSTOMS,
     "claims": CLAIMS,
     "slots": SLOTS,
+    "words": MEANINGS,
     "modules": {m[0]: {"situation": m[1], "group": m[2]} for m in MODULES} | ALWAYS,
 }
 VALUE_TYPES = {"int": (int,), "float": (float, int), "str": (str,), "bool": (bool,)}
@@ -385,7 +390,7 @@ def people_of(rows, place):
 
 def document(history, header, lore_record):
     """The worldwright-lore/1 document for lore built from history. header gives the world's
-    generator, seed and climate kind."""
+    generator, seed and climate kind, and the layers file the names read, if any."""
     out = {
         "schema": SCHEMA,
         "world": {
@@ -399,6 +404,7 @@ def document(history, header, lore_record):
                 "schema": history["schema"],
                 "sha256": history_digest(history),
             },
+            **({"layers": header["layers"]} if "layers" in header else {}),
         },
         "library": LIBRARY,
         "settings": SETTINGS,
@@ -566,6 +572,7 @@ def document(history, header, lore_record):
             "language": {
                 "parent": None if parent is None else f"people:{parent}",
                 "sound_changes": language["sound_changes"],
+                "words": language["words"],
             },
         }
         people_rows.append(row)
@@ -607,6 +614,12 @@ def save(path, doc):
         target.write(text.encode("utf-8"))
 
 
-def regional_lore(history, header):
-    """Build the lore of a saved history and return its document."""
-    return document(history, header, build(history))
+def regional_lore(history, header, layers=None):
+    """Build the lore of a saved history and return its document. layers is the path of the
+    region's saved layers, which place names read for the ground."""
+    if layers is None:
+        return document(history, header, build(history))
+    digest = hashlib.sha256(Path(layers).read_bytes()).hexdigest()
+    header = header | {"layers": {"file": Path(layers).name, "sha256": digest}}
+    with np.load(layers, allow_pickle=False) as saved:
+        return document(history, header, build(history, layers=dict(saved)))

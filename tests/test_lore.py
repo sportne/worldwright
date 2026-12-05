@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 from check_lore import check_lore
 
 from worldwright.lore import document, names, reader
@@ -201,7 +202,8 @@ class NameTests(unittest.TestCase):
             changed += a["value"] != b["value"]
             for slot in (a, b):
                 slot["value"] = slot["generation"] = None
-                slot["values"].pop("epithet", None)
+                for key in ("epithet", "meaning"):
+                    slot["values"].pop(key, None)
         self.assertGreater(changed, len(first["slots"]) // 2)
         self.assertEqual(first, second)
 
@@ -215,6 +217,45 @@ class NameTests(unittest.TestCase):
         place_names[1]["value"] = place_names[0]["value"].upper()
         self.assertIn("two place_names are the same", check_lore(history, lore))
 
+    def test_a_place_name_tells_only_what_is_true_of_the_place(self):
+        history = small_history()
+        shape = history["geography"]["shape"]
+        layers = {
+            key: np.zeros(shape, dtype=kind)
+            for key, kind in (
+                ("elevation_m", float),
+                ("ocean", bool),
+                ("contributing_km2", float),
+                ("biome_id", np.uint8),
+                ("temperature_c", float),
+                ("moisture_ratio", float),
+            )
+        }
+        layers["lake_id"] = np.full(shape, -1)
+        layers["temperature_c"][:] = 10.0
+        layers["ocean"][2, 0] = True  # 2 km south of places 0, 1 and 2
+        layers["elevation_m"][0, 50] = 1300.0  # place 50 stands on a peak
+        facts = names.place_facts(World(history), names.ground(layers))
+        self.assertEqual(facts[50][0][0], "mountain")
+        self.assertIn("high", facts[50][1])
+        self.assertIn("sea", facts[0][0])
+        self.assertNotIn("sea", facts[4][0])
+        self.assertIn("hold", facts[4][0])  # the refuge raiders drove its people to
+        self.assertIn("old", facts[0][1])
+        self.assertIn("copper", facts[1][1])  # the known deposit lies 4 km away
+        bare = names.place_facts(World(history), None)
+        self.assertEqual(bare[50], (["town"], ["old"]))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "layers.npz"
+            np.savez_compressed(path, **layers)
+            doc = document.regional_lore(history, HEADER, path)
+        words = doc["peoples"][0]["language"]["words"]
+        for slot in doc["slots"]:
+            if slot["kind"] == "place_name":
+                self.assertLessEqual(set(slot["values"]["meaning"]) - {None}, set(names.MEANINGS))
+        self.assertEqual(set(words), set(names.MEANINGS))
+        self.assertEqual(doc["world"]["layers"]["file"], "layers.npz")
+
     def test_one_language_has_names_for_a_crowded_world(self):
         # Seed 15's first language is among the smallest: 461 names before the long ones.
         history = small_history()
@@ -223,9 +264,14 @@ class NameTests(unittest.TestCase):
         taken = set()
         for k in range(1500):
             name = tongues.draw(
-                0, lambda lang, rng, long: lang.place(rng, "town", long), f"p{k}", 0, (4, 11), taken
+                0,
+                lambda lang, rng, long: lang.place(rng, (["town"], []), long),
+                f"p{k}",
+                0,
+                (4, 11),
+                taken,
             )
-            taken.add(name.lower())
+            taken.add(name[0].lower())
         self.assertEqual(len(taken), 1500)
 
     def test_a_refuge_people_speaks_a_daughter_of_the_language_it_fled_from(self):

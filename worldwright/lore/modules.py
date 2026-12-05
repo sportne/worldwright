@@ -51,8 +51,8 @@ ORDINALS = ["Second", "Third", "Fourth", "Fifth", "Sixth"]
 class Lore:
     """The lore of one world as it is built."""
 
-    def __init__(self, w, generation=0):
-        self.w, self.generation = w, generation
+    def __init__(self, w, generation=0, layers=None):
+        self.w, self.generation, self.layers = w, generation, layers
         self.figures, self.entities, self.customs, self.claims = [], [], [], []
         self.slots, self.applied, self.kinds_at = {}, [], set()
         self.tongues = names.Tongues(w)
@@ -971,11 +971,12 @@ MODULES = [
 ALWAYS = {"ruins": {"situation": "lost_village", "group": "always"}}
 
 
-def build(record, generation=0):
+def build(record, generation=0, layers=None):
     """Lore from one saved history, as plain records referring to the history's IDs. generation
-    redraws every name and nothing else."""
+    redraws every name and nothing else. layers, the region's saved layers, lets place names
+    tell of the ground."""
     w = World(record)
-    lore = Lore(w, generation)
+    lore = Lore(w, generation, layers)
     found = situations(w)
     for s in found:
         if s["kind"] == "lost_village" and (s["roles"]["village"], "ruins") not in lore.kinds_at:

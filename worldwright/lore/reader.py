@@ -213,12 +213,21 @@ class LoreFile:
             f"[{item['status']}{', in living memory' if item['living_memory'] else ''}]"
         )
 
+    def meaning(self, pid):
+        """What a place's name means, such as ' "green hill"', or '' for an opaque name."""
+        slot = self.records.get(self.places[pid].get("name") or "", {})
+        words = slot.get("values", {}).get("meaning") or []
+        if not any(words):
+            return ""
+        return ' "' + " ".join(w or "..." for w in words) + '"'
+
     def place_text(self, pid):
         p = self.places[pid]
         state = "living" if p["living"] else "abandoned"
         people = "unknown" if p["people"] is None else self.name(f"people:{p['people']}")
         lines = [
-            f"{self.name(f'place:{pid}')} (place {pid}, {p['x']} km E, {p['y']} km S), "
+            f"{self.name(f'place:{pid}')}{self.meaning(pid)} (place {pid}, {p['x']} km E, "
+            f"{p['y']} km S), "
             f"founded {p['founded']}"
             + (f" from {self.name(p['parent'])}" if p["parent"] else "")
             + f", {state}, people {people}"

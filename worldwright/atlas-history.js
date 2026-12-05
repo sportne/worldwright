@@ -9,7 +9,7 @@ const peopleColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#5c6b73
 // A, B, ... Z, then AA, AB, ...
 const peopleLetter = k => (k>=26?String.fromCharCode(64+Math.floor(k/26)):"")+String.fromCharCode(65+k%26);
 // Names from the lore file, where the region has one; otherwise ids and letters.
-const names = data.names ?? {places:{}, peoples:{}};
+const names = {places:{}, peoples:{}, meanings:{}, ...data.names};
 const placeName = id => names.places[id] ?? "place "+id;
 const peopleName = k => names.peoples[k] ?? "People "+peopleLetter(k);
 const polityKinds = living.polity_kinds;
@@ -96,7 +96,8 @@ function founding(site) {
 function siteInfo(site) {
   const i=yearIndex(), year=years[i];
   const kinds=occupied(site,i)?roles(site,i):[];
-  const info=[siteName(site,i)+(kinds.length?" · "+kinds.join(", "):""), founding(site)];
+  const meaning=names.meanings[site.id]?" (“"+names.meanings[site.id]+"”)":"";
+  const info=[siteName(site,i)+meaning+(kinds.length?" · "+kinds.join(", "):""), founding(site)];
   for(const [resettled,parent] of site.resettlements ?? []){
     if(resettled<=year)info.push("Resettled in "+resettled+" by households from "+placeName(parent)+".");
   }

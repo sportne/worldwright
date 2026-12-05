@@ -132,11 +132,14 @@ def _generate(seed, dest, stage_seeds=None):
     record = regional_history(seed, geography, graph, stage_seeds)
     lap("history")
     save_history(dest / "history.json.gz", record)
-    # Lore is told from the saved history alone, so it can be rebuilt from the file.
+    # Lore is told from the saved history, and place names from the saved layers too, so it can
+    # be rebuilt from the files.
     header = {"generator": GENERATOR, "seed": seed, "climate": climate["kind"]}
     lore_file.save(
         dest / lore_file.FILE,
-        lore_file.regional_lore(load_history(dest / "history.json.gz"), header),
+        lore_file.regional_lore(
+            load_history(dest / "history.json.gz"), header, dest / "layers.npz"
+        ),
     )
     lap("lore")
     write_json(dest / "rivers.json", graph)

@@ -10,6 +10,10 @@ that name when it is resettled.
 Names are drawn from the saved history alone, with their own seeds, and change nothing in it.
 """
 
+import numpy as np
+from scipy import ndimage as ndi
+
+from ..climate import ACTS_AS, FOREST, MARSH, SWAMP
 from .sift import seeded
 
 PROVIDER = "tongues-v1"
@@ -17,7 +21,39 @@ VOWELS = frozenset("aeiouEW")  # E and W are the diphthongs written ei and ou
 STOPS = frozenset("ptkbdg")
 OBSTRUENTS = STOPS | frozenset("fsxvzTDcj")
 ROOTS = [f"r{i}" for i in range(64)]
-GENERICS = ("town", "water", "well")
+# Words with a meaning, which names reuse. A place's name may use a word only where it is true
+# of the place: its ground from the region's layers, or its founding from the history. Heads come
+# in order of salience; town fits every place.
+HEADS = {
+    "mountain": "ground at least 400 m above its lowest point within 5 km, or above 1,200 m",
+    "sea": "the sea within 2 km",
+    "lake": "a lake within 2 km",
+    "river": "a river within 1 km",
+    "marsh": "marsh or swamp",
+    "hill": "ground 150-400 m above its lowest point within 5 km",
+    "wood": "forest, or a place founded by woodland pioneers",
+    "hold": "a refuge founded by households driven out by raiders",
+    "well": "a well village",
+    "field": "farmland at its founding, out of the forest",
+    "town": "any place",
+}
+QUALIFIERS = {
+    "old": "one of the places the founding groups settled in year 0",
+    "new": "founded in year 1000 or later from another place",
+    "north": "8 km or more north of the place that founded it",
+    "south": "8 km or more south of the place that founded it",
+    "east": "8 km or more east of the place that founded it",
+    "west": "8 km or more west of the place that founded it",
+    "high": "above 800 m",
+    "white": "a mean temperature below 3 °C",
+    "green": "moist open country or forest",
+    "red": "desert or sparse steppe",
+    "black": "swamp",
+    "copper": "a known copper deposit within 5 km",
+    "iron": "a known bog iron deposit within 5 km",
+}
+MEANINGS = HEADS | QUALIFIERS
+RIVER_KM2 = 128  # the drainage area from which the atlas draws a river (region.CHANNEL_AREA)
 PLACE_LENGTH, PERSON_LENGTH = (4, 11), (3, 10)
 # Spellings a language may pick for sounds without one plain letter: x is sh, T th, D dh,
 # N ng, c ch and j the j of judge.
@@ -151,7 +187,7 @@ class Language:
             self.draw_sounds(rng)
             self.words = {}
             self.add_roots(rng, ROOTS)
-            self.words |= {g: self.coin(rng, 1) for g in GENERICS}
+            self.add_roots(rng, list(MEANINGS), syllables=1)
             self.words["folk"] = self.coin(rng, 1)
             self.words["person"] = self.coin(rng, 1)
         else:
@@ -161,13 +197,14 @@ class Language:
             self.words = {k: evolve(self.changes, w) for k, w in parent.words.items()}
             self.add_roots(rng, [str(k) for k in rng.choice(ROOTS, len(ROOTS) // 4, False)])
 
-    def add_roots(self, rng, keys):
-        """New roots, each unlike every other root and more than one sound long; a language
-        with few syllables makes more of its roots two syllables long."""
+    def add_roots(self, rng, keys, syllables=None):
+        """New words, each unlike every other and more than one sound long, of one syllable or
+        as roots of one or two; a language with few syllables makes more of them two long."""
         for k in keys:
             have = {w for key, w in self.words.items() if key != k}
             for tries in range(1000):
-                two = tries >= 20 or rng.random() < self.two_syllables
+                chance = self.two_syllables if syllables is None else 0.0
+                two = tries >= 20 or rng.random() < chance
                 word = self.coin(rng, 2 if two else 1)
                 if len(word) > 1 and word not in have:
                     break
@@ -198,7 +235,10 @@ class Language:
         self.shapes += ["CLV"] if self.liquids and rng.random() < 0.4 else []
         self.exponent = float(rng.uniform(1.2, 2.0))
         self.two_syllables = float(rng.uniform(0.3, 0.7))
-        self.patterns = [str(p) for p in rng.permutation(["RG", "RR", "R"])] + ["RRG"]
+        # Names of words with a meaning come first, opaque ones after.
+        self.patterns = [
+            str(p) for p in [*rng.permutation(["QH", "RH"]), *rng.permutation(["R", "RR"])]
+        ]
         self.spelling = {s: str(rng.choice(v)) for s, v in SPELLINGS.items()}
         if self.spelling["k"] == "c" and self.spelling["c"] != "ch":
             self.spelling["c"] = "ch"
@@ -253,31 +293,40 @@ class Language:
         keys = [k for k in ROOTS if syllables is None or vowels_in(self.words[k]) == syllables]
         return self.words[skewed(rng, keys or ROOTS, self.exponent)]
 
-    def place(self, rng, generic, long=False):
-        if long:
-            return self.join([self.root(rng), self.root(rng), self.words[generic]])
-        pattern = skewed(rng, self.patterns, 1.5)
+    def place(self, rng, facts, long=False):
+        """A place name and what each of its words means, None for a root with no meaning.
+        facts gives the heads and qualifiers true of the place."""
+        heads, qualifiers = facts
+        head = skewed(rng, heads, 1.5)
+        pattern = "long" if long else skewed(rng, self.patterns, 1.5)
+        if pattern == "QH" and qualifiers:
+            q = qualifiers[int(rng.integers(len(qualifiers)))]
+            return self.join([self.words[q], self.words[head]]), [q, head]
+        if pattern in ("QH", "RH"):
+            return self.join([self.root(rng), self.words[head]]), [None, head]
         if pattern == "R":
-            return self.join([self.root(rng, 2)])
+            return self.join([self.root(rng, 2)]), [None]
         if pattern == "RR":
-            return self.join([self.root(rng), self.root(rng, 1)])
-        if pattern == "RRG":
-            return self.join([self.root(rng, 1), self.root(rng, 1), self.words[generic]])
-        return self.join([self.root(rng), self.words[generic]])
+            return self.join([self.root(rng), self.root(rng, 1)]), [None, None]
+        return self.join([self.root(rng), self.root(rng), self.words[head]]), [None, None, head]
 
     def person(self, rng, long=False):
         if long:
-            return self.join([self.root(rng), self.root(rng), self.words["person"]])
+            return self.join([self.root(rng), self.root(rng), self.words["person"]]), None
         pick = int(rng.integers(3))
         if pick == 0:
-            return self.join([self.root(rng, 2)])
+            return self.join([self.root(rng, 2)]), None
         if pick == 1:
-            return self.join([self.root(rng, 1), self.root(rng, 1)])
-        return self.join([self.root(rng), self.words["person"]])
+            return self.join([self.root(rng, 1), self.root(rng, 1)]), None
+        return self.join([self.root(rng), self.words["person"]]), None
 
     def folk(self, rng, long=False):
         roots = [self.root(rng), self.root(rng)] if long else [self.root(rng)]
-        return self.join([*roots, self.words["folk"]])
+        return self.join([*roots, self.words["folk"]]), None
+
+    def glossary(self):
+        """How this language writes each word with a meaning."""
+        return {m: self.spell(self.words[m]).lower() for m in MEANINGS}
 
 
 def vowels_in(word):
@@ -300,19 +349,19 @@ class Tongues:
         return self.languages[people]
 
     def draw(self, people, make, slot, generation, length, taken=()):
-        """The first name make draws within length and not taken. After 300 tries make is asked
-        for long names, and after 600 any length will do."""
+        """The first name make draws within length and not taken, and its meaning. After 300
+        tries make is asked for long names, and after 600 any length will do."""
         lang, rng = self.of(people), seeded(self.w.seed, slot, generation)
         for tries in range(2000):
-            word = make(lang, rng, tries >= 300)
+            word, meaning = make(lang, rng, tries >= 300)
             name = lang.spell(word) if word else ""
             fits = length[0] <= len(name) <= (length[1] if tries < 600 else 99)
             if fits and name.lower() not in taken:
-                return name
+                return name, meaning
         raise ValueError(f"no name left for {slot}")
 
     def person(self, people, slot, generation):
-        name = self.draw(people, Language.person, slot, generation, PERSON_LENGTH, self.figures)
+        name, _ = self.draw(people, Language.person, slot, generation, PERSON_LENGTH, self.figures)
         self.figures.add(name.lower())
         return name
 
@@ -325,12 +374,79 @@ def founding_people(w, place):
     return None
 
 
-def generic(w, place):
-    """The word a place's name may end in: water for a fishing place, well for a well village."""
-    row = w.row(place, w.sites[place]["founded"]) or {}
-    if row.get("fishing"):
-        return "water"
-    return "well" if w.sites[place]["kind"] == "well" else "town"
+def ground(layers):
+    """Per-cell facts a name may tell, from the region's layers."""
+    elevation, ocean = layers["elevation_m"], layers["ocean"]
+    lake = layers["lake_id"] >= 0
+    river = (layers["contributing_km2"] >= RIVER_KM2) & ~ocean & ~lake
+    return {
+        "sea": ndi.maximum_filter(ocean, size=5),
+        "lake": ndi.maximum_filter(lake, size=5),
+        "river": ndi.maximum_filter(river, size=3),
+        "relief": elevation - ndi.minimum_filter(elevation, size=11),
+        "elevation": elevation,
+        "biome": layers["biome_id"],
+        "temperature": layers["temperature_c"],
+        "moisture": layers["moisture_ratio"],
+    }
+
+
+def place_facts(w, land):
+    """For each place, the heads and qualifiers true of it, as HEADS and QUALIFIERS define
+    them. Without land, only what the history records."""
+    refuges = {
+        (e["details"]["refuge"], e["year"])
+        for e in w.events
+        if e["type"] == "raid" and e["details"].get("refuge") is not None
+    }
+    known = [
+        (d["cell"], d["mineral"]) for d in w.record["geography"]["deposits"] if not d["hidden"]
+    ]
+    out = {}
+    for p, site in w.sites.items():
+        cell, parent, founded = site["cell"], site["parent"], site["founded"]
+        row = w.row(p, founded) or {}
+        true = {"town"}
+        forest = False
+        if land is not None:
+            g = {k: v.flat[cell] for k, v in land.items()}
+            biome = int(g["biome"])
+            forest = int(ACTS_AS[biome]) in FOREST
+            relief = float(g["relief"])
+            true |= {k for k in ("sea", "lake", "river") if g[k]}
+            true |= {"mountain"} if relief >= 400 or g["elevation"] >= 1200 else set()
+            true |= {"hill"} if 150 <= relief < 400 else set()
+            true |= {"marsh"} if biome in (MARSH, SWAMP) else set()
+            true |= {"wood"} if forest else set()
+            true |= {"high"} if g["elevation"] >= 800 else set()
+            true |= {"white"} if g["temperature"] < 3 else set()
+            true |= (
+                {"green"}
+                if g["moisture"] >= 1.5 and (forest or ACTS_AS[biome] in (0, 1))
+                else set()
+            )
+            true |= {"red"} if int(ACTS_AS[biome]) == 5 else set()
+            true |= {"black"} if biome == SWAMP else set()
+        true |= {"wood"} if site["kind"] == "pioneer" else set()
+        true |= {"hold"} if (p, founded) in refuges else set()
+        true |= {"well"} if site["kind"] == "well" else set()
+        if row.get("crop", 0) > row.get("grazing", 0) and not forest:
+            true.add("field")
+        for d, mineral in known:
+            if w.km(d, p) <= 5:
+                true.add("copper" if mineral == "copper" else "iron")
+        if parent is None and founded == 0:
+            true.add("old")
+        if parent is not None:
+            true |= {"new"} if founded >= 1000 else set()
+            (py, px), (y, x) = divmod(w.sites[parent]["cell"], w.width), divmod(cell, w.width)
+            if np.hypot(y - py, x - px) >= 8:
+                if abs(y - py) >= abs(x - px):
+                    true.add("north" if y < py else "south")
+                else:
+                    true.add("west" if x < px else "east")
+        out[p] = ([h for h in HEADS if h in true], [q for q in QUALIFIERS if q in true])
+    return out
 
 
 def name_places_and_peoples(lore):
@@ -338,12 +454,13 @@ def name_places_and_peoples(lore):
     peoples, places first founded first. Returns the place names."""
     w, tongues, generation = lore.w, lore.tongues, lore.generation
     taken, names = set(), {}
+    facts = place_facts(w, None if lore.layers is None else ground(lore.layers))
     for site in sorted(w.sites.values(), key=lambda s: (s["founded"], s["id"])):
         p, people = site["id"], founding_people(w, site["id"])
-        slot, end = f"slot:p{p}:name", generic(w, p)
-        value = tongues.draw(
+        slot = f"slot:p{p}:name"
+        value, meaning = tongues.draw(
             people,
-            lambda lang, rng, long, end=end: lang.place(rng, end, long),
+            lambda lang, rng, long, f=facts[p]: lang.place(rng, f, long),
             slot,
             generation,
             PLACE_LENGTH,
@@ -358,11 +475,12 @@ def name_places_and_peoples(lore):
             "people": people,
             "generation": generation,
             "value": value,
+            "meaning": meaning,
         }
     held = set()
     for people in range(len(w.peoples)):
         slot = f"slot:k{people}:name"
-        value = tongues.draw(
+        value, _ = tongues.draw(
             people,
             lambda lang, rng, long: lang.folk(rng, long),
             slot,
@@ -382,8 +500,14 @@ def name_places_and_peoples(lore):
 
 
 def languages(lore):
-    """Each people's language: the people whose language it descends from, and its changes."""
-    return {
-        people: {"parent": src.get("people_fled"), "sound_changes": lore.tongues.of(people).changes}
-        for people, src in enumerate(lore.w.peoples)
-    }
+    """Each people's language: the people whose language it descends from, its changes, and
+    how it writes each word with a meaning."""
+    out = {}
+    for people, src in enumerate(lore.w.peoples):
+        lang = lore.tongues.of(people)
+        out[people] = {
+            "parent": src.get("people_fled"),
+            "sound_changes": lang.changes,
+            "words": lang.glossary(),
+        }
+    return out

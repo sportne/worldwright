@@ -350,6 +350,9 @@ def check_names(record, lore, rows, major):
         slot = named.get(f"place:{site['id']}")
         if slot is not None and slot["roles"]["people"] != want:
             failures.append(f"place {site['id']} is not named in its founding people's language")
+        meaning = set(slot["values"].get("meaning", [])) - {None} if slot else set()
+        if meaning - set(lore.vocabulary["words"]):
+            failures.append(f"place {site['id']} name uses words the vocabulary lacks")
     for kind in ("place_name", "people_name", "famine_name"):
         values = [s["value"].lower() for s in slots.values() if s["kind"] == kind]
         if len(set(values)) < len(values):
