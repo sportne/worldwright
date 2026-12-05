@@ -127,13 +127,16 @@ class PolityHistory(DiseaseHistory):
             while pending and progress:
                 progress, rest = False, []
                 for t in pending:
-                    options = sorted(
-                        (self.cost(q, t), q)
-                        for q in placed
-                        if kids[q] < SPAN and self.cost(q, t) <= SEAT_COST
+                    nearest = min(
+                        (
+                            (self.cost(q, t), q)
+                            for q in placed
+                            if kids[q] < SPAN and self.cost(q, t) <= SEAT_COST
+                        ),
+                        default=None,
                     )
-                    if options:
-                        q = options[0][1]
+                    if nearest:
+                        q = nearest[1]
                         seat_parent[t] = q
                         kids[q] += 1
                         placed.add(t)
@@ -151,13 +154,16 @@ class PolityHistory(DiseaseHistory):
         )
         unplaced = []
         for c in others:
-            options = sorted(
-                (self.cost(k, c), k)
-                for k in centres
-                if len(district[k]) < DISTRICT_PLACES and self.cost(k, c) <= reach
+            nearest = min(
+                (
+                    (self.cost(k, c), k)
+                    for k in centres
+                    if len(district[k]) < DISTRICT_PLACES and self.cost(k, c) <= reach
+                ),
+                default=None,
             )
-            if options:
-                district[options[0][1]].append(c)
+            if nearest:
+                district[nearest[1]].append(c)
             else:
                 unplaced.append(c)
         width = self.terrain.width
@@ -183,11 +189,12 @@ class PolityHistory(DiseaseHistory):
         groups = {t: [t] for t in loose}
         alone = []
         for c in unplaced:
-            options = sorted(
-                (self.cost(t, c), t) for t in loose if self.cost(t, c) <= DISTRICT_COST
+            nearest = min(
+                ((self.cost(t, c), t) for t in loose if self.cost(t, c) <= DISTRICT_COST),
+                default=None,
             )
-            if options:
-                groups[options[0][1]].append(c)
+            if nearest:
+                groups[nearest[1]].append(c)
             else:
                 alone.append(c)
         return list(groups.values()) + [[c] for c in alone]

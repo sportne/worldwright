@@ -361,6 +361,22 @@ Seeds 9022, 9001 and 41 then took 19, 13.5 and 21 seconds. Every summary measure
 
 **Fuller land.** Scouts, pioneers and wells gave 3.3–3.8 times as many places, and generation rose to 38–64 seconds. Exact changes to mining, trade links, village knowledge, the census and food trade cut that to 27–42 seconds with seed 2129's saved history byte-identical. A frontier-ordered search queue did not help, because eight workers manage only about 190 searches a second while settlement through year 500 asks faster; it was dropped. With polities and the 1,500-year history, a world took 45–70 seconds and seed 2129's history file was 37 MB. *Decided:* the saved history keeps only what the atlas, the region checker and the benchmark read. Each census row dropped from 91 fields to 15 plus the people and polity fields, founding decisions keep their departures but not every sponsor's options, and route and field-clearance events are no longer recorded. Seed 2129's file fell to 7.9 MB, and the benchmark seeds generated in 36–56 seconds instead of 45–68, with the atlas data, kept census fields and departures identical. *Open:* whether speed needs work.
 
+**Mining orders.** Under generator 14 the arid seed 9022 spent most of its history in the metal-trade step. A profile showed why: 8.2 million workshop orders in 1,500 years, 8.1 million of them for workshops with no usable fuel source, which still walked their ore suppliers. That added up to 113 million supplier checks for 5,528 batches. Reserves, labor, fuel and freight capacity only fall within a decade. So once a source or workshop cannot fill the smallest batch, it never will that decade. Skipping it is the exact pruning of Minoux's lazy greedy selection ([submodlib notes](https://submodlib.readthedocs.io/en/latest/optimizers/lazyGreedy.html)). The changes:
+
+- Drop a workshop from the decade's orders once no fuel source can fill a batch, or its own labor cannot cover one.
+- Skip sites that could not fuel a batch even burning their own fuel. Start each workshop's fuel list at the first source that can.
+- Keep each link's fares and flood closures, and each place's raiding range, which do not change.
+- Skip recomputing a heard-of mask when the place has heard of no one new.
+- Take the nearest seat, district or raid target with `min` instead of sorting.
+
+Seeds 9022, 9001 and 41 went from 239, 60–62 and 59–67 seconds to 69–70, 57–61 and 55–65. The arid history fell from 230 seconds to 62. The other two saved 2–4 seconds, within run-to-run noise. Saved histories, lore and layers stayed byte-identical in parallel and single-process runs. Timings came from two interleaved runs per seed of `main` (7c6d7ca) and the change, both unpinned. The laptop was an i9-12900H with 14 cores running Windows 11, Python 3.12.10, NumPy 2.2.6 and SciPy 1.15.3. Other programs were running, and repeat runs differed by about 5 seconds. Founding now takes about half of the history, mostly in its option checks, travel searches and seeded draws. Politics, war and the census take most of the rest. Options not taken:
+
+- Seeded draws cost about 5 seconds per world, mostly in NumPy's seed setup. Only a faster reimplementation of that setup would cut it. Untested.
+- Founding could skip draws for options that fail draw-free tests, but that changes the recorded rejection counts. Untested.
+- More than eight search workers gained about 1.5 seconds.
+- The 115–170 searches the main process runs itself while waiting cost 4–8 seconds.
+- Vectorising route tracing gave identical routes but no gain, because Dijkstra is 78% of a search.
+
 ## Scope
 
 *Decided* with the move to Python relief: remove the Node adapter, the four-phase model and the completed experiment code. Render reads only current (schema 5) regions, and older saved atlases keep their own HTML. Research runs stay in the untracked workspace, and lasting findings go in this record.

@@ -682,8 +682,11 @@ class History:
         upcoming_floods = [
             e for e, _ in self.terrain.shocks_by_year[self.year] if e["type"] == "flood"
         ]
-        # A place's links to higher-numbered places, with their routes, never change.
+        # A place's links to higher-numbered places, with their routes, never change, and
+        # nor do a link's price and capacity when unused or used the decade before.
         upper = self.__dict__.setdefault("_upper_links", {})
+        # Whether a flood closes a link's crossings depends only on the two.
+        closes = self.__dict__.setdefault("_flood_closes", {})
         for a in active:
             links = upper.get(a)
             if links is None:
@@ -692,20 +695,27 @@ class History:
                     if b > a:
                         route = self.terrain.routes[a, b]
                         crossings = np.array(route["crossings"]) if route["crossings"] else None
-                        links.append((b, cost, route, crossings))
-            for b, cost, route, crossings in links:
-                if b not in active:
+                        fares = []
+                        for prior in (1, 0.91):
+                            price = cost * prior
+                            fares.append((price, 81 * max(0, 1 - price / ROUTE_LIMIT)))
+                        links.append(((a, b), route, crossings, fares))
+            for key, route, crossings, fares in links:
+                if key[1] not in active:
                     continue
-                key = a, b
                 impacts = []
                 if crossings is not None and upcoming_floods:
-                    impacts = [
-                        e["id"]
-                        for e in upcoming_floods
-                        if self.terrain.weight(crossings, e).max() >= 0.29
-                    ]
+                    for e in upcoming_floods:
+                        shut = closes.get((key, e["id"]))
+                        if shut is None:
+                            shut = closes[key, e["id"]] = (
+                                self.terrain.weight(crossings, e).max() >= 0.29
+                            )
+                        if shut:
+                            impacts.append(e["id"])
+                used = key in self.service_before
                 if impacts:
-                    if key in self.service_before:
+                    if used:
                         self.event(
                             "crossing_closed",
                             route=route["id"],
@@ -713,9 +723,7 @@ class History:
                             crossing_cells=route["crossings"],
                         )
                     continue
-                prior = 0.91 if key in self.service_before else 1
-                price = cost * prior
-                capacity = 81 * max(0, 1 - price / ROUTE_LIMIT)
+                price, capacity = fares[used]
                 if capacity >= 2:
                     currents[key] = (price, capacity)
         return currents
@@ -887,6 +895,19 @@ class History:
             + 0.10 * max(0.0, rows[b]["food"] - active[b].households)
             for b in active
         }
+        # Fuel burned where it is cut takes the least work, so a site that could not fill
+        # the smallest batch that way supplies no workshop this decade.
+        fuel_sites = {
+            a for a in active if min(active[a].fuel, rows[a]["labor"] / 0.38) / 1.45 >= 0.15
+        }
+
+        def fuel_limit(fuel_site, distance, shop):
+            fuel_effort = 0.38 + distance / 80
+            fuel = min(active[fuel_site].fuel, rows[fuel_site]["labor"] / fuel_effort)
+            if fuel_site != shop:
+                fuel = min(fuel, capacity[pair(fuel_site, shop)])
+            return fuel_effort, fuel
+
         # A workshop's suppliers and ore sources stay fixed within a decade. Reserves,
         # labor, fuel and freight only fall, so a source that cannot fill the smallest
         # batch now never will, and a workshop left without ore or fuel takes no orders.
@@ -913,9 +934,20 @@ class History:
                     ore_limit = min(ore_limit, capacity[pair(ore_site, shop)])
                 if ore_limit >= 0.15:
                     ores.append(option)
-            if ores:
-                # Fuel sources, nearest first, are listed when the workshop first has work.
-                supply[shop] = [None, ores]
+            if not ores:
+                continue
+            # Fuel sources, nearest first, from the first that can fill a batch.
+            providers = sorted(
+                ((b, cost) for b, cost in neighbors[shop].items() if b in fuel_sites),
+                key=lambda r: (r[1], r[0]),
+            )
+            providers[:0] = [(shop, 0.0)] * (shop in fuel_sites)
+            first = next(
+                (i for i, p in enumerate(providers) if fuel_limit(*p, shop)[1] / 1.45 >= 0.15),
+                None,
+            )
+            if first is not None:
+                supply[shop] = (providers[first:], ores)
         # Pooled orders find reachable workshops, then the workshop must purchase
         # physically deliverable inputs for each batch. Large plants have lower setup friction.
         # Orders are taken cheapest first across all workshops. Each workshop's orders
@@ -937,19 +969,14 @@ class History:
         while heads:
             _, shop, buyer = heads[0]
             stream = streams[shop]
-            spent = rows[shop]["labor"] < 0.40 or not supply[shop][1]
+            providers, ore_options = supply[shop]
+            spent = rows[shop]["labor"] < 0.40 or not ore_options or not providers
             if spent or not stream:
                 heapq.heappop(heads)
             else:
                 heapq.heapreplace(heads, heapq.heappop(stream))
             if spent or demand[buyer] < 0.15:
                 continue
-            providers, ore_options = supply[shop]
-            if not ore_options:
-                continue
-            if providers is None:
-                near = sorted(neighbors[shop].items(), key=lambda r: (r[1], r[0]))
-                providers = supply[shop][0] = [(shop, 0.0), *near]
             in_shop = rows[shop]
             work_remaining = min(
                 demand[buyer], 0.60 * in_shop["labor"], 0.30 * active[shop].households
@@ -958,10 +985,16 @@ class History:
                 work_remaining = min(work_remaining, capacity[pair(shop, buyer)])
             if work_remaining < 0.15:
                 continue
+            # The workshop's own work per batch for this buyer grows only when its ore or
+            # fuel is local too, so once its labor cannot cover the smallest batch, no
+            # source can fill one.
+            shop_work = 1 / 0.60 + neighbors[shop].get(buyer, 0.0) / 110
             # Reserves, labor, fuel and freight only fall within a decade, so a source
             # that cannot fill the smallest batch for this workshop is dropped for good.
             spent_ores, spent_fuels = set(), set()
             for option in ore_options:
+                if in_shop["labor"] / shop_work < 0.15:
+                    break
                 _, ore_site, deposit = option
                 ore_yield = self.ore_yield[deposit]
                 ore_effort = 1 / ore_yield + neighbors[ore_site].get(shop, 0.0) / 74
@@ -977,10 +1010,7 @@ class History:
                 for fuel_site, distance in providers:
                     if fuel_site in spent_fuels:
                         continue
-                    fuel_effort = 0.38 + distance / 80
-                    fuel = min(active[fuel_site].fuel, rows[fuel_site]["labor"] / fuel_effort)
-                    if fuel_site != shop:
-                        fuel = min(fuel, capacity[pair(fuel_site, shop)])
+                    fuel_effort, fuel = fuel_limit(fuel_site, distance, shop)
                     amount = min(input_limit, fuel / 1.45)
                     # Later limits only lower the batch, so a small one can stop here.
                     # The input limit is at least 0.15, so the fuel source is spent.
@@ -990,7 +1020,7 @@ class History:
                     # Combine and reserve all workers and freight when two legs use
                     # a common producer or route, including local ore and fuel use.
                     worker_per = defaultdict(float)
-                    worker_per[shop] += 1 / 0.60 + neighbors[shop].get(buyer, 0.0) / 110
+                    worker_per[shop] += shop_work
                     worker_per[ore_site] += ore_effort
                     worker_per[fuel_site] += 1.45 * fuel_effort
                     for a, labor in worker_per.items():
@@ -1037,7 +1067,7 @@ class History:
                             rows[a][f"{good}_exports"] += quantity
                             rows[b][f"{good}_imports"] += quantity
                     break
-                if work_remaining < 0.15:
+                if work_remaining < 0.15 or len(spent_fuels) == len(providers):
                     break
             if spent_ores:
                 ore_options[:] = [o for o in ore_options if o not in spent_ores]
