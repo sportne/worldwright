@@ -12,16 +12,24 @@ from worldwright.history.core import (
     WELL_COST,
     Candidate,
     History,
+    Terrain,
 )
 from worldwright.history.peoples import assimilate
 from worldwright.history.polities import PolityHistory
+
+
+class TerrainStub(SimpleNamespace):
+    """A terrain of only the fields a test sets, drawing from the world seed."""
+
+    stage_seeds = {}
+    rng = Terrain.rng
 
 
 def village_history(households, routes, vacant=()):
     cells = sorted(set(households) | set(vacant))
     width = height = 64
     size = width * height
-    terrain = SimpleNamespace(
+    terrain = TerrainStub(
         seed=7,
         width=width,
         height=height,
@@ -140,7 +148,7 @@ class HistoryRepairsTests(unittest.TestCase):
         history.year += 10
         history.people[0].stocks = 2.0
         with patch(
-            "worldwright.history.conflict.rng", return_value=SimpleNamespace(random=lambda: 0.1)
+            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: 0.1)
         ):
             history.feuds()
 
@@ -169,7 +177,7 @@ class HistoryRepairsTests(unittest.TestCase):
             random=lambda: 0.0, uniform=lambda a, b: (a + b) / 2, choice=lambda *_args, **_kwargs: 0
         )
 
-        with patch("worldwright.history.disease.rng", return_value=draw):
+        with patch("worldwright.history.core.rng", return_value=draw):
             history.base_provisions(history.people, defaultdict(lambda: 1.0), {})
 
         disease_events = [e["details"] for e in history.ledger if e["type"] == "shock_impact"]
@@ -185,7 +193,7 @@ class HistoryRepairsTests(unittest.TestCase):
         history.make(0, [0, 10])
         history.settle(0)
         with patch(
-            "worldwright.history.polities.rng", return_value=SimpleNamespace(random=lambda: 0.0)
+            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: 0.0)
         ):
             history.war(0, blocked=set())
 
@@ -208,7 +216,7 @@ class HistoryRepairsTests(unittest.TestCase):
         for capital in (0, 70):
             history.settle(capital)
         with patch(
-            "worldwright.history.polities.rng", return_value=SimpleNamespace(random=lambda: 0.0)
+            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: 0.0)
         ):
             history.war(0, blocked=set())
 

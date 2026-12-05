@@ -23,7 +23,6 @@ from .core import (
     TOWN_HOUSEHOLDS,
     covers_setup,
     pair,
-    rng,
 )
 from .services import ServiceHistory
 
@@ -253,9 +252,7 @@ class ChoiceHistory(ServiceHistory):
                 if food < MIN_FOOD:
                     failed = "starter food below 13"
                 if failed is None:
-                    draw = float(
-                        rng(self.terrain.seed, "founding", self.year, a, b).uniform(0.65, 1.35)
-                    )
+                    draw = float(self.terrain.rng("founding", self.year, a, b).uniform(0.65, 1.35))
                     fit = min(food, FOOD_CAP) * draw / (11 + cost)
                     option.update(
                         draw=draw,
@@ -336,7 +333,7 @@ class ChoiceHistory(ServiceHistory):
         for cell, site in sorted(active.items()):
             if site.households < TOWN_HOUSEHOLDS or not self.coastal[cell]:
                 continue
-            if rng(t.seed, "explore", self.year, cell).random() >= VOYAGE_CHANCE:
+            if t.rng("explore", self.year, cell).random() >= VOYAGE_CHANCE:
                 continue
             heard = self.heard.setdefault(cell, set())
             cy, cx = divmod(cell, t.width)
@@ -365,7 +362,7 @@ class ChoiceHistory(ServiceHistory):
         for cell, site in sorted(active.items()):
             if site.abandoned or site.households < SCOUT_HOUSEHOLDS:
                 continue
-            if rng(t.seed, "scout", self.year, cell).random() >= SCOUT_CHANCE:
+            if t.rng("scout", self.year, cell).random() >= SCOUT_CHANCE:
                 continue
             known = set(self.known(cell)[0].tolist())
             cells, costs = self.reach[cell][0], self.reach[cell][1]
@@ -483,7 +480,7 @@ class ChoiceHistory(ServiceHistory):
                 totals[a] = totals.get(a, 0.0) + sum(goods.values())
         landed = []
         for key in sorted(sent):
-            draw = rng(t.seed, "drift", self.year, *key)
+            draw = t.rng("drift", self.year, *key)
             if draw.random() >= DRIFT_CHANCE:
                 continue
             survivors = int(draw.integers(DRIFT_SURVIVORS[0], DRIFT_SURVIVORS[1] + 1))

@@ -7,7 +7,7 @@ import webbrowser
 from pathlib import Path
 
 from .atlas import render
-from .region import generate
+from .region import STAGES, generate
 
 
 def seed_number(value):
@@ -17,12 +17,27 @@ def seed_number(value):
     return seed
 
 
+def stage_seed(value):
+    name, _, seed = value.partition("=")
+    if name not in STAGES:
+        raise argparse.ArgumentTypeError(f"use one of {', '.join(STAGES)}")
+    return name, seed_number(seed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     new = commands.add_parser("generate", help="generate a region and open its atlas")
     new.add_argument("--seed", required=True, type=seed_number)
     new.add_argument("--output", type=Path, help="new region directory (default runs/atlas/SEED)")
+    new.add_argument(
+        "--stage-seed",
+        action="append",
+        default=[],
+        type=stage_seed,
+        metavar="STAGE=SEED",
+        help="give one stage its own seed, such as founders=7; the others keep --seed",
+    )
     saved = commands.add_parser("render", help="rebuild an atlas from a saved region")
     saved.add_argument("region", type=Path)
     for command in [new, saved]:
@@ -41,7 +56,7 @@ def main():
             with tempfile.TemporaryDirectory(dir=region.parent) as scratch:
                 stage = Path(scratch) / "region"
                 stage.mkdir()
-                generate(args.seed, stage)
+                generate(args.seed, stage, dict(args.stage_seed))
                 render(stage)
                 stage.rename(region)
         else:

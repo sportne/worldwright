@@ -9,6 +9,7 @@ import scipy
 
 from .climate import climate_settings, rain_factor, regional_climate, wetlands
 from .history import regional_history, save_history, searches
+from .history.core import RNG_CHANNELS
 from .hydrology import drainage
 from .mapgen import relief
 from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
@@ -17,24 +18,36 @@ from .rivers import ordinary_network
 
 WIDTH = 512
 CHANNEL_AREA = 128
+# Stages whose randomness can take its own seed, so an experiment can vary one while the
+# world seed holds the rest. By default every stage uses the world seed.
+STAGES = ("climate", "relief", "minerals", *RNG_CHANNELS)
+
+
+def check_stage_seeds(stage_seeds):
+    unknown = sorted(set(stage_seeds) - set(STAGES))
+    if unknown:
+        raise ValueError(f"unknown stage {', '.join(unknown)}; stages are {', '.join(STAGES)}")
+    return dict(sorted(stage_seeds.items()))
 
 
 def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def generate(seed, dest):
+def generate(seed, dest, stage_seeds=None):
     """Generate a region into dest and return the seconds spent in each stage."""
+    stage_seeds = check_stage_seeds(stage_seeds or {})
     # The history's search workers start now and are ready by the time it begins.
     started = searches.start()
     try:
-        return _generate(seed, dest)
+        return _generate(seed, dest, stage_seeds)
     finally:
         if started:
             searches.stop()
 
 
-def _generate(seed, dest):
+def _generate(seed, dest, stage_seeds=None):
+    stage_seeds = stage_seeds or {}
     timings = {}
     clock = [time.perf_counter()]
 
@@ -43,8 +56,10 @@ def _generate(seed, dest):
         timings[stage] = now - clock[0]
         clock[0] = now
 
-    climate = climate_settings(seed)
-    raw, rain, sites, settings = relief(seed, climate["wind_angle_deg"], WIDTH)
+    climate = climate_settings(stage_seeds.get("climate", seed))
+    raw, rain, sites, settings = relief(
+        stage_seeds.get("relief", seed), climate["wind_angle_deg"], WIDTH
+    )
     lap("relief")
     if not np.isfinite(raw).all():
         raise ValueError("Incomplete relief raster")
@@ -112,7 +127,7 @@ def _generate(seed, dest):
         "biome_id": biome,
     }
     # The settlement history reads the same in-memory layers that were just saved.
-    record = regional_history(seed, geography, graph)
+    record = regional_history(seed, geography, graph, stage_seeds)
     lap("history")
     save_history(dest / "history.json.gz", record)
     write_json(dest / "rivers.json", graph)
@@ -122,6 +137,7 @@ def _generate(seed, dest):
             "schema_version": 5,
             "generator": "worldwright-regional/13",
             "seed": seed,
+            **({"stage_seeds": stage_seeds} if stage_seeds else {}),
             "preset": "regional-512-v1",
             "climate": climate,
             "bounds_km": [0, 0, WIDTH, WIDTH],

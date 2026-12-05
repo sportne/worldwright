@@ -25,7 +25,7 @@ raid is a feud. The trials behind these rules are summarised in docs/research/re
 
 import numpy as np
 
-from .core import COHORT, WELL_COST, covers_setup, rng
+from .core import COHORT, WELL_COST, covers_setup
 from .peoples import MARRIAGE_COST, PeopleHistory
 
 RAID_CHANCE = 0.10
@@ -90,7 +90,7 @@ class ConflictHistory(PeopleHistory):
             )
             if not targets:
                 continue
-            draw = rng(self.terrain.seed, "raid", self.year, a)
+            draw = self.terrain.rng("raid", self.year, a)
             chance = RAID_CHANCE * (2 if environment[a] < DROUGHT else 1)
             if draw.random() >= chance:
                 continue
@@ -122,7 +122,7 @@ class ConflictHistory(PeopleHistory):
                 ):
                     del items[target]
             if items:
-                draw = rng(self.terrain.seed, "revenge", self.year, holder, 1)
+                draw = self.terrain.rng("revenge", self.year, holder, 1)
                 for target in sorted(items):
                     if draw.random() < SETTLE_CHANCE:
                         payer = self.people[target]
@@ -146,7 +146,7 @@ class ConflictHistory(PeopleHistory):
             ]
             if not options:
                 continue
-            draw = rng(self.terrain.seed, "revenge", self.year, holder)
+            draw = self.terrain.rng("revenge", self.year, holder)
             if draw.random() >= REVENGE_CHANCE:
                 continue
             target = options[0]

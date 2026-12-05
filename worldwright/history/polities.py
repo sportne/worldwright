@@ -24,7 +24,7 @@ each other. The trials behind these rules are summarised in docs/research/record
 import math
 from collections import Counter, defaultdict
 
-from .core import TOWN_HOUSEHOLDS, rng
+from .core import TOWN_HOUSEHOLDS
 from .disease import DiseaseHistory
 
 THETA, SPAN = 0.2, 6
@@ -301,7 +301,7 @@ class PolityHistory(DiseaseHistory):
             if not kids:
                 continue
             kind = self.kind(p)
-            draw = rng(self.terrain.seed, "polity", self.year, p, 0)
+            draw = self.terrain.rng("polity", self.year, p, 0)
             if draw.random() >= RULER_DEATH:
                 continue
             if kind in ("kingdom", "empire") and draw.random() >= SUCCESSION_CRISIS:
@@ -321,7 +321,7 @@ class PolityHistory(DiseaseHistory):
                     continue
                 fs, fr = self.total[s], self.total[p] - THETA * self.total[s]
                 pr = fr**ALPHA / (fr**ALPHA + fs**ALPHA)
-                draw = rng(self.terrain.seed, "polity", self.year, s, 1)
+                draw = self.terrain.rng("polity", self.year, s, 1)
                 attempt = (1 - pr) * math.exp(-BETA * DELTA * pr) * fs / self.total0[s]
                 if draw.random() >= attempt:
                     continue
@@ -378,7 +378,7 @@ class PolityHistory(DiseaseHistory):
             return
         fi, fj = self.total[i], self.total[j]
         p = fi**ALPHA / (fi**ALPHA + fj**ALPHA)
-        draw = rng(self.terrain.seed, "polity", self.year, i, 2)
+        draw = self.terrain.rng("polity", self.year, i, 2)
         if draw.random() >= p * math.exp(-BETA * DELTA * (1 - p)) * fi / self.total0[i]:
             return
         if fi >= SUBMIT_RATIO * fj:

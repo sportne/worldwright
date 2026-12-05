@@ -8,6 +8,8 @@ python -m worldwright generate --seed 42
 
 The default destination is `runs/atlas/42`. Use `--output <new-directory>` to choose another. Seeds range from 0 to 2147483647. Generation time varies by seed and climate. The settlement history accounts for most of it. It writes to a new directory and publishes it once the data and atlas are ready. Add `--no-open` for a batch run.
 
+The seed drives every stage. To vary one stage while the rest stay the same, give it its own seed with `--stage-seed STAGE=SEED`, which may be repeated. For example, `--seed 42 --stage-seed founders=7` keeps seed 42's land and history rules but draws other founding groups. The stages are `climate` (the climate and its settings), `relief`, `minerals`, and the history's random draws: `sites`, `founders`, `stock`, `weather`, `founding`, `drift`, `explore`, `scout`, `raid`, `revenge`, `disease`, `disease_kind`, `polity` and `prospect`. `world.json` and the history record any stage seeds. Without them, a region is the same as before the option existed.
+
 A saved `atlas.html` works offline on its own. To rebuild it after changing its presentation, run `python -m worldwright render runs/atlas/42`.
 
 Generator `worldwright-regional/13` revises the relief at the map boundary, floodplain wetlands, settlement history and refuges. Regenerating an earlier seed can produce different geography and settlements. Open the saved region to revisit its original history.

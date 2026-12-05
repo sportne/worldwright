@@ -18,7 +18,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from .conflict import ConflictHistory
-from .core import pair, rng
+from .core import pair
 
 CONTAGION = 0.4
 # Fen fever: each decade a place this close to marsh or swamp loses this share of households.
@@ -42,9 +42,7 @@ RECURRENCE_DECADES, RECURRENCE_ODDS = 6, 0.4
 class DiseaseHistory(ConflictHistory):
     def __init__(self, terrain):
         low, high = GREAT_PLAGUE_YEARS
-        self.great_year = (
-            int(rng(terrain.seed, "disease", 0).integers(low // 10, high // 10 + 1)) * 10
-        )
+        self.great_year = int(terrain.rng("disease", 0).integers(low // 10, high // 10 + 1)) * 10
         self.waves = []
         self._seen = 0
         self.fen_fever_deaths = 0.0
@@ -53,7 +51,7 @@ class DiseaseHistory(ConflictHistory):
         self.endemic_households = []
         for shock in terrain.shocks:
             if shock["type"] == "epidemic" and "disease" not in shock:
-                draw = rng(terrain.seed, "disease_kind", int(shock["id"][1:])).random()
+                draw = terrain.rng("disease_kind", int(shock["id"][1:])).random()
                 shock["disease"] = "fever" if draw < FEVER_CHANCE else "pox"
         wet = terrain.biome.reshape(terrain.height, terrain.width)
         self.ague = (ndi.distance_transform_edt(~np.isin(wet, [11, 12])) <= AGUE_KM).ravel()
@@ -179,7 +177,7 @@ class DiseaseHistory(ConflictHistory):
             if gap.min() > shock["radius_km"]:
                 continue
             index = int(cells[int(np.argmin(gap))])
-            draw = rng(self.terrain.seed, "disease", self.year, k)
+            draw = self.terrain.rng("disease", self.year, k)
             pox = shock["disease"] == "pox"
             immune = self.immune if pox else None
             for c in self.spread(index, adjacency, CONTAGION, draw, immune=immune):
@@ -191,7 +189,7 @@ class DiseaseHistory(ConflictHistory):
                 else:
                     loss = FEVER_LETHALITY * loss
                 kept[c].append((shock, float(loss)))
-        draw = rng(self.terrain.seed, "disease", self.year, 9999)
+        draw = self.terrain.rng("disease", self.year, 9999)
         since = self.year - self.great_year
         if since == 0:
             self.plague(active, adjacency, kept, draw, "great", GREAT)

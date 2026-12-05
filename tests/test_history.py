@@ -33,6 +33,7 @@ from worldwright.history.core import (
     Candidate,
     History,
     Settlement,
+    Terrain,
     rng,
 )
 from worldwright.history.disease import DiseaseHistory
@@ -55,8 +56,18 @@ from worldwright.history.polities import PolityHistory
 WIDTH = 100
 
 
+class TerrainStub(SimpleNamespace):
+    """A terrain of only the fields a test sets, drawing from the world seed."""
+
+    stage_seeds = {}
+    rng = Terrain.rng
+
+
 class Grid:
     """The parts of a region's terrain that the founding decision reads."""
+
+    stage_seeds = {}
+    rng = Terrain.rng
 
     def __init__(self, sites, routes):
         self.seed = 7
@@ -635,7 +646,7 @@ class ConflictTests(unittest.TestCase):
         self.assertEqual(history.grievances, {10: {0: [500, 1, 0.0]}})
         history.year = 510
         # 0.17 neither settles (0.15) nor fails the revenge draw (0.2), and the raid succeeds.
-        with patch("worldwright.history.conflict.rng", return_value=Draw(0.17)):
+        with patch("worldwright.history.core.rng", return_value=Draw(0.17)):
             history.feuds()
         revenge = history.ledger[-1]
         self.assertEqual((revenge["site"], revenge["details"]["raider"]), (0, 10))
@@ -647,7 +658,7 @@ class ConflictTests(unittest.TestCase):
         history = self.history([100, 40], [0, 1])
         history.raid(0, 10, Draw(0.0))
         history.year = 510
-        with patch("worldwright.history.conflict.rng", return_value=Draw(0.1)):
+        with patch("worldwright.history.core.rng", return_value=Draw(0.1)):
             history.feuds()
         settled = history.ledger[-1]
         self.assertEqual((settled["type"], settled["site"]), ("feud_settled", 10))
@@ -825,7 +836,7 @@ class RoadTests(unittest.TestCase):
 class OreTests(unittest.TestCase):
     def history(self, **deposits):
         history = History.__new__(History)
-        history.terrain = SimpleNamespace(
+        history.terrain = TerrainStub(
             seed=1,
             deposits={c: {"mineral": m, "stock": 100.0} for c, m in deposits.items()},
             ore_access={},

@@ -31,10 +31,10 @@ __all__ = [
 ]
 
 
-def regional_history(seed, layers, hydro):
+def regional_history(seed, layers, hydro, stage_seeds=None):
     """Run the founding-choice history, with its peoples, raids, disease and polities, and
     record the roads its traffic wore."""
-    terrain = Terrain(seed, layers, hydro)
+    terrain = Terrain(seed, layers, hydro, stage_seeds)
     record = PolityHistory(terrain).run()
     record["roads"] = road_spans(record, terrain.size)
     record["road_edges"] = road_edge_spans(record)

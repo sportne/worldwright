@@ -60,9 +60,12 @@ STORE_CAP = 0.64
 # followed deeper once, gaining DEEP_STOCK times its stock at DEEP_YIELD of its output per
 # worker. A hidden deposit within reach of a place is found with PROSPECT_CHANCE a decade.
 BOG_REGROWTH, DEEP_STOCK, DEEP_YIELD, PROSPECT_CHANCE = 0.05, 2.0, 0.5, 0.05
+# Each named stream can take its own seed (see Terrain.rng). Sites and founders share a
+# channel under different keys, as they did when both were "geography".
 RNG_CHANNELS = {
     "weather": 617,
-    "geography": 2301,
+    "sites": 2301,
+    "founders": 2301,
     "founding": 2303,
     "stock": 2309,
     "drift": 2311,
@@ -117,8 +120,9 @@ class Candidate:
 class Terrain:
     """Shared geography, founders and hazard schedule for every history of one region."""
 
-    def __init__(self, seed, layers, hydro):
+    def __init__(self, seed, layers, hydro, stage_seeds=None):
         self.seed = seed
+        self.stage_seeds = dict(stage_seeds or {})
         self.ocean = np.asarray(layers["ocean"], dtype=bool)
         fields = settlement_fields({name: layers[name] for name in GEOGRAPHY_LAYERS}, hydro)
         resources = food_resources(fields, hydro)
@@ -151,11 +155,13 @@ class Terrain:
         self.marginal = np.zeros(self.size, dtype=bool)
         self.marginal[[c for c, site in self.candidates.items() if site.marginal]] = True
         self.deposits = {}
-        for occurrence in mineral_deposits(seed, fields, resources):
+        for occurrence in mineral_deposits(
+            self.stage_seeds.get("minerals", seed), fields, resources
+        ):
             cell = occurrence["cell"]
             if occurrence["hidden"] and cell in self.deposits:
                 continue
-            native = rng(seed, "stock", cell)
+            native = self.rng("stock", cell)
             self.deposits[cell] = {
                 **occurrence,
                 "stock": float(native.integers(180, 720)),
@@ -186,7 +192,7 @@ class Terrain:
                 if self.candidates[int(c)].kind == "open" and not self.candidates[int(c)].marginal
             ]
         )
-        lottery = rng(seed, "geography", 1).exponential(
+        lottery = self.rng("founders", 1).exponential(
             1.0 / np.sqrt([self.candidates[int(cell)].food_potential for cell in open_sites])
         )
         self.founders = []
@@ -195,6 +201,10 @@ class Terrain:
                 self.founders.append(int(cell))
                 if len(self.founders) == 5:
                     break
+
+    def rng(self, kind, *keys):
+        """A random stream for one kind of draw, from its stage seed or the world seed."""
+        return rng(self.stage_seeds.get(kind, self.seed), kind, *keys)
 
     def dist(self, a, b):
         ay, ax = divmod(a, self.width)
@@ -231,7 +241,7 @@ class Terrain:
                 settlement_kernel,
             )
             - 6 * fields["grade"]
-            + rng(self.seed, "geography", 2).uniform(0, 0.5, dry.shape)
+            + self.rng("sites", 2).uniform(0, 0.5, dry.shape)
         )
         cell_ids = np.arange(self.size).reshape(dry.shape)
         far = np.arange(-RANGE_KM, RANGE_KM + 1)
@@ -344,7 +354,7 @@ class Terrain:
 
     def make_shocks(self, fields):
         shocks = []
-        gen = rng(self.seed, "weather", 0)
+        gen = self.rng("weather", 0)
         # Select all event centers and dates before anybody occupies this geography.
         land = np.flatnonzero((~fields["water"]) & (fields["grade"] < 0.22))
         for year in YEARS[3:]:
@@ -377,7 +387,7 @@ class Terrain:
         return np.maximum(0, 1 - (distance / shock["radius_km"]) ** 2) * shock["strength"]
 
     def environment(self, year):
-        phase = rng(self.seed, "weather", 1, year // 10).uniform(-0.085, 0.085, 3)
+        phase = self.rng("weather", 1, year // 10).uniform(-0.085, 0.085, 3)
         y, x = self.cells // self.width, self.cells % self.width
         season = (
             1
@@ -502,6 +512,7 @@ class Terrain:
     def shared_record(self):
         return {
             "seed": self.seed,
+            **({"stage_seeds": self.stage_seeds} if self.stage_seeds else {}),
             "shape": [self.height, self.width],
             "founders": self.founders,
             "deposits": list(self.deposits.values()),
@@ -1358,7 +1369,7 @@ class History:
                 for deposit, cost in t.ore_access[cell].items():
                     if deposit in self.unfound:
                         finders[deposit] = min(finders.get(deposit, (cost, cell)), (cost, cell))
-        draw = rng(t.seed, "prospect", self.year)
+        draw = t.rng("prospect", self.year)
         for deposit in sorted(finders):
             if draw.random() < PROSPECT_CHANCE:
                 self.unfound.discard(deposit)
