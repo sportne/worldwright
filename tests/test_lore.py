@@ -6,9 +6,10 @@ from pathlib import Path
 
 from check_lore import check_lore
 
-from worldwright.lore import document, reader
+from worldwright.lore import document, names, reader
 from worldwright.lore.modules import build
 from worldwright.lore.reader import LoreFile
+from worldwright.lore.sift import World
 
 HEADER = {"generator": "test", "seed": 7, "climate": "temperate"}
 YEARS = [0, 10, 20, 1490, 1500]
@@ -148,7 +149,9 @@ class LoreFileTests(unittest.TestCase):
         self.assertEqual(
             [c for c in lore.data["claims"] if c["situation"] == "situation:" + lineage["id"]], []
         )
-        self.assertIn("founded 10 from place 0,", lore.place_text(1))
+        mother = lore.name("place:0")
+        self.assertNotEqual(mother, "place 0")
+        self.assertIn(f"founded 10 from {mother},", lore.place_text(1))
 
     def test_the_same_history_gives_the_same_bytes(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
@@ -184,6 +187,60 @@ class LoreFileTests(unittest.TestCase):
             node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
         }
         self.assertLessEqual(modules, {"argparse", "collections", "gzip", "json", "pathlib"})
+
+
+class NameTests(unittest.TestCase):
+    def test_redrawing_names_changes_only_names(self):
+        history = small_history()
+        before = copy.deepcopy(history)
+        first = document.document(history, HEADER, build(history))
+        second = document.document(history, HEADER, build(history, generation=1))
+        self.assertEqual(history, before)
+        changed = 0
+        for a, b in zip(first["slots"], second["slots"], strict=True):
+            changed += a["value"] != b["value"]
+            for slot in (a, b):
+                slot["value"] = slot["generation"] = None
+                slot["values"].pop("epithet", None)
+        self.assertGreater(changed, len(first["slots"]) // 2)
+        self.assertEqual(first, second)
+
+    def test_every_place_and_people_is_named_and_place_names_are_unique(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        self.assertEqual(set(lore.places), {s["id"] for s in history["sites"]})
+        self.assertEqual(set(lore.peoples), {0, 1, 2})
+        place_names = [s for s in lore.data["slots"] if s["kind"] == "place_name"]
+        place_names[1]["value"] = place_names[0]["value"].upper()
+        self.assertIn("two place_names are the same", check_lore(history, lore))
+
+    def test_one_language_has_names_for_a_crowded_world(self):
+        # Seed 15's first language is among the smallest: 461 names before the long ones.
+        history = small_history()
+        history["seed"] = 15
+        tongues = names.Tongues(World(history))
+        taken = set()
+        for k in range(1500):
+            name = tongues.draw(
+                0, lambda lang, rng, long: lang.place(rng, "town", long), f"p{k}", 0, (4, 11), taken
+            )
+            taken.add(name.lower())
+        self.assertEqual(len(taken), 1500)
+
+    def test_a_refuge_people_speaks_a_daughter_of_the_language_it_fled_from(self):
+        tongues = names.Tongues(World(small_history()))
+        parent, daughter = tongues.of(0), tongues.of(2)
+        self.assertIs(daughter.parent, parent)
+        self.assertGreaterEqual(len(daughter.changes), 2)
+        kept = [
+            k
+            for k in names.ROOTS
+            if daughter.words[k] == names.evolve(daughter.changes, parent.words[k])
+        ]
+        self.assertGreaterEqual(len(kept), len(names.ROOTS) * 3 // 4)
+        self.assertNotEqual(daughter.words, parent.words)
+        self.assertIsNone(tongues.of(1).parent)
 
 
 if __name__ == "__main__":

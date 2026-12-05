@@ -325,6 +325,44 @@ def check_lore(record, lore):
     for item in lore.data["entities"]:
         if item["kind"] == "ruins" and alive(lore.parse(item["roles"]["place"])[1]):
             failures.append(f"{item['id']} ruins at a living place")
+    return failures + check_names(record, lore, rows, major)
+
+
+def check_names(record, lore, rows, major):
+    """Every place and people is named; places, peoples and famines never share a name; a
+    place is named in its founding people's language, and a famine for its worst-hit place."""
+    failures = []
+    slots = {s["id"]: s for s in lore.data["slots"]}
+    named = {}
+    for kind, digests, history in (
+        ("place", lore.places, record["sites"]),
+        ("people", lore.peoples, record["peoples"]),
+    ):
+        missing = [h["id"] for h in history if h["id"] not in digests]
+        if missing:
+            failures.append(f"{len(missing)} {kind}s unnamed, such as {missing[0]}")
+        for ident, digest in digests.items():
+            named[f"{kind}:{ident}"] = slots[digest["name"].removeprefix("slot:")]
+    for site in record["sites"]:
+        years = [site["founded"], *sorted(rows[site["id"]])]
+        founders = next((p for y in years if (p := major(site["id"], y)) is not None), None)
+        want = None if founders is None else f"people:{founders}"
+        slot = named.get(f"place:{site['id']}")
+        if slot is not None and slot["roles"]["people"] != want:
+            failures.append(f"place {site['id']} is not named in its founding people's language")
+    for kind in ("place_name", "people_name", "famine_name"):
+        values = [s["value"].lower() for s in slots.values() if s["kind"] == kind]
+        if len(set(values)) < len(values):
+            failures.append(f"two {kind}s are the same")
+    for s in slots.values():
+        if s["kind"] == "famine_name":
+            famine = lore.get(s["roles"]["situation"])
+            worst = famine["roles"]["worst"]
+            if (
+                s["roles"]["place"] != worst
+                or s["value"] != f"{s['values']['epithet']} of {named[worst]['value']}"
+            ):
+                failures.append(f"{s['id']} is not named for its worst-hit place")
     return failures
 
 

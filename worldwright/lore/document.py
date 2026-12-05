@@ -275,9 +275,16 @@ FIGURES = {
     }.items()
 }
 SLOTS = {
-    "name": kind("a figure's name", {"people": "people?"}),
+    "name": kind("a figure's name, in the language of its people", {"people": "people?"}),
+    "place_name": kind(
+        "a place's name, in the language of the people that founded it",
+        {"place": "place", "people": "people?"},
+    ),
+    "people_name": kind("a people's name for itself", {"people": "people"}),
     "famine_name": kind(
-        "a famine's name", {"situation": "situation"}, {"features": "[str]", "source": "str"}
+        "a famine's name: its epithet and the name of its worst-hit place",
+        {"situation": "situation", "place": "place"},
+        {"features": "[str]", "epithet": "str", "source": "str"},
     ),
 }
 FIELDS = {
@@ -288,6 +295,12 @@ FIELDS = {
         "status": "true, false or unsupported, judged from the history",
         "told_in": "year the claim is told",
         "living_memory": "whether the event lies within living memory of told_in",
+    },
+    "places": {"name": "the place's name slot"},
+    "peoples": {
+        "name": "the people's name slot",
+        "language": "the people whose language its own descends from, if any, and the sound "
+        "changes that set it apart",
     },
 }
 VOCABULARY = {
@@ -519,6 +532,11 @@ def document(history, header, lore_record):
         for row in snap["sites"]:
             rows.setdefault(row["id"], {})[snap["year"]] = row
     width = history["geography"]["shape"][1]
+    named = {
+        (slot["kind"], slot.get("place", slot["people"])): key
+        for key, slot in lore_record["slots"].items()
+        if slot["kind"] in ("place_name", "people_name")
+    }
     place_rows = []
     for p in sorted(places):
         last = rows[p].get(TOLD_IN)
@@ -532,6 +550,7 @@ def document(history, header, lore_record):
                 "parent": None if sites[p]["parent"] is None else f"place:{sites[p]['parent']}",
                 "living": last is not None and not last["abandoned"],
                 "people": people_of(rows, p),
+                "name": named[("place_name", p)],
             }
         )
     people_rows = []
@@ -540,6 +559,15 @@ def document(history, header, lore_record):
         row = {"id": k, "founder": f"place:{src['founder']}"}
         if "year" in src:
             row |= {"arose": src["year"], "fled_from": f"place:{src['fled_from']}"}
+        language = lore_record["languages"][k]
+        parent = language["parent"]
+        row |= {
+            "name": named[("people_name", k)],
+            "language": {
+                "parent": None if parent is None else f"people:{parent}",
+                "sound_changes": language["sound_changes"],
+            },
+        }
         people_rows.append(row)
     out |= {
         "places": place_rows,

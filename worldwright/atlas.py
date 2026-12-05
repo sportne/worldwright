@@ -1,6 +1,7 @@
 """Render a self-contained atlas exclusively from a saved region."""
 
 import base64
+import gzip
 import io
 import json
 import os
@@ -73,6 +74,19 @@ def climate_maps(settings, codes, ocean, temperature, moisture):
     return {key: png(Image.fromarray(rgb)) for key, rgb in layers.items()}, scales
 
 
+def lore_names(region):
+    """Place and people names from the region's lore file, if it has one."""
+    path = region / "lore.json.gz"
+    names = {"places": {}, "peoples": {}}
+    if path.exists():
+        with gzip.open(path, "rt", encoding="utf-8") as source:
+            for slot in json.load(source)["slots"]:
+                kind = {"place_name": "place", "people_name": "people"}.get(slot["kind"])
+                if kind:
+                    names[kind + "s"][int(slot["roles"][kind].split(":")[1])] = slot["value"]
+    return names
+
+
 def render(region):
     manifest = json.loads((region / "world.json").read_text(encoding="utf-8"))
     if manifest["schema_version"] != 5:
@@ -120,6 +134,7 @@ def render(region):
         "lakeCells": pack(lake_ids, "<i4"),
         "lakeImage": overlay(lake_ids >= 0, (39, 131, 157, 255)),
         "living": history_view(load_history(region / "history.json.gz")),
+        "names": lore_names(region),
     }
     template = Path(__file__).with_name("atlas.html").read_text(encoding="utf-8")
     history_ui = Path(__file__).with_name("atlas-history.js").read_text(encoding="utf-8")

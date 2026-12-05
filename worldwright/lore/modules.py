@@ -7,6 +7,7 @@ from the recorded events: true, false, or unsupported where the history cannot s
 
 from collections import Counter, defaultdict
 
+from . import names
 from .sift import (
     BLOW_YEARS,
     DEPOSIT_KM,
@@ -19,16 +20,15 @@ from .sift import (
     situations,
 )
 
-LIBRARY = {"name": "worldwright-lore", "version": "2"}
+LIBRARY = {"name": "worldwright-lore", "version": "3"}
 SETTINGS = {"supernatural": "none", "told_in": TOLD_IN, "living_memory_years": LIVING_MEMORY}
-PROVIDERS = {"name": "syllables-v0", "famine_name": "epithets-v2"}
+PROVIDERS = {
+    "name": names.PROVIDER,
+    "place_name": names.PROVIDER,
+    "people_name": names.PROVIDER,
+    "famine_name": "epithets-v3",
+}
 HOARD_KM, HOARD_STORES = 15, 0.3
-SYLLABLES = (
-    "ka ri to ne mu sa lo vi da en ar ul im os ta be ko ma ni ru "
-    "sel dor fen gal hal ket lin mar nor pel ran sur tor val wen yor "
-    "ash bri cal dun eth fal gor hin isk jor kel lum mor nim orn pry "
-    "quen rhy sty thu urd vex wyn zan"
-).split()
 FEATURE_NAMES = [
     "the Great Hunger",
     "the Long Dry",
@@ -51,21 +51,11 @@ ORDINALS = ["Second", "Third", "Fourth", "Fifth", "Sixth"]
 class Lore:
     """The lore of one world as it is built."""
 
-    def __init__(self, w):
-        self.w = w
+    def __init__(self, w, generation=0):
+        self.w, self.generation = w, generation
         self.figures, self.entities, self.customs, self.claims = [], [], [], []
         self.slots, self.applied, self.kinds_at = {}, [], set()
-        self.syllables = {}
-
-    def name(self, slot_id, people, generation=0):
-        """Provider syllables-v0: two or three syllables from eight drawn for the people."""
-        if people not in self.syllables:
-            self.syllables[people] = list(
-                seeded(self.w.seed, "syllables", people).choice(SYLLABLES, 8, replace=False)
-            )
-        draw = seeded(self.w.seed, slot_id, generation)
-        parts = draw.choice(self.syllables[people], int(draw.integers(2, 4)))
-        return "".join(parts).capitalize()
+        self.tongues = names.Tongues(w)
 
     def figure(self, role, people, situation):
         fid = f"f{len(self.figures) + 1}"
@@ -74,8 +64,8 @@ class Lore:
             "kind": "name",
             "provider": PROVIDERS["name"],
             "people": people,
-            "generation": 0,
-            "value": self.name(slot, people),
+            "generation": self.generation,
+            "value": self.tongues.person(people, slot, self.generation),
         }
         self.figures.append(
             {"id": fid, "role": role, "people": people, "name": slot, "situation": situation}
@@ -705,8 +695,8 @@ def features(s, kept):
 
 
 def draw_famine_name(w, slot, generation, ranked, taken, current=None):
-    """Provider epithets-v2: rarest feature names first, then generic names in seeded order,
-    then ordinals. Never a name another famine holds, nor the current one on a redraw."""
+    """The epithet: rarest feature names first, then generic names in seeded order, then
+    ordinals. Never an epithet another famine holds, nor the current one on a redraw."""
     order = list(ranked)
     order += [
         GENERIC_NAMES[i]
@@ -723,21 +713,28 @@ def draw_famine_name(w, slot, generation, ranked, taken, current=None):
     raise ValueError("no famine name left")
 
 
-def name_famines(lore, kept):
+def name_famines(lore, kept, place_names):
+    """Provider epithets-v3: a famine's epithet, ranked by what sets it apart on its world,
+    joined to the name of its worst-hit place, as in "the Long Dry of Kessavor"."""
     counts = Counter(f for s in kept for f in features(s, kept))
     held = {}
     for s in sorted(kept, key=lambda s: (s["year"], s["id"])):
         slot = f"slot:{s['id']}:name"
         ranked = sorted(features(s, kept), key=lambda f: (counts[f], FEATURE_NAMES.index(f)))
-        value, source = draw_famine_name(lore.w, slot, 0, ranked, set(held.values()))
-        held[s["id"]] = value
+        epithet, source = draw_famine_name(
+            lore.w, slot, lore.generation, ranked, set(held.values())
+        )
+        held[s["id"]] = epithet
+        worst = s["roles"]["worst"]
         lore.slots[slot] = {
             "kind": "famine_name",
             "provider": PROVIDERS["famine_name"],
             "situation": s["id"],
+            "place": worst,
             "features": ranked,
-            "generation": 0,
-            "value": value,
+            "generation": lore.generation,
+            "value": f"{epithet} of {place_names[worst]}",
+            "epithet": epithet,
             "source": source,
         }
         s["name"] = slot
@@ -974,10 +971,11 @@ MODULES = [
 ALWAYS = {"ruins": {"situation": "lost_village", "group": "always"}}
 
 
-def build(record):
-    """Lore from one saved history, as plain records referring to the history's IDs."""
+def build(record, generation=0):
+    """Lore from one saved history, as plain records referring to the history's IDs. generation
+    redraws every name and nothing else."""
     w = World(record)
-    lore = Lore(w)
+    lore = Lore(w, generation)
     found = situations(w)
     for s in found:
         if s["kind"] == "lost_village" and (s["roles"]["village"], "ruins") not in lore.kinds_at:
@@ -1004,7 +1002,8 @@ def build(record):
             lore.applied.append({"situation": s["id"], "module": mid, "group": group})
         if s["kind"] == "refuge_origin":
             raid_claims(lore, s)
-    name_famines(lore, [s for s in found if s["kind"] == "regional_famine"])
+    place_names = names.name_places_and_peoples(lore)
+    name_famines(lore, [s for s in found if s["kind"] == "regional_famine"], place_names)
     identities = defaultdict(list)
     for s in found:
         if s["kind"] == "refuge_origin" and w.alive(s["roles"]["refuge"]):
@@ -1022,4 +1021,5 @@ def build(record):
         "customs": lore.customs,
         "claims": lore.claims,
         "slots": lore.slots,
+        "languages": names.languages(lore),
     }

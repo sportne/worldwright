@@ -84,11 +84,15 @@ class LoreFile:
         return self.records.get(ref)
 
     def name(self, ref):
-        """A display name: a figure's or famine's name slot, else the kind and id."""
+        """A display name: the name slot of a place, people, figure or famine, else the kind
+        and id."""
         if ref is None:
             return "unknown"
         kind, ident = self.parse(ref)
         item = self.records.get(ref)
+        digest = {"place": self.places, "people": self.peoples}.get(kind, {}).get(ident)
+        if digest and digest.get("name") in self.records:
+            return self.records[digest["name"]]["value"]
         if kind == "slot" and item:
             return item["value"]
         if kind == "figure" and item:
@@ -212,10 +216,12 @@ class LoreFile:
     def place_text(self, pid):
         p = self.places[pid]
         state = "living" if p["living"] else "abandoned"
+        people = "unknown" if p["people"] is None else self.name(f"people:{p['people']}")
         lines = [
-            f"Place {pid} ({p['x']} km E, {p['y']} km S), founded {p['founded']}"
+            f"{self.name(f'place:{pid}')} (place {pid}, {p['x']} km E, {p['y']} km S), "
+            f"founded {p['founded']}"
             + (f" from {self.name(p['parent'])}" if p["parent"] else "")
-            + f", {state}, people {p['people']}"
+            + f", {state}, people {people}"
             + (f"; {', '.join(p['lore']['identities'])}" if p["lore"]["identities"] else "")
         ]
         for section in ("situations", "entities", "customs"):
