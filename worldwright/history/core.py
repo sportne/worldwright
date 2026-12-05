@@ -548,6 +548,8 @@ class Settlement:
 
 
 class History:
+    digging = None
+
     def __init__(self, terrain):
         self.terrain = terrain
         self.people = {}
@@ -557,6 +559,9 @@ class History:
         self.ore_yield = {c: d["output_per_worker"] for c, d in deposits}
         self.unfound = {c for c, d in deposits if d["hidden"]}
         self.deepened = set()
+        # A refuge whose households cannot pay for its well digs it themselves: the site
+        # being founded so, and the cost each such refuge bears in its first full decade.
+        self.digging, self.well_debts = None, {}
         self.ledger = []
         self.snapshots = []
         self.used = set()
@@ -582,6 +587,8 @@ class History:
         self.ledger.append(item)
 
     def minimum_site_setup_cost(self, cell):
+        if cell == self.digging:
+            return 0.0
         return WELL_COST if self.terrain.candidates[cell].kind == "well" else 0.0
 
     def starter_setup(self, cell, *, claims=None, budget=float("inf")):
@@ -650,7 +657,10 @@ class History:
             site_kind=candidate.kind,
             resettled=cell in self.resettlements,
             **details,
+            **({"dug_well": True} if cell == self.digging else {}),
         )
+        if cell == self.digging:
+            self.well_debts[cell] = WELL_COST
         self.starters[cell] = (site.households, site.stocks)
         return site
 
@@ -1106,6 +1116,17 @@ class History:
                 row["clearance_work"] = workers
                 changes[cell] = field_cell
                 break
+        # Digging a well costs its price in food not grown, and work at the rate of clearing.
+        for cell in sorted(self.well_debts):
+            cost = self.well_debts.pop(cell)
+            if cell not in active:
+                continue
+            row = rows[cell]
+            work = cost * CLEAR_WOODLAND_WORK / CLEAR_WOODLAND
+            row["clearance_cost"] += cost
+            row["clearance_work"] += work
+            row["labor"] = max(0.0, row["labor"] - work)
+            self.event("well_dug", cell, cost=cost, work=work, households=active[cell].households)
         return changes
 
     def local_work(self, row):

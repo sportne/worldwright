@@ -5,7 +5,14 @@ from unittest.mock import patch
 
 import numpy as np
 
-from worldwright.history.core import COHORT, Candidate, History
+from worldwright.history.core import (
+    CLEAR_WOODLAND,
+    CLEAR_WOODLAND_WORK,
+    COHORT,
+    WELL_COST,
+    Candidate,
+    History,
+)
 from worldwright.history.peoples import assimilate
 from worldwright.history.polities import PolityHistory
 
@@ -95,6 +102,37 @@ class HistoryRepairsTests(unittest.TestCase):
         self.assertIn(history.majority(34), history.refuge_born)
         self.assertEqual(history.immune[34], 0.9)
 
+    def test_refugees_without_stores_dig_their_well_and_pay_with_a_lean_first_decade(self):
+        routes = {0: {10: 20, 20: 40, 34: 60}, 10: {0: 20, 20: 20, 34: 40}}
+        history = village_history({0: 100, 10: 13}, routes, vacant=(20, 34))
+        history.terrain.candidates[34] = Candidate(34, (), (), {}, {}, (), 20.0, "well")
+        history.people[10].stocks = 0.0
+
+        history.raid(0, 10, SimpleNamespace(random=lambda: 0.0))
+
+        self.assertEqual(history.ledger[-1]["details"]["refuge"], 34)
+        founding = next(e for e in history.ledger if e["type"] == "settlement_founded")
+        self.assertEqual((founding["site"], founding["details"]["dug_well"]), (34, True))
+        self.assertNotIn("setup_cost", founding["details"])
+        self.assertEqual(history.well_debts, {34: WELL_COST})
+        self.assertIsNone(history.digging)
+
+        refuge = history.people[34]
+        row = {
+            "food": 0.0,
+            "imports": 0.0,
+            "exports": 0.0,
+            "labor": 20.0,
+            "clearance_cost": 0.0,
+            "clearance_work": 0.0,
+        }
+        history.expand_fields({34: refuge}, {34: row})
+        work = WELL_COST * CLEAR_WOODLAND_WORK / CLEAR_WOODLAND
+        self.assertEqual((row["clearance_cost"], row["clearance_work"]), (WELL_COST, work))
+        self.assertAlmostEqual(row["labor"], 20.0 - work)
+        self.assertEqual(history.well_debts, {})
+        self.assertEqual(history.ledger[-1]["type"], "well_dug")
+
     def test_settlement_preserves_the_feud_id_and_can_repay_part_of_the_plunder(self):
         history = village_history({0: 100, 10: 40}, {10: {0: 10}})
         history.raid(0, 10, SimpleNamespace(random=lambda: 0.0))
@@ -141,7 +179,7 @@ class HistoryRepairsTests(unittest.TestCase):
         self.assertAlmostEqual(history.waves[-1]["share"], plague_loss / 200)
         self.assertLess(plague_loss, 200 * 0.45)
 
-    def test_singleton_capital_submits_as_a_vassal_beyond_district_reach(self):
+    def test_single_place_beyond_district_reach_is_not_kept_as_a_vassal(self):
         routes = {0: {10: 25, 20: 50}, 10: {0: 25, 20: 25}, 20: {0: 50, 10: 25}}
         history = village_history({0: 200, 10: 20, 20: 10}, routes)
         history.make(0, [0, 10])
@@ -151,10 +189,10 @@ class HistoryRepairsTests(unittest.TestCase):
         ):
             history.war(0, blocked=set())
 
-        submission = history.ledger[-1]
-        self.assertEqual((submission["type"], submission["site"]), ("submission", 20))
-        self.assertEqual(submission["details"], {"overlord": 0, "places": 1})
-        self.assertEqual((history.pid[20], history.role(20)), (0, "vassal"))
+        # A single place is never a vassal seat; it falls outside the district and stays free.
+        self.assertNotIn(20, history.vassals.get(0, set()))
+        self.assertEqual(history.pid[20], 20)
+        self.assertNotIn("submission", [e["type"] for e in history.ledger])
 
     def test_territorial_submission_counts_places_the_winner_actually_keeps(self):
         routes = {

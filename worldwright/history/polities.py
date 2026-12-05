@@ -7,8 +7,9 @@ levels of SPAN places each. If the capital is a town, every other town in the po
 becomes a seat, linked to the capital or to another seat within SEAT_COST, about a day.
 Places that fit nowhere break away. In a polity with seats, districts reach LONG_REACH,
 about three-quarters of a day. When a polity takes or receives the submission of a whole
-neighbour, the neighbour's capital becomes a vassal seat, whatever its size, and keeps
-governing its district. Each place passes a share THETA of its households and the tribute it
+neighbour of two or more places, the neighbour's capital becomes a vassal seat, whatever
+its households, and keeps governing its district. A single place taken joins as an ordinary
+place. Each place passes a share THETA of its households and the tribute it
 receives to its superior, and a polity's power is its capital's total.
 
 Each decade a ruler may die, which in a chiefdom always lets subordinates break away and
@@ -339,9 +340,15 @@ class PolityHistory(DiseaseHistory):
                 )
 
     def absorb(self, i, cells):
-        """Polity i takes cells. The capital of any whole polity taken becomes a vassal seat."""
+        """Polity i takes cells. The capital of a whole polity of 2+ places becomes a vassal seat."""
         cells = set(cells)
-        whole = {c for c in cells if self.pid.get(c) == c and self.members_of[c] <= cells}
+        whole = {
+            c
+            for c in cells
+            if self.pid.get(c) == c
+            and len(self.members_of.get(c, ())) >= 2
+            and self.members_of[c] <= cells
+        }
         self.vassals.setdefault(i, set()).update(whole)
         for c in sorted(cells):
             if self.pid.get(c) in self.members_of:

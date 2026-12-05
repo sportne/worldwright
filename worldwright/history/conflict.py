@@ -8,7 +8,8 @@ the raiders' households, and a small place raided twice within FLIGHT_YEARS flee
 
 Households leaving a seized or fleeing place found a refuge at the nearest free site, ordinary
 or marginal, beyond RAID_COST of a place held by another people at the time of flight,
-including the place they leave if it is seized. A refuge on marginal ground takes a
+including the place they leave if it is seized. Households that cannot pay for a refuge's
+well dig it themselves, at the cost of a lean first decade. A refuge on marginal ground takes a
 refuge-born people: that of the nearest such place within MARRIAGE_COST, or else a new one.
 With no such site they go to the nearest place of their own people, a larger one if their
 place fled.
@@ -24,7 +25,7 @@ raid is a feud. The trials behind these rules are summarised in docs/research/re
 
 import numpy as np
 
-from .core import COHORT, covers_setup, rng
+from .core import COHORT, WELL_COST, covers_setup, rng
 from .peoples import MARRIAGE_COST, PeopleHistory
 
 RAID_CHANCE = 0.10
@@ -237,10 +238,7 @@ class ConflictHistory(PeopleHistory):
         options = sorted(
             (cost, s)
             for s, cost in self.terrain.connections(cell).items()
-            if not taken[s]
-            and not blocked[s]
-            and s not in exposed
-            and covers_setup(self.people[cell].stocks, self.minimum_site_setup_cost(s))
+            if not taken[s] and not blocked[s] and s not in exposed
         )
         return options[0][1] if options else None
 
@@ -259,7 +257,14 @@ class ConflictHistory(PeopleHistory):
         provisions = min(float(households), max(0.0, home.stocks))
         home.households -= households
         home.stocks -= provisions
-        self.found(site, cell, households, provisions)
+        if self.terrain.candidates[site].kind == "well" and not covers_setup(
+            max(0.0, home.stocks) + provisions, WELL_COST
+        ):
+            self.digging = site
+        try:
+            self.found(site, cell, households, provisions)
+        finally:
+            self.digging = None
         self.refuges.append(site)
         if self.terrain.marginal[site]:
             kin = sorted(

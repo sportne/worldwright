@@ -120,7 +120,7 @@ def _generate(seed, dest):
         dest / "world.json",
         {
             "schema_version": 5,
-            "generator": "worldwright-regional/12",
+            "generator": "worldwright-regional/13",
             "seed": seed,
             "preset": "regional-512-v1",
             "climate": climate,
