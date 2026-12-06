@@ -3,9 +3,11 @@
 Uses only the Python standard library and nothing else from Worldwright, so a downstream tool can
 copy this file on its own.
 
-Usage: python reader.py REGION_OR_LORE_FILE [--places N] [--languages] [--myths]
+Usage: python reader.py REGION_OR_LORE_FILE [--places N] [--languages] [--myths] [--native]
 prints the header, counts and a gazetteer of the N places with the most kinds of lore, and with
---myths each people's myths, from library 5 on.
+--myths each people's myths, from library 5 on. From library 6 a name with a Common form, the
+trade speech rendered as English, shows it first and the native name after it; --native shows
+native names only.
 """
 
 import argparse
@@ -71,6 +73,12 @@ class LoreFile:
         self.myths = {m["id"]: m for m in self.data.get("myths", [])}
         for mid, m in self.myths.items():
             self.records[f"myth:{mid}"] = m
+        # Common names, from library 6 on: the Common slot of each native name slot.
+        self.common_section = self.data.get("common")
+        self.common_of = {
+            s["roles"]["of"]: s for s in self.data["slots"] if s["kind"] == "common_name"
+        }
+        self.native_only = False
         self._check_and_index()
 
     # References
@@ -99,22 +107,83 @@ class LoreFile:
             "house": self.houses,
         }.get(kind)
 
-    def name(self, ref):
-        """A display name: the name slot of a place, people, ruler, house, figure or famine, else
-        the kind and id."""
-        if ref is None:
-            return "unknown"
+    def name_slot(self, ref):
+        """The native name slot of a place, people, ruler, house, figure or famine, else None."""
         kind, ident = self.parse(ref)
         item = self.records.get(ref)
         digest = (self.digests(kind) or {}).get(ident)
         if digest and digest.get("name") in self.records:
-            return self.records[digest["name"]]["value"]
+            return digest["name"]
         if kind == "slot" and item:
-            return item["value"]
+            return ref
         if kind == "figure" and item:
-            return self.records[item["name"]]["value"]
+            return item["name"]
         if kind == "situation" and item and "name" in item.get("links", {}):
-            return self.records[item["links"]["name"]]["value"]
+            return item["links"]["name"]
+        return None
+
+    def common(self, ref):
+        """A name in Common, the trade speech rendered as English, if it has one, else its native
+        name."""
+        slot = self.name_slot(ref) if ref is not None else None
+        if slot in self.common_of:
+            return self.text(f"slot:{self.common_of[slot]['id']}")
+        return self.name(ref)
+
+    def text(self, slot):
+        """A slot's text: its value, or its pattern filled from what it names. {of} is the native
+        slot's text; {place} and {capital} are a place's Common name in a Common slot and its
+        native name otherwise."""
+        s = self.records[slot]
+        if s["value"] is not None:
+            return s["value"]
+        fields = {k: str(v) for k, v in s["values"].items() if not isinstance(v, list)}
+        for role, ref in s["roles"].items():
+            if ref is None:
+                continue
+            if role == "of":
+                fields[role] = self.text(ref)
+            elif self.parse(ref)[0] == "place":
+                fields[role] = self.common(ref) if s["kind"] == "common_name" else self.name(ref)
+        return s["values"]["pattern"].format(**fields)
+
+    def display(self, ref):
+        """The Common name first and the native name after it when they differ, such as
+        'Greenhill (Tzomtzaim)'; the native name alone with --native or when it is kept."""
+        native = self.name(ref)
+        if self.native_only or ref is None:
+            return native
+        common = self.common(ref)
+        return native if common == native else f"{common} ({native})"
+
+    def speaks_common(self, people):
+        """Whether a people has a living place on Common's trade network."""
+        c = self.common_section
+        if not c or c["based_on"] is None or people is None:
+            return False
+        return any(self.places[self.parse(p)[1]]["people"] == people for p in c["network"])
+
+    def said_by(self, speaker, ref):
+        """A name as a claim's speaker says it: a place of its own people in its own tongue,
+        another's in Common if the speaker's people is on the network, else the holder's name."""
+        if self.native_only or ref is None:
+            return self.name(ref)
+        kind, ident = self.parse(speaker)
+        people = self.places[ident]["people"] if kind == "place" else ident
+        rkind, rident = self.parse(ref)
+        if rkind == "place" and self.places.get(rident, {}).get("people") == people:
+            return self.name(ref)
+        return self.common(ref) if self.speaks_common(people) else self.name(ref)
+
+    def name(self, ref):
+        """A native display name: the name slot of a place, people, ruler, house, figure or
+        famine, else the kind and id."""
+        if ref is None:
+            return "unknown"
+        kind, ident = self.parse(ref)
+        slot = self.name_slot(ref)
+        if slot is not None:
+            return self.text(slot)
         if kind == "deposit":
             rows, cols = self.world["grid"]
             return f"the deposit at {ident % cols} km E, {ident // cols} km S"
@@ -199,19 +268,20 @@ class LoreFile:
         f = self.records[f"figure:{fid}"]
         return dict(f, display=self.name(f"figure:{fid}"))
 
-    def gloss(self, section, item):
+    def gloss(self, section, item, say=None):
+        say = say or self.display
         spec = self.spec(section, item)
         words = {}
         for group in ("roles", "links"):
             for role, value in item.get(group, {}).items():
                 if isinstance(value, list):
                     words[role] = (
-                        ", ".join(self.name(r) for r in value)
+                        ", ".join(say(r) for r in value)
                         if len(value) <= 3
                         else f"{len(value)} {self.parse(value[0])[0]}s"
                     )
                 else:
-                    words[role] = self.name(value)
+                    words[role] = say(value)
         for key, value in item.get("values", {}).items():
             if isinstance(value, float):
                 value = f"{value:.0%}" if key == "share" else f"{value:.0f}"
@@ -224,8 +294,11 @@ class LoreFile:
         return text
 
     def claim_text(self, item):
+        def say(ref):
+            return self.said_by(item["speaker"], ref)
+
         return (
-            f"{self.name(item['speaker'])} says: {self.gloss('claims', item)} "
+            f"{self.display(item['speaker'])} says: {self.gloss('claims', item, say)} "
             f"[{item['status']}{', in living memory' if item['living_memory'] else ''}]"
         )
 
@@ -308,7 +381,8 @@ class LoreFile:
             for d in m["deities"]:
                 spheres = "/".join(d["spheres"])
                 chief = ", chief" if d["chief"] else ""
-                lines.append(f"  deity {self.name(d['figure'])}: {spheres}, {d['fate']}{chief}")
+                deity = self.name(d["figure"]) if self.native_only else self.common(d["figure"])
+                lines.append(f"  deity {deity}: {spheres}, {d['fate']}{chief}")
             for e in m["episodes"]:
                 lines.append(f"  {e['part']}: {self.episode_text(e)}")
             for c in m["changes"]:
@@ -320,7 +394,7 @@ class LoreFile:
         state = "living" if p["living"] else "abandoned"
         people = "unknown" if p["people"] is None else self.name(f"people:{p['people']}")
         lines = [
-            f"{self.name(f'place:{pid}')}{self.meaning(pid)} (place {pid}, {p['x']} km E, "
+            f"{self.display(f'place:{pid}')}{self.meaning(pid)} (place {pid}, {p['x']} km E, "
             f"{p['y']} km S), "
             f"founded {p['founded']}"
             + (f" from {self.name(p['parent'])}" if p["parent"] else "")
@@ -328,7 +402,11 @@ class LoreFile:
             + (f"; {', '.join(p['lore']['identities'])}" if p["lore"]["identities"] else "")
         ]
         if p.get("realm") in self.records:
-            lines.append(f"  capital of the realm of {self.records[p['realm']]['value']}")
+            realm = self.text(p["realm"])
+            common = self.common_of.get(p["realm"])
+            if common and not self.native_only:
+                realm = f"{self.text('slot:' + common['id'])} ({realm})"
+            lines.append(f"  capital of the realm of {realm}")
         for section in ("situations", "entities", "customs"):
             for rid in p["lore"].get(section, []):
                 item = self.records[f"{LORE_KIND[section]}:{rid}"]
@@ -375,8 +453,10 @@ def main():
     parser.add_argument("--places", type=int, default=5)
     parser.add_argument("--languages", action="store_true", help="describe each language")
     parser.add_argument("--myths", action="store_true", help="tell each people's myths")
+    parser.add_argument("--native", action="store_true", help="show native names only")
     args = parser.parse_args()
     lore = LoreFile(args.path)
+    lore.native_only = args.native
     print(json.dumps(lore.summary(), indent=1))
     for problem in lore.problems[:20]:
         print("problem:", problem)

@@ -461,13 +461,22 @@ class Translator:
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("region", type=Path, help="a saved region folder")
-    parser.add_argument("people", type=int)
+    parser.add_argument(
+        "people", help="a people's number, or common for the tongue Common grew from"
+    )
     parser.add_argument("text")
     parser.add_argument("--year", type=int, default=TOLD_IN)
     args = parser.parse_args()
     with gzip.open(args.region / "history.json.gz", "rt", encoding="utf-8") as source:
         w = World(json.load(source))
-    translator = Translator(Names(w).tongues.of(args.people), args.year)
+    people = args.people
+    if people == "common":
+        from .common import network
+
+        people = network(w)["source"]
+        if people is None:
+            parser.exit(1, "this world's Common is only a convention of the telling\n")
+    translator = Translator(Names(w).tongues.of(int(people)), args.year)
     for s in translator.translate(args.text):
         print(s["text"])
         print("  " + s["gloss"])

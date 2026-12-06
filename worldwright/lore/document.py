@@ -446,9 +446,10 @@ SLOTS = {
         {"formed_in": "int", "formed_as": "str"},
     ),
     "famine_name": kind(
-        "a famine's name: its epithet and the name of its worst-hit place",
+        "a famine's name: its epithet and the name of its worst-hit place; value is null and "
+        "pattern is filled with the epithet and the place's name as the slots give it",
         {"situation": "situation", "place": "place"},
-        {"features": "[str]", "epithet": "str", "source": "str"},
+        {"features": "[str]", "epithet": "str", "source": "str", "pattern": "str"},
     ),
     "ruler_name": kind(
         "a ruler's name, in the language of its capital's people as it stood when the reign "
@@ -514,6 +515,18 @@ SLOTS["deity_name"] = kind(
     {"people": "people", "cognate_of": "slot?"},
     {"meaning": "[str]", "formed_in": "int", "formed_as": "str", "formed_sounds": "str"},
 )
+# Library 6: Common names (docs/common-tongue.md).
+SLOTS["common_name"] = kind(
+    "a name in Common, the trade speech rendered as English, for the native name slot it is of: "
+    "a calque of a name still transparent to its holders (words gives its meanings in English "
+    "order), the native name kept, a realm's kind and capital, or a native name with an English "
+    "epithet; fallback says why a calque is not the first choice of English words, or why a "
+    "transparent name was half translated or kept. A calque or house has a value. Any other "
+    "Common name has a null value and a pattern: {of} is the native slot's text, {place} and "
+    "{capital} the Common name of that place",
+    {"of": "slot", "place": "place?", "capital": "place?"},
+    {"how": "str", "words": "[str]", "fallback": "str?", "pattern": "str?"},
+)
 MYTHS = {
     "parts": myth.PARTS,
     "motifs": myth.MOTIFS,
@@ -569,6 +582,22 @@ FIELDS = {
         "giving each word's origin: native, inherited, replaced, coined from parts or borrowed "
         "from a people, with the year it took its form and the event that gave it",
     },
+}
+FIELDS["common"] = {
+    "based_on": "the people whose tongue Common grew from: the one holding most households in "
+    "the largest trade network in told_in, or null if that network holds under min_share of "
+    "living households and Common is only a convention of the telling",
+    "since": "the year of that people's first market or city in the network, else 0",
+    "network": "the living places joined by routes that carried goods in told_in",
+    "words": "the English words Common names use for each meaning",
+    "allow": "words cleared of the bad-word filter after review",
+}
+FIELDS["filter"] = {
+    "source": "the word lists names are checked against, kept in the repository",
+    "used": "entries used per list: those spelled in the letters a-z once accents are removed",
+    "unusable": "entries per list in other scripts or with spaces or digits",
+    "short_whole_word_only": "entries this long or shorter match only a whole word",
+    "rejected": "name slots whose draw rejected a name spelling a listed word, and how many",
 }
 FIELDS["myths"] = {
     "kind": "creation or origin",
@@ -880,6 +909,11 @@ def document(history, header, lore_record):
         for h in lore_record.get("houses", [])
     ]
     myths = [encode_myth(m) for m in lore_record.get("myths", [])]
+    c = lore_record["common"]
+    common_section = c | {
+        "based_on": None if c["based_on"] is None else f"people:{c['based_on']}",
+        "network": [f"place:{p}" for p in c["network"]],
+    }
     out |= {
         "places": place_rows,
         "peoples": people_rows,
@@ -894,6 +928,8 @@ def document(history, header, lore_record):
         "slots": slots,
         "applied": applied,
         "myths": myths,
+        "common": common_section,
+        "filter": lore_record["filter"],
     }
     return out
 

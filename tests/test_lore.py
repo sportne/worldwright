@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from check_lore import check_lore
+from check_lore import check_bad_words, check_lore
 
 from worldwright.history.rulers import compact
-from worldwright.lore import document, language, myth, names, reader
+from worldwright.lore import common, document, language, myth, names, offensive, reader
 from worldwright.lore.modules import build
 from worldwright.lore.reader import LoreFile
 from worldwright.lore.sift import TOLD_IN, World, seeded
@@ -241,9 +241,19 @@ class NameTests(unittest.TestCase):
             changed += a["value"] != b["value"]
             for slot in (a, b):
                 slot["value"] = slot["generation"] = None
-                for key in ("epithet", "meaning", "formed_as"):
+                for key in (
+                    "epithet",
+                    "meaning",
+                    "formed_as",
+                    "how",
+                    "words",
+                    "fallback",
+                    "pattern",
+                ):
                     slot["values"].pop(key, None)
         self.assertGreater(changed, len(first["slots"]) // 2)
+        for doc in (first, second):
+            doc["filter"].pop("rejected")  # which names spelled a listed word
         self.assertEqual(first, second)
 
     def test_every_place_and_people_is_named_and_place_names_are_unique(self):
@@ -547,6 +557,156 @@ class MythTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             lore = LoreFile(saved(small_history(), folder))
         self.assertEqual(lore.myths, {})
+
+
+def traded_history():
+    """The small history with goods carried between the mother place and two daughters, and a
+    market at a daughter in year 10."""
+    history = small_history()
+    last = history["snapshots"][-1]
+    last["routes"] = [
+        {"id": "0-1", "from": 0, "to": 1, "food": 1.0, "ore": 0.0, "fuel": 0.0, "metal": 0.0},
+        {"id": "0-2", "from": 2, "to": 0, "food": 0.5, "ore": 0.0, "fuel": 0.0, "metal": 0.0},
+        {"id": "0-50", "from": 0, "to": 50, "food": 0.0, "ore": 0.0, "fuel": 0.0, "metal": 0.0},
+    ]
+    history["events"].append(
+        {"id": "e4", "year": 10, "site": 1, "type": "market_opened", "details": {}}
+    )
+    return history
+
+
+class CommonTests(unittest.TestCase):
+    def test_short_entries_match_whole_words_and_long_ones_inside_words(self):
+        bad = offensive.Filter({"xx": ["Ab", "zort", "Fëlk", "two words", "日本"]})
+        self.assertEqual((bad.used, bad.skipped), ({"xx": 3}, {"xx": 2}))
+        self.assertEqual(bad.match("Ab"), "ab")
+        self.assertIsNone(bad.match("Abbor"))
+        self.assertEqual(bad.match("Grand-Ab"), "ab")
+        self.assertEqual(bad.match("Kazortan"), "zort")
+        self.assertEqual(bad.match("Felkmoor"), "felk")
+        self.assertEqual(bad.match("Greenab", parts=["green", "ab"]), "ab")
+        allowed = offensive.Filter({"xx": ["zort"]}, allow=["kazortan"])
+        self.assertIsNone(allowed.match("Kazortan"))
+        self.assertEqual(allowed.match("Zortel"), "zort")
+
+    def test_a_flagged_name_is_redrawn_the_same_way_every_time(self):
+        def draw(bad):
+            drawer = names.Names(World(small_history()), bad=bad)
+            value = drawer.draw(
+                0,
+                lambda lang, rng, long: names.place_name(lang, rng, 0, (["town"], []), long),
+                "slot:p9:name",
+                0,
+                (4, 11),
+            )[0]
+            return value, drawer.rejected
+
+        first, none = draw(offensive.Filter({}))
+        again, rejected = draw(offensive.Filter({"xx": [first]}))
+        self.assertEqual(none, {})
+        self.assertNotEqual(again, first)
+        self.assertEqual(rejected, {"slot:p9:name": 1})
+        self.assertEqual(draw(offensive.Filter({"xx": [first]}))[0], again)
+
+    def test_common_grows_from_the_largest_trade_network(self):
+        net = common.network(World(traded_history()))
+        self.assertEqual((net["places"], net["source"], net["since"]), ([0, 1, 2], 0, 10))
+        self.assertIsNone(common.network(World(small_history()))["source"])
+
+    def test_every_name_has_a_common_form_and_the_checker_reads_it_again(self):
+        history = traded_history()
+        with tempfile.TemporaryDirectory() as folder:
+            path = saved(history, folder)
+            lore = LoreFile(path)
+            self.assertEqual(check_lore(history, lore), [])
+            self.assertEqual(lore.data["common"]["based_on"], "people:0")
+            commons = [s for s in lore.data["slots"] if s["kind"] == "common_name"]
+            places = [s for s in lore.data["slots"] if s["kind"] == "place_name"]
+            self.assertEqual(len([c for c in commons if c["id"].startswith("p")]), len(places))
+            for c in commons:
+                if c["values"]["how"] == "kept":
+                    self.assertIsNone(c["value"])
+                    self.assertEqual(lore.text(f"slot:{c['id']}"), lore.text(c["roles"]["of"]))
+            kept = next(c for c in commons if c["values"]["how"] == "kept")
+            # A Common name made from a native one is rendered from it, so renaming the native
+            # name renames it too.
+            lore.records[kept["roles"]["of"]]["value"] = "Elsewhere"
+            self.assertEqual(lore.text(f"slot:{kept['id']}"), "Elsewhere")
+            kept["values"]["pattern"] = "Nowhere"
+            self.assertTrue(any("not the native one" in f for f in check_lore(history, lore)))
+
+    def test_a_calque_is_made_only_of_a_transparent_name(self):
+        lang = language.Tongues(World(small_history())).of(0)
+        form = lang.join([lang.word("green"), lang.word("hill")])
+        value = lang.sounds.spell(form)
+        self.assertTrue(common.transparent(lang, "place_name", value, ["green", "hill"]))
+        self.assertFalse(common.transparent(lang, "place_name", value + "a", ["green", "hill"]))
+        self.assertFalse(common.transparent(lang, "place_name", value, ["green", None]))
+        self.assertEqual(common.place_order(["hill", "green"]), ["green", "hill"])
+        self.assertEqual(common.compound(["green", "hill"]), "Greenhill")
+        self.assertEqual(
+            common.house_words(["wolf", "grey", "plural"]),
+            ("the Grey Wolves", ["grey", "wolf", "plural"]),
+        )
+        self.assertEqual(common.deity_epithet(["father", "sky"])[0], "the Sky Father")
+        self.assertEqual(common.literal("{of} Hill"), "     Hill")
+        self.assertEqual(
+            common.fallback_qualifiers(["old", "north", "iron", "green"], ["market"], ["iron"]),
+            ["old", "market", "north", "green"],
+        )
+        slots = {
+            "slot:p1:name": {"kind": "place_name", "value": "Tzom"},
+            "slot:p1:common": {
+                "kind": "common_name",
+                "of": "slot:p1:name",
+                "value": None,
+                "pattern": "{of} Hill",
+            },
+            "slot:s1:name": {
+                "kind": "famine_name",
+                "place": 1,
+                "value": None,
+                "epithet": "the Long Dry",
+                "pattern": "{epithet} of {place}",
+            },
+            "slot:s1:common": {
+                "kind": "common_name",
+                "of": "slot:s1:name",
+                "place": 1,
+                "value": None,
+                "pattern": "the Long Dry of {place}",
+            },
+        }
+        self.assertEqual(common.render(slots, "slot:s1:name"), "the Long Dry of Tzom")
+        self.assertEqual(common.render(slots, "slot:s1:common"), "the Long Dry of Tzom Hill")
+        slots["slot:p1:name"]["value"] = "Kess"
+        self.assertEqual(common.render(slots, "slot:s1:common"), "the Long Dry of Kess Hill")
+
+    def test_the_checker_finds_a_planted_bad_word(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+            place = next(s for s in lore.data["slots"] if s["kind"] == "place_name")
+            words = Path(folder) / "words"
+            words.mkdir()
+            (words / "xx").write_text(place["value"].lower(), encoding="utf-8")
+            failures = check_bad_words(lore, words)
+        self.assertTrue(any(place["id"] in f for f in failures))
+
+    def test_the_reader_shows_common_first_and_native_on_request(self):
+        history = traded_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        for c in (s for s in lore.data["slots"] if s["kind"] == "common_name"):
+            if c["id"].startswith("p") and c["values"]["how"] == "calque":
+                pid = int(c["id"].split(":")[0][1:])
+                native = lore.name(f"place:{pid}")
+                self.assertEqual(lore.display(f"place:{pid}"), f"{c['value']} ({native})")
+                lore.native_only = True
+                self.assertEqual(lore.display(f"place:{pid}"), native)
+                lore.native_only = False
+        realm_less = lore.display("place:50")
+        self.assertIn(lore.name("place:50"), realm_less)
 
 
 def myth_predicates():

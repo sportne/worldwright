@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from worldwright.lore import language as L
 from worldwright.lore import names as N
+from worldwright.lore.offensive import Filter
 
 
 class ReadabilityTests(unittest.TestCase):
@@ -68,7 +69,10 @@ class ReadabilityTests(unittest.TestCase):
     def test_figure_names_have_at_most_four_syllables(self):
         lang = L.Language(12, "a", 0)
         fake = SimpleNamespace(
-            w=SimpleNamespace(seed=12), tongues=SimpleNamespace(of=lambda p: lang)
+            w=SimpleNamespace(seed=12),
+            tongues=SimpleNamespace(of=lambda p: lang),
+            bad=Filter({}),
+            rejected={},
         )
         for k in range(200):
             name, _, _ = N.Names.draw(

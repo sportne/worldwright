@@ -466,10 +466,13 @@ def deity_name(lang, rng, year, long, sphere):
     return lang.join(forms), meaning
 
 
-def draw_deity(lang, seed, people, sphere, generation, taken, changes):
-    """The first name that, aged by changes, reads well and is not taken: its aged spelling,
-    the sounds it was formed with, and its meaning."""
+def draw_deity(lang, seed, people, sphere, generation, taken, changes, bad=None, cognates=()):
+    """The first name that, aged by changes, reads well and is not taken, and that spells no bad
+    word in its first or aged form or as any descendant people would say it: its aged spelling,
+    the sounds it was formed with, its meaning, and how many bad words it rejected. cognates
+    gives each descendant's (spelling, changes)."""
     rng = seeded(seed, "myth", "deity", people, sphere, generation)
+    rejected = 0
     for tries in range(2000):
         raw, meaning = deity_name(lang, rng, 0, tries >= 300, sphere)
         if not raw:
@@ -481,7 +484,12 @@ def draw_deity(lang, seed, people, sphere, generation, taken, changes):
         fits = PERSON_LENGTH[0] <= len(name) <= (PERSON_LENGTH[1] if tries < 600 else 99)
         fits = fits and (tries >= 600 or vowels_in(aged) <= PERSON_SYLLABLES)
         if fits and name.lower() not in taken:
-            return name, raw, meaning
+            if bad is not None and bad.flags(
+                name, lang.sounds.spell(raw), *(spell(evolve(c, raw)) for spell, c in cognates)
+            ):
+                rejected += 1
+                continue
+            return name, raw, meaning, rejected
     raise ValueError(f"no deity name left for people {people}")
 
 
@@ -492,7 +500,9 @@ class Myths:
     """The myths of one world's peoples. Structure reads only what existed in each myth's year;
     the year-1500 judgements are made by tell()."""
 
-    def __init__(self, record, layers, language_of=None, generation=0, generation_of=None):
+    def __init__(
+        self, record, layers, language_of=None, generation=0, generation_of=None, bad=None
+    ):
         self.record, self.seed = record, record["seed"]
         self.width = record["geography"]["shape"][1]
         self.land = Land(layers)
@@ -511,6 +521,7 @@ class Myths:
         self.language_of = language_of or self.language
         self.taken = set()
         self.built = {}
+        self.bad = bad
 
     def language(self, people):
         if people not in self.languages:
@@ -687,7 +698,7 @@ class Myths:
         for i, d in enumerate(deities):
             key = f"k{people}:d{i}"
             generation = self.generation_of.get(key, self.generation)
-            name, raw, meaning = draw_deity(
+            name, raw, meaning, rejected = draw_deity(
                 lang,
                 self.seed,
                 people,
@@ -695,6 +706,8 @@ class Myths:
                 generation,
                 self.taken,
                 lang.chain(TOLD_IN),
+                self.bad,
+                self.cognates(people),
             )
             self.taken.add(name.lower())
             d |= {
@@ -705,7 +718,20 @@ class Myths:
                 "formed_sounds": "".join(raw),
                 "meaning": meaning,
                 "generation": generation,
+                "rejected": rejected,
             }
+
+    def cognates(self, people):
+        """Each descendant people's spelling and sound changes from year 0, for its cognates."""
+        out = []
+        for k in range(len(self.peoples)):
+            p = k
+            while "people_fled" in self.peoples[p]:
+                p = self.peoples[p]["people_fled"]
+            if p == people and k != people:
+                lang = self.language_of(k)
+                out.append((lang.sounds.spell, lang.chain(TOLD_IN)))
+        return out
 
     # Daughter peoples
 
@@ -999,7 +1025,9 @@ def tell(lore, layers, generation_of=None):
     """Build every people's myths, add their deities, holy places and claims to lore, and return
     the situations and myth records."""
     w = lore.w
-    myths = Myths(w.record, layers, lore.names.tongues.of, lore.generation, generation_of)
+    myths = Myths(
+        w.record, layers, lore.names.tongues.of, lore.generation, generation_of, lore.names.bad
+    )
     built = myths.all()
     living = w.living_peoples
     descendants = {}
@@ -1026,6 +1054,8 @@ def tell(lore, layers, generation_of=None):
             lore.figures.append(
                 {"id": fid, "role": "deity", "people": k, "name": slot, "situation": sid}
             )
+            if d.get("rejected"):
+                lore.names.rejected[slot] = d["rejected"]
             lore.slots[slot] = {
                 "kind": "deity_name",
                 "provider": PROVIDER,

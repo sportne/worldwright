@@ -158,6 +158,117 @@ Reported as failure readouts even if every expectation holds:
 
 Then the creator reads, from each world, twenty places in the reader's two-form display, one house, one realm, one famine and one pantheon.
 
+## As built
+
+Library 6, on generator 15 histories:
+
+- **`worldwright/lore/common.py`** reads the network from the told year's census: living places joined by routes that carried food, ore, fuel or metal, grouped by connection, the group with the most households kept. Its source people holds the most households in it. Its year is that people's first `market_opened` or `city_emerged` there, else 0.
+- **Transparency** is tested by re-forming the name in the told year: the place or house name its people would make from their present words for its meanings, joined by their grammar. A place must also still be held by its founding people. If the spelling equals the name, the name is transparent.
+- **English words.** Place meanings have one or two English words each (`PLACE_WORDS`): *mount* or *peak*, *sea* or *shore*, *lake* or *water*, *river* or *water*, *marsh* or *fen*, *hill* or *knoll*, *wood* or *grove*, *hold*, *well* or *spring*, *field* or *meadow*, *town*, and one word for each qualifier. A house is *the* plus its quality and the plural of its emblem. A realm is *the Chiefdom*, *City*, *Kingdom* or *Empire of* its capital's Common name, by the capital's last recorded polity kind. A deity's epithet is its year-0 meaning, *the Old Sky Father*, or *the One of the Sun* for a name of the person affix. The table is for the creator to review.
+- **Uniqueness and fallbacks.** Calqued places are taken in founding order, like native names. A place tries its English combinations in a seeded order keyed `common`, slot and generation, then a qualifier true of it before the calque, then keeps its native name. A calque may not equal any place's native name.
+- **The filter** is `worldwright/lore/offensive.py`, with the lists in `worldwright/lore/badwords/` and their notice. `Names.draw`, which draws every place, people, figure, ruler, house and realm name, rejects a candidate whose aged or first form spells a listed word, as it rejects a taken name. The deity draw also rejects one whose cognate in any descendant people spells one. The lore file's `filter` section records the lists' commit and digest, the entries used and unusable per list, and the rejecting slots with their counts.
+- **Swapping.** `build` takes `common_generation`, which redraws the English choice of every Common name, and `generation_of` takes `places:k{people}`, which redraws the place names of one founding people.
+- **Reader.** `LoreFile.common`, `display` and `said_by`, and `--native`. A claim's places are named by the speaker rule.
+- **Translator.** `python -m worldwright.lore.translate REGION common "text"` writes in Common's source tongue. Writing a Common place name as the target people's form is not built.
+- **Validator.** `tests/check_lore.py` reads the network, source and year again from the history. It checks that every named thing has one Common slot, that a calque comes only from a transparent name and translates its meanings with the file's words, and that kept names are native and Common place names do not repeat. It scans every name and Common form against the lists with its own matcher.
+
+## Design 54 results
+
+Run on library 6 at commit `f1235c3`, against the baseline regenerated from a clean export of `fdeba10`. Seeds were built one at a time, without timing. Environment: Windows 11, Python 3.12.10, NumPy 2.2.6, SciPy 1.15.3. The scripts are in `experiments/common/`; `trial54.py` checks every expectation and readout. The worlds, logs and samples are in `runs/common54/`. GeoNames `cities15000` and the brand list (32 authored entries) were used only there and are not in the repository. The full numbers are in the [research record](research/record.md#lore).
+
+*Result: the filter and the build hold, but Common is thinner than expected.* Five expectations failed on every world, and three failed on some.
+
+| | 41 | 9001 | 9022 |
+| --- | --- | --- | --- |
+| 1. Nothing else changes | Held, with cascades | Held, with cascades | Held, with cascades |
+| 2. Common comes from the history | Held | Held | Held |
+| 3. Calques 15–60% of places | **9.4%** | **5.1%** | **5.3%** |
+| 4. Fallbacks ≤ 10% of calques | **25.6%** | **31.2%** | **30.5%** |
+| 4. Top non-head word ≤ 15% | **green 21.5%** | **green 37.5%** | **north 23.6%** |
+| 5. No exact clash with a big city or brand | **Fuji, Dokri, Chengde** | Held | **Norman, Miri, Mito, Fuji** |
+| 6. Network ≥ 50% of households | 94.0% | 78.8% | **18.2%** |
+| 7. Lore ≤ +10% compressed | **+19.3%** | **+16.8%** | **+16.4%** |
+| 7. Identical bytes | Held | Held | Held |
+| 8. One people's redraw stays in its slots | **1 famine slot outside** | **2 places, 1 famine outside** | **1 place outside** |
+| 8. Common-words redraw stays in Common slots | Held | Held | Held |
+| 9. Names redrawn ≤ 1% | **1.13%** (17 of 1,505) | **1.45%** (24 of 1,650) | 0.67% (13 of 1,945) |
+| 9. Changed ≤ 2 × redrawn | 24 ≤ 34 | **51 > 48** | 18 ≤ 26 |
+| 9. Rain kept on 9022 | | | Held |
+| 10. No flagged word survives; plants caught | Held | Held | Held |
+
+- *1. Nothing else changes.* History, layers and rivers were byte-identical, and every other section equalled the baseline. The native slots that changed were those the filter redrew, those whose earlier value a redrawn name took, and those that mention a changed name. On 9001 the last group includes 17 deity cognates of one redrawn god. The frozen wording did not foresee that third group.
+- *3. Few names are still transparent in 1500.* Sound change since founding makes most names opaque, and many places changed hands. Between 315 and 413 kept names per world would take a partial calque (readout 1). No opaque name was calqued.
+- *4. Fallbacks and repetition.* With few transparent names, the qualifiers *green*, *east*, *west*, *north* and *south* recur. The synonym and qualifier fallbacks were used for a quarter to a third of calques. A native name was kept as a last resort 3, 0 and 4 times.
+- *5. Every clash is a kept native name.* *Fuji*, *Norman* and the rest are generated names, kept because they are opaque. They were the same before library 6. No calque matched a city of 100,000 or more, or a brand.
+- *6. 9022's network is small.* It holds 86 places and 18.2% of households, so Common is spoken there but by a minority. Its source people (3) is not the world's largest (2).
+- *8. Redrawing one people's place names reaches one to three slots outside them.* A famine is named after a place. A place of another people can take a name the redraw freed, or lose one it now draws.
+- *9. Two readings of "redrawn".* `filter.rejected` lists 26, 36 and 21 slots. Some of those rejected a flagged candidate that the baseline had already skipped as taken, so their names did not change. The slots actually renamed are 17, 24 and 13, the counts in the table. Under the listed count, 9022 fails the 1% limit (1.08%) and 9001 holds the cascade limit (51 ≤ 72). Matches were in the German, English, Hindi, Hungarian, Finnish, Czech, Polish, French, Spanish and Filipino lists, all from entries of four letters or more.
+- *10.* The checker's independent matcher found no flagged name, `formed_as`, cognate or Common form on any world. A planted word in a place name, a deity name and a Common name was caught each time.
+
+Readouts:
+
+1. Places calqued and kept: 79 and 757 on 41, 48 and 889 on 9001, 55 and 980 on 9022. Houses calqued and kept: 34 and 12, 40 and 7, 42 and 18. Every realm took its kind, and every deity and famine an epithet.
+2. Every Common name is unique. The most frequent English words are *green*, *east*, *west* and *town* on 41; *green*, *town*, *south* and *west* on 9001; *north*, *town*, *west* and *south* on 9022.
+3. Common names matching smaller real places include *Eastlake*, *Westlake*, *Greenwood*, *Eastwood*, *Southlake* and *Southsea*, and kept names such as *Terme*, *Tire* and *Pirna*. The convention accepts these.
+4. Native names that are English words: none on 41, *Life* on 9001, *Rain* (twice, a god and its cognate) on 9022.
+5. Redrawn by kind: on 41, 9 places and 17 rulers; on 9001, 11 places, 13 houses, 6 rulers, 3 realms, 2 figures and 1 deity; on 9022, 17 places, 2 rulers, 1 figure and 1 deity.
+6. Of the 28 lists, 22 have usable entries. The Arabic, Persian, Korean, Thai, Chinese and Klingon lists are in other scripts and cover nothing. Japanese has 2 usable entries and Russian 37.
+7. Dictionary words the filter would flag: 4, 11 and 5. Among them are one people's words for *gold*, *iron*, *day* and *hold*. They are reported, not changed.
+8. Of claim references to calqued places, 34 of 35, 17 of 19 and 15 of 16 are said natively, because the speaker is mostly the place's own people.
+9. The source people by network, by most places founded and by most living households: 0, 3, 0 on 41; 1, 2, 1 on 9001; 3, 2, 2 on 9022.
+10. Calques that read badly await the creator's reading. Candidates: qualifier fallbacks such as *Green Southtown* and *North Greentown*.
+
+The creator's samples are in `runs/common54/samples-{seed}.txt`. Each holds twenty places in the two-form display, one house, one realm, one famine and one pantheon, for example *Copperwood (Norchup)*, *Westknoll (Thirbir)*, *the Songs (Vaihauchir)*, *the Chiefdom of Northriver (Vroviwrai)*, and *Feltei, the One of the Cloud*.
+
+*Learned:* the filter is cheap and repeatable. It renamed about 1% of names, and no flagged form survived. Transparency in 1500 is rare, so a calque-only Common leaves most of the map native and leans on a few qualifiers. *For the creator:*
+
+- whether to add partial calques (*Tzom Hill*);
+- whether to widen the English table;
+- whether a network of 18% should still carry a spoken Common;
+- whether "only its slots" should allow cascades and famine references;
+- whether kept native names that match real cities should be redrawn.
+
+## Design 54b
+
+The creator answered design 54's questions:
+
+1. Half-translated names are allowed.
+2. The English table is widened with words drawn from each place's own geography and history. *green* and the directions are a last resort.
+3. Common stays, even on a small network. English need only be one of the world's languages.
+4. The ripple of a redraw is allowed, but a compound name is built from ids. A famine, realm or other compound stores the place's id and is rendered from the name slots, so no renamed place is baked in. History and lore hold structured ids that are rendered into prose, not stored prose.
+5. Native names that match real places are not redrawn. Bad words still are.
+6. Lore size growth is not a concern for the prototype.
+
+As built (provider `common-en-v2`, famine names `epithets-v4`):
+
+- **Half-translated names.** A living place whose native name means a feature, other than *town*, but is no longer transparent keeps the name and adds the feature in English: *Mibourde Brook (Mibourde)*. Its head word is drawn from the feature's English words.
+- **Wider table.** Each feature has three or four English words, such as *mere* and *pool* for a lake, *holt* and *shaw* for a wood, and *stead* and *ton* for a town. A calque that collides tries every combination of words. It then tries qualifiers true of the place. The name's own facts come first, such as *old*, *high*, *copper* and *iron*. Next come English-only words from its ground and history (`EXTRA`): *upper*, *lower*, *market*, *royal*, *great*, *little* and *dry*. Last are *green* and the four directions.
+- **Rendered from ids.** A slot made from another name has a null `value` and a `pattern`. `{of}` is its native slot, and `{place}` or `{capital}` is a place by id, named in Common in a Common slot. This covers kept and half-translated Common names, Common realms, deities and famines, and the native famine name. `common.render` and the reader's `LoreFile.text` fill a pattern. The checker checks patterns and roles, and scans rendered text for bad words.
+- **Real-place matches** were never redrawn, so nothing changed for answer 5.
+
+*Result,* at this entry's commit on generator 16 histories (main merged), seeds built one at a time without timing. The scripts are `experiments/common/trial54b.py`, and the outputs are in `runs/common54b/`.
+
+| | 41 | 9001 | 9022 |
+| --- | --- | --- | --- |
+| Places calqued, half-translated, kept | 88, 296, 463 | 46, 417, 456 | 63, 423, 556 |
+| Places with English in their Common name | 45.3% | 50.4% | 46.6% |
+| Calques by synonym, by qualifier | 15, 1 (18.2%) | 8, 0 (17.4%) | 14, 0 (22.2%) |
+| Most frequent non-head word in calques | green 18.2% | green 30.4% | west 23.8% |
+| Slots in `filter.rejected` | 20 | 30 | 25 |
+| One people's place redraw: other places; other slots | 0; none | 2; none | 1; none |
+
+- Every world passed the 151 tests, ruff, `check_region` and `check_lore`, with no flagged word.
+- Builds under `PYTHONHASHSEED` 1, 42, 12345 and random gave the generator's lore bytes.
+- A people's redraw now changes no famine, realm or Common slot outside its own places. The 1–2 other places are the allowed ripple of the uniqueness set.
+- *green* and the directions still lead calques, because they translate the native names' own meanings. As fallbacks they were used once.
+
+*Where lore still stores rendered text,* as a next step:
+
+- a ruler's `value` joins its name and epithet;
+- calque and house values are their English words joined, though `words` holds the structure.
+
+Native names, `formed_as` and deity cognates are each a name's own entry in the map.
+
 ## Questions for the creator
 
 Answered: the creator accepted each recommended answer, with the bad-word addition to answers 8 and 9 ([decided](#decided-by-the-creator)).
