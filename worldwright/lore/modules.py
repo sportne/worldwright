@@ -6,12 +6,17 @@ from the recorded events: true, false, or unsupported where the history cannot s
 """
 
 from collections import Counter, defaultdict
+from itertools import pairwise
 
 from . import names
+from .language import people_at
 from .sift import (
     BLOW_YEARS,
+    CONQUERED,
     DEPOSIT_KM,
+    HOUSE_REIGNS,
     LIVING_MEMORY,
+    LONG_REIGN,
     NEAR_KM,
     TOLD_IN,
     World,
@@ -20,13 +25,16 @@ from .sift import (
     situations,
 )
 
-LIBRARY = {"name": "worldwright-lore", "version": "3"}
+LIBRARY = {"name": "worldwright-lore", "version": "4"}
 SETTINGS = {"supernatural": "none", "told_in": TOLD_IN, "living_memory_years": LIVING_MEMORY}
 PROVIDERS = {
     "name": names.PROVIDER,
     "place_name": names.PROVIDER,
     "people_name": names.PROVIDER,
     "famine_name": "epithets-v3",
+    "ruler_name": f"{names.PROVIDER}+reign-epithets-v1",
+    "house_name": names.PROVIDER,
+    "realm_name": names.PROVIDER,
 }
 HOARD_KM, HOARD_STORES = 15, 0.3
 FEATURE_NAMES = [
@@ -46,6 +54,15 @@ GENERIC_NAMES = [
     "the Hungry Years",
 ]
 ORDINALS = ["Second", "Third", "Fourth", "Fifth", "Sixth"]
+# A ruler's epithet: the rarest on its world of those its reign earned, ties in this order.
+EPITHETS = ["the Conqueror", "the Liberator", "the Restorer", "the Long", "the Last"]
+# A place has had rulers since its founding if its first reign began within this many years.
+SINCE_FOUNDING = 30
+# Roles that refer to a recorded reign, and to a realm by its capital.
+RULER_ROLES = ("rulers", "founder", "reigning", "conqueror_ruler", "conquered_ruler")
+RULER_ROLES += ("liberator", "last", "dead", "heir")
+REALM_ROLES = ("seat", "conqueror", "conquered", "rebel", "overlord", "realm")
+REALM_ROLES += ("place",)
 
 
 class Lore:
@@ -742,6 +759,426 @@ def name_famines(lore, kept, place_names):
         s["name"] = slot
 
 
+# Royal houses
+
+
+def unbroken(w, seat):
+    """Whether every reign at seat followed the last at once, of one house."""
+    reigns = w.reigns_at[seat]
+    return all(a["house"] == b["house"] and a["end"] == b["start"] for a, b in pairwise(reigns))
+
+
+def house_claims(lore, s):
+    """The seat of a reigning house claims one unbroken line, rulers since its founding, and
+    that it was never conquered."""
+    w, r = lore.w, s["roles"]
+    seat, speaker = r["seat"], {"place": r["seat"]}
+    first = w.reigns_at[seat][0]["start"]
+    lore.claim(
+        speaker,
+        s["id"],
+        [],
+        {"predicate": "unbroken_line", "place": seat, "house": r["house"], "since": first},
+        "true" if unbroken(w, seat) else "false",
+        first,
+    )
+    founded = w.sites[seat]["founded"]
+    lore.claim(
+        speaker,
+        s["id"],
+        [],
+        {"predicate": "ruled_since", "place": seat, "year": founded},
+        "true" if first - founded <= SINCE_FOUNDING else "false",
+        founded,
+    )
+    taken = w.takings(seat)
+    lore.claim(
+        speaker,
+        s["id"],
+        [e["id"] for _, e in taken],
+        {"predicate": "never_conquered", "place": seat},
+        "false" if taken else "true",
+        s["year"],
+    )
+
+
+def kept_in_list(w, s):
+    """A king list keeps the founder, every reign begun in a crisis and those within living
+    memory, and forgets the rest."""
+    reigns = [w.reigns[i] for i in s["roles"]["rulers"]]
+    keep = [
+        r["id"]
+        for k, r in enumerate(reigns)
+        if k == 0 or r["began"] == "contested" or (r["end"] or TOLD_IN) >= TOLD_IN - LIVING_MEMORY
+    ]
+    return keep, len(reigns) - len(keep)
+
+
+def m_king_list(lore, s):
+    r = s["roles"]
+    keep, forgotten = kept_in_list(lore.w, s)
+    lore.custom(
+        "king_list",
+        s["id"],
+        "king_list",
+        place=r["seat"],
+        house=r["house"],
+        rulers=keep,
+        forgotten=forgotten,
+    )
+
+
+def m_barrows(lore, s):
+    r = s["roles"]
+    lore.entity("royal_barrows", s["id"], "royal_barrows", place=r["seat"], house=r["house"])
+
+
+def oldest_house(w):
+    """The house reigning in 1500 whose founder began first."""
+    reigning = [rs for rs in w.house_reigns.values() if rs[-1]["end"] is None]
+    if not reigning:
+        return None
+    return min(reigning, key=lambda rs: (rs[0]["start"], w.reign_order[rs[0]["id"]]))[0]["house"]
+
+
+def m_inauguration(lore, s):
+    r = s["roles"]
+    lore.entity(
+        "inauguration_stone", s["id"], "inauguration_stone", place=r["seat"], house=r["house"]
+    )
+
+
+def m_founders_tomb(lore, s):
+    r = s["roles"]
+    lore.entity(
+        "founders_tomb",
+        s["id"],
+        "founders_tomb",
+        place=r["seat"],
+        house=r["house"],
+        ruler=r["founder"],
+    )
+
+
+# Conquests
+
+
+def divided(w, place, year):
+    """Whether place's polity suffered a succession crisis or lost a rebellion in year."""
+    return any(e["type"] == "succession_crisis" for e in w.at_year[(year, place)]) or any(
+        e["type"] == "rebellion" and e["details"]["polity"] == place and e["details"]["succeeded"]
+        for e in w.events
+        if e["year"] == year
+    )
+
+
+def conquest_claims(lore, s):
+    """The conqueror says the land was once its own; the conquered that it fell while divided."""
+    w, r, year = lore.w, s["roles"], s["year"]
+    i, j = r["conqueror"], r["conquered"]
+    victors = lore.speaker(i, w.last_people(i), r["conqueror_people"])
+    if victors is not None:
+        ours = any(w.polity(j, y) == i for y in w.years if y < year)
+        lore.claim(
+            victors,
+            s["id"],
+            s["events"],
+            {"predicate": "land_was_ours", "place": i, "conquered": j, "year": year},
+            "true" if ours else "false",
+            year,
+        )
+    fallen = lore.speaker(j, w.last_people(j), r["conquered_people"])
+    if fallen is not None:
+        lore.claim(
+            fallen,
+            s["id"],
+            s["events"],
+            {"predicate": "fell_while_divided", "place": j, "conqueror": i, "year": year},
+            "true" if divided(w, j, year) else "false",
+            year,
+        )
+
+
+def m_chapel(lore, s):
+    r = s["roles"]
+    lore.entity(
+        "victory_chapel",
+        s["id"],
+        "victory_chapel",
+        place=r["battle"],
+        victor=r["conqueror"],
+        about=s["events"],
+    )
+
+
+def m_cairn_of_fallen(lore, s):
+    r = s["roles"]
+    lore.entity(
+        "fallen_cairn", s["id"], "cairn_of_the_fallen", place=r["battle"], about=s["events"]
+    )
+
+
+def m_tribute_stone(lore, s):
+    r = s["roles"]
+    lore.entity(
+        "tribute_stone",
+        s["id"],
+        "tribute_stone",
+        place=r["conquered"],
+        overlord=r["conqueror"],
+        about=s["events"],
+    )
+
+
+# Liberations
+
+
+def liberation_claims(lore, s):
+    """The rebel says its old line was restored when it threw off its lord."""
+    w, r = lore.w, s["roles"]
+    rebels = lore.speaker(r["rebel"], w.last_people(r["rebel"]), r["rebel_people"])
+    if rebels is not None:
+        lore.claim(
+            rebels,
+            s["id"],
+            s["events"],
+            {
+                "predicate": "restored_line",
+                "place": r["rebel"],
+                "overlord": r["overlord"],
+                "year": s["year"],
+            },
+            "true" if s["restored"] else "false",
+            s["year"],
+        )
+
+
+def m_liberation_day(lore, s):
+    r = s["roles"]
+    lore.custom(
+        "liberation_day",
+        s["id"],
+        "liberation_day",
+        place=r["rebel"],
+        ruler=r["liberator"],
+        about=s["events"],
+        year=s["year"],
+    )
+
+
+def m_oath_of_free(lore, s):
+    r = s["roles"]
+    lore.custom(
+        "oath_of_the_free",
+        s["id"],
+        "oath_of_the_free",
+        place=r["rebel"],
+        overlord=r["overlord"],
+        about=s["events"],
+    )
+
+
+def m_broken_yoke(lore, s):
+    r = s["roles"]
+    lore.entity(
+        "broken_yoke",
+        s["id"],
+        "broken_yoke",
+        place=r["rebel"],
+        overlord=r["overlord"],
+        about=s["events"],
+    )
+
+
+# Fallen seats
+
+
+def m_empty_hall(lore, s):
+    lore.entity("empty_hall", s["id"], "empty_hall", place=s["roles"]["place"])
+
+
+def m_kept_crown(lore, s):
+    r = s["roles"]
+    lore.custom("kept_crown", s["id"], "kept_crown", place=r["place"], ruler=r["last"])
+
+
+def m_fallen_barrows(lore, s):
+    r = s["roles"]
+    house = lore.w.reigns[r["last"]]["house"]
+    lore.entity("royal_barrows", s["id"], "royal_barrows", place=r["place"], house=house)
+
+
+def great_house(w, s):
+    return len(w.house_reigns[w.reigns[s["roles"]["last"]]["house"]]) >= HOUSE_REIGNS
+
+
+# Broken realms
+
+
+def m_partition_stone(lore, s):
+    r = s["roles"]
+    lore.entity(
+        "partition_stone",
+        s["id"],
+        "partition_stone",
+        place=r["realm"],
+        breakaways=r["breakaways"],
+        about=s["events"],
+    )
+
+
+def cadets(w, s):
+    """Living breakaways of a broken realm that started a cadet house."""
+    return [
+        p
+        for p in s["roles"]["breakaways"]
+        if w.alive(p) and any(r["start_event"] == s["events"][0] for r in w.reigns_at[p])
+    ]
+
+
+def m_cadet_oath(lore, s):
+    r = s["roles"]
+    lore.custom(
+        "cadet_oath",
+        s["id"],
+        "cadet_oath",
+        places=cadets(lore.w, s),
+        realm=r["realm"],
+        about=s["events"],
+    )
+
+
+def m_sundering(lore, s):
+    r = s["roles"]
+    lore.custom(
+        "sundering_lament",
+        s["id"],
+        "sundering_lament",
+        place=r["realm"],
+        ruler=r["dead"],
+        about=s["events"],
+    )
+
+
+# Names for rulers, houses and realms
+
+
+def epithet_features(w):
+    """The epithets each reign earned: a conquest of CONQUERED places, a throne won by
+    rebellion, a restored line, a reign of LONG_REIGN years, or the last of a house that lost
+    its seat."""
+    out = defaultdict(list)
+    for e in w.events:
+        d = e["details"]
+        if (
+            e["type"] == "war"
+            and d["annexed"]
+            and w.places_of(e["site"], e["year"] - 10) >= CONQUERED
+        ):
+            rid = w.ruler_at(d["attacker"], e["year"])
+            if rid is not None and "the Conqueror" not in out[rid]:
+                out[rid].append("the Conqueror")
+    for rid, r in w.reigns.items():
+        if r["began"] == "rebellion":
+            out[rid].append("the Liberator")
+            if w.houses[r["house"]]["founder"] != rid:
+                out[rid].append("the Restorer")
+        if (r["end"] or TOLD_IN) - r["start"] >= LONG_REIGN:
+            out[rid].append("the Long")
+        if r["ended"] in ("conquered", "submitted", "fell") and w.house_reigns[r["house"]][-1] is r:
+            out[rid].append("the Last")
+    return out
+
+
+def name_rulers(lore, found):
+    """Name every reign, house and realm the lore refers to. A ruler is named in the language
+    of its capital's people as it stood when the reign began, with the epithet its reign earned
+    that is rarest on its world; a house as the plural of an emblem in its seat's language when
+    it was founded, aged since; a realm from a root and the place affix, as the lore is told."""
+    w, generation = lore.w, lore.generation
+    rulers, houses, realms = set(), set(), set()
+    for s in found:
+        for key, value in s["roles"].items():
+            if key in RULER_ROLES and value is not None:
+                rulers.update(value if isinstance(value, list) else [value])
+            elif key == "house":
+                houses.add(value)
+            elif key in REALM_ROLES and s["kind"] in POLITICAL:
+                realms.add(value)
+    houses |= {w.reigns[rid]["house"] for rid in rulers}
+    features = epithet_features(w)
+    counts = Counter(f for fs in features.values() for f in fs)
+    for rid in sorted(rulers, key=w.reign_order.get):
+        r = w.reigns[rid]
+        people = people_at(w, r["polity"], r["start"])
+        slot = f"slot:{rid}:name"
+        name, meaning = lore.names.person(people, slot, generation, r["start"])
+        ranked = sorted(features[rid], key=lambda f: (counts[f], EPITHETS.index(f)))
+        epithet = ranked[0] if ranked else None
+        lore.slots[slot] = {
+            "kind": "ruler_name",
+            "provider": PROVIDERS["ruler_name"],
+            "ruler": rid,
+            "people": people,
+            "generation": generation,
+            "value": f"{name} {epithet}" if epithet else name,
+            "meaning": meaning,
+            "epithet": epithet,
+            "features": ranked,
+        }
+    taken = set()
+    houses = sorted(houses, key=lambda h: w.reign_order[w.houses[h]["founder"]])
+    for hid in houses:
+        h = w.houses[hid]
+        founded = w.reigns[h["founder"]]["start"]
+        people = people_at(w, h["seat"], founded)
+        slot = f"slot:{hid}:name"
+        value, formed, meaning = lore.names.draw(
+            people,
+            lambda lang, rng, long, y=founded: names.house_name(lang, rng, y, long),
+            slot,
+            generation,
+            names.PLACE_LENGTH,
+            taken,
+            lore.names.tongues.of(people).changes_between(founded, TOLD_IN),
+        )
+        taken.add(value.lower())
+        lore.slots[slot] = {
+            "kind": "house_name",
+            "provider": PROVIDERS["house_name"],
+            "house": hid,
+            "people": people,
+            "generation": generation,
+            "value": value,
+            "meaning": meaning,
+            "formed_in": founded,
+            "formed_as": formed,
+        }
+    taken = {s["value"].lower() for s in lore.slots.values() if s["kind"] == "place_name"}
+    for capital in sorted(realms):
+        people = people_at(w, capital, TOLD_IN)
+        slot = f"slot:realm{capital}:name"
+        value, _, meaning = lore.names.draw(
+            people,
+            lambda lang, rng, long: names.realm_name(lang, rng, TOLD_IN, long),
+            slot,
+            generation,
+            names.PLACE_LENGTH,
+            taken,
+        )
+        taken.add(value.lower())
+        lore.slots[slot] = {
+            "kind": "realm_name",
+            "provider": PROVIDERS["realm_name"],
+            "capital": capital,
+            "people": people,
+            "generation": generation,
+            "value": value,
+            "meaning": meaning,
+        }
+    return sorted(rulers, key=w.reign_order.get), houses, realms
+
+
 def always(w, s):
     return True
 
@@ -968,7 +1405,126 @@ MODULES = [
         None,
         None,
     ),
+    ("king_list", "royal_house", "memory", always, m_king_list, None, None),
+    (
+        "royal_barrows",
+        "royal_house",
+        "memory",
+        always,
+        m_barrows,
+        "royal_barrows",
+        place_of("seat"),
+    ),
+    (
+        "inauguration_stone",
+        "royal_house",
+        "memory",
+        lambda w, s: s["restored"] or s["roles"]["house"] == oldest_house(w),
+        m_inauguration,
+        "inauguration_stone",
+        place_of("seat"),
+    ),
+    (
+        "founders_tomb",
+        "royal_house",
+        "memory",
+        always,
+        m_founders_tomb,
+        "founders_tomb",
+        place_of("seat"),
+    ),
+    (
+        "victory_chapel",
+        "conquest",
+        "mark",
+        lambda w, s: s["kept"],
+        m_chapel,
+        "victory_chapel",
+        place_of("battle"),
+    ),
+    (
+        "cairn_of_the_fallen",
+        "conquest",
+        "mark",
+        always,
+        m_cairn_of_fallen,
+        "fallen_cairn",
+        place_of("battle"),
+    ),
+    (
+        "tribute_stone",
+        "conquest",
+        "mark",
+        lambda w, s: s["kept"],
+        m_tribute_stone,
+        "tribute_stone",
+        place_of("conquered"),
+    ),
+    (
+        "liberation_day",
+        "liberation",
+        "memory",
+        lambda w, s: w.alive(s["roles"]["rebel"]),
+        m_liberation_day,
+        None,
+        None,
+    ),
+    (
+        "oath_of_the_free",
+        "liberation",
+        "memory",
+        lambda w, s: w.alive(s["roles"]["rebel"]),
+        m_oath_of_free,
+        None,
+        None,
+    ),
+    (
+        "broken_yoke",
+        "liberation",
+        "memory",
+        always,
+        m_broken_yoke,
+        "broken_yoke",
+        place_of("rebel"),
+    ),
+    ("empty_hall", "fallen_seat", "memory", always, m_empty_hall, "empty_hall", place_of("place")),
+    ("kept_crown", "fallen_seat", "memory", always, m_kept_crown, None, None),
+    (
+        "fallen_barrows",
+        "fallen_seat",
+        "memory",
+        great_house,
+        m_fallen_barrows,
+        "royal_barrows",
+        place_of("place"),
+    ),
+    (
+        "partition_stone",
+        "broken_realm",
+        "memory",
+        always,
+        m_partition_stone,
+        "partition_stone",
+        place_of("realm"),
+    ),
+    (
+        "cadet_oath",
+        "broken_realm",
+        "memory",
+        lambda w, s: bool(cadets(w, s)),
+        m_cadet_oath,
+        None,
+        None,
+    ),
+    ("sundering_lament", "broken_realm", "memory", always, m_sundering, None, None),
 ]
+POLITICAL = ("royal_house", "conquest", "liberation", "fallen_seat", "broken_realm")
+CLAIMS_OF = {
+    "refuge_origin": raid_claims,
+    "royal_house": house_claims,
+    "conquest": conquest_claims,
+    "liberation": liberation_claims,
+}
 # Every lost village keeps its ruins, outside the competing groups.
 ALWAYS = {"ruins": {"situation": "lost_village", "group": "always"}}
 
@@ -1003,10 +1559,11 @@ def build(record, generation=0, layers=None):
                 lore.kinds_at.add((where(s), kind))
             apply(lore, s)
             lore.applied.append({"situation": s["id"], "module": mid, "group": group})
-        if s["kind"] == "refuge_origin":
-            raid_claims(lore, s)
+        if s["kind"] in CLAIMS_OF:
+            CLAIMS_OF[s["kind"]](lore, s)
     place_names = names.name_places_and_peoples(lore)
     name_famines(lore, [s for s in found if s["kind"] == "regional_famine"], place_names)
+    rulers, houses, realms = name_rulers(lore, found)
     identities = defaultdict(list)
     for s in found:
         if s["kind"] == "refuge_origin" and w.alive(s["roles"]["refuge"]):
@@ -1025,4 +1582,7 @@ def build(record, generation=0, layers=None):
         "claims": lore.claims,
         "slots": lore.slots,
         "languages": names.languages(lore),
+        "rulers": [w.reigns[rid] for rid in rulers],
+        "houses": [w.houses[hid] for hid in houses],
+        "realms": sorted(realms),
     }

@@ -140,6 +140,33 @@ def person_name(lang, rng, year, long=False):
     return lang.join([lang.word(m, year) for m in meaning]), meaning
 
 
+def house_name(lang, rng, year, long=False):
+    """A house's name: the plural of an emblem, as in the Wolves, or of a quality and an emblem
+    if long, and what each part means."""
+    thing = NAME_THINGS[int(rng.integers(len(NAME_THINGS)))]
+    words = [thing]
+    if long:
+        quality = NAME_QUALITIES[int(rng.integers(len(NAME_QUALITIES)))]
+        words = [m for part in lang.grammar.compound([quality], [thing]) for m in part]
+    stem = lang.join([lang.word(m, year) for m in words])
+    if stem is None:
+        return None, None
+    parts = lang.grammar.derive("plural", stem)
+    meaning = [m for p in parts for m in (["plural"] if isinstance(p, str) else words)]
+    return lang.join([lang.word(p, year) if isinstance(p, str) else p for p in parts]), meaning
+
+
+def realm_name(lang, rng, year, long=False):
+    """A realm's name: a root, or two if long, with the place affix; the root means nothing."""
+    roots = [root(lang, rng, year) for _ in range(2 if long else 1)]
+    stem = lang.join(roots) if long else roots[0]
+    if stem is None:
+        return None, None
+    parts = lang.grammar.derive("place", stem)
+    word = lang.join([lang.word(p, year) if isinstance(p, str) else p for p in parts])
+    return word, [p.lstrip("~") if isinstance(p, str) else None for p in parts]
+
+
 class Names:
     """Draws names that do not repeat, and remembers the figure names given."""
 
@@ -163,10 +190,11 @@ class Names:
                 return name, formed, meaning
         raise ValueError(f"no name left for {slot}")
 
-    def person(self, people, slot, generation):
+    def person(self, people, slot, generation, year=TOLD_IN):
+        """A figure's name in its people's language as it stood in year."""
         name, _, meaning = self.draw(
             people,
-            lambda lang, rng, long: person_name(lang, rng, TOLD_IN, long),
+            lambda lang, rng, long: person_name(lang, rng, year, long),
             slot,
             generation,
             PERSON_LENGTH,

@@ -154,6 +154,41 @@ class LoreFileTests(unittest.TestCase):
         self.assertNotEqual(mother, "place 0")
         self.assertIn(f"founded 10 from {mother},", lore.place_text(1))
 
+    def test_a_reigning_house_claims_its_line_and_the_checker_judges_it(self):
+        history = small_history()
+        spans = [(0, 10, "founded"), (10, 20, "heir"), (20, 1490, "heir"), (1490, 1500, "heir")]
+        spans.append((1500, None, "heir"))
+        reigns = [
+            {
+                "id": f"r{k + 1}",
+                "polity": 0,
+                "house": "h1",
+                "start": start,
+                "end": end,
+                "began": began,
+                "ended": None if end is None else "died",
+                "predecessor": f"r{k}" if k else None,
+                "start_event": None,
+                "end_event": None,
+            }
+            for k, (start, end, began) in enumerate(spans)
+        ]
+        history["rulers"] = {"reigns": reigns, "houses": [{"id": "h1", "seat": 0, "founder": "r1"}]}
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        self.assertEqual((lore.problems, check_lore(history, lore)), ([], []))
+        told = {
+            c["predicate"]: c["status"] for c in lore.data["claims"] if c["speaker"] == "place:0"
+        }
+        self.assertEqual(
+            told, {"unbroken_line": "true", "ruled_since": "true", "never_conquered": "true"}
+        )
+        self.assertEqual((len(lore.rulers), list(lore.houses)), (5, ["h1"]))
+        self.assertIn("realm", lore.places[0])
+        # A gap between two reigns breaks the line, and the checker catches the claim.
+        reigns[2]["end"] = 30
+        self.assertTrue(any("unbroken_line marked true" in f for f in check_lore(history, lore)))
+
     def test_the_same_history_gives_the_same_bytes(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             first = saved(small_history(), a).read_bytes()
