@@ -255,3 +255,26 @@ The creator chose salt option 1 and asked for it to be recorded as a follow-up, 
 - Island places that made salt: 61, 27 and 3, of which 34, 21 and 3 sold some elsewhere.
 
 **Reading.** Salt along existing links fixes what design 53 broke. Salt adds no contacts, epidemic deaths are back at the envelope's scale, and households stay well inside their band. The history is much smaller than in design 53, though larger than budgeted on two worlds. What remains is reach. Salt now goes one step, from a works to the places it already trades with or serves, so almost no place more than 30 km from a source receives any. This is the outcome option 1 expected, and it is the case for market towns that pass salt on, if the creator wants distant places supplied. The three envelope misses per world are small. The marginal-place expectation is too noisy to judge as written, as in design 53.
+
+## Design 53c: salt through market towns
+
+The creator approved salt option 2, salt carried through market towns, as a second follow-up, design 53c. Designs 53 and 53b stay as recorded. Design 53c keeps design 53b's rule that salt moves only along links that food, ore, fuel, metal or services already used in the same decade, and that no link is ever opened for it. The rule below and its numbers were set and committed before the rerun.
+
+**Market towns.** A market town is a place that holds the history's market role at the start of the decade: in each of the last three decades it bought 2.0 food or more from each of at least two suppliers (`roles` in `worldwright/history/core.py`). No new role or threshold is added. In 1500 on design 53b's regions, 91, 99 and 27 places on 9022, 9001 and 41 held it.
+
+**The rule.** Each decade, after food trade and service booking, as in design 53b:
+
+1. A place uses its own salt first.
+2. All other salt goes cheapest first, by the summed cost of the links it crosses. A path runs from a salt maker to a buyer in one to four legs. Every leg is a link already used that decade. Each stop between maker and buyer is a market town, so salt can pass through up to three market towns. A one-leg path is design 53b's direct sale.
+3. A market town that relays salt buys it from the previous stop and resells it along the next leg, with no markup. Its own salt need is a separate order.
+4. Each leg is hauled by the place that sends it, at the metal rate: link cost ÷ 110 work per unit, as in design 53. The maker also pays the salt's making work and fuel.
+5. A shipment is limited by:
+   - the buyer's remaining need;
+   - the maker's work and fuel;
+   - each relaying market town's work for its leg;
+   - the free capacity of each link, which salt shares with other goods.
+6. Every leg is recorded as a salt flow, and the relaying market town as importing and exporting salt.
+
+**Brine springs on 9022, before the rerun.** Each of the 13 springs has candidate sites within 7 km. Twelve had a living place of 10 or more households within reach, most with hundreds. But every one of those sites lies on steppe or savanna with no woodland in its tile, so it has no fuel. Boiling brine takes 0.6 fuel a unit, drawn from the maker's own wood, so these springs cannot be worked. This is an outcome of the frozen rule, not a bug, and design 53c does not change it. Two ways to change it are for the creator: let salt makers buy fuel along used links, as workshops do; or let brine evaporate in the sun where a solar pan would, as at hot, dry inland springs.
+
+**Expectations.** The six expectations of design 53 are judged the same way, against the same generator 15 envelope and the same budgets. Design 53b reached 0.6–1.7% of places more than 30 km from a source. Design 53c should raise that figure and should leave links per decade, epidemic deaths and households where design 53b left them. Whether it reaches half of those places is the open question.

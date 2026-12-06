@@ -307,6 +307,10 @@ Generation took 4–14% longer than generator 11, and history files kept their s
 
 *Learned:* carrying salt only where people already trade removes its effect on disease and keeps the history in the noise, but salt then travels a single step from its works. *Open:* the creator's call on market towns passing salt on, the separate step design 53 named, and on the marginal-place expectation, which is noisier than the change it asks for.
 
+**Salt through market towns (design 53c).** The creator approved market towns passing salt on, as a second follow-up. Salt still moves only along links that food, ore, fuel, metal or services used that decade. A market town is a place holding the existing market role, which means two or more food suppliers of 2.0 or more for three decades. Salt goes cheapest first, after a place's own salt, along paths of up to four legs over used links. Every stop between maker and buyer is a market town, and the market towns resell with no markup. Each leg is hauled by its sender at link cost ÷ 110 work a unit. This rule was set and committed before the rerun ([livelihoods](../livelihoods.md#design-53c-salt-through-market-towns)). The 9022 brine springs are never worked because every site within 7 km has no woodland and so no fuel to boil brine; that is the frozen rule's outcome, not a bug.
+
+RESULTS_53C
+
 ## Lore
 
 **First lore increment.** The model in the [modular lore notes](../modular-lore.md) was tried on the saved version 11 histories of the temperate and tropical climates on seeds 3170, 40411 and 71853 (design 41), with no supernatural, told in 1500. Authored patterns sifted four situations: refuge origins, feud chains of two or more raids, former mining villages, and declining towns that had reached 125 households. Twelve modules added up to two consequences each: entities such as a treaty stone, old workings, a carried hearthstone or a trail of flight; customs such as a flight day, an oath to marry within the hills, a blood price or an enmity; and figures with name slots. Each raid that drove a place out got a claim from the raiders and one from the refugees, marked true, false or unsupported from the events.
