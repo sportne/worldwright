@@ -740,7 +740,10 @@ def broken_realms(w):
                     "breakaways": d["broke_away"],
                     "people": w.people(p, year - 10),
                     "dead": next(r["id"] for r in w.reigns_at[p] if r["end_event"] == e["id"]),
-                    "heir": next(r["id"] for r in w.reigns_at[p] if r["start_event"] == e["id"]),
+                    # A crisis that left the capital alone crowned no heir there.
+                    "heir": next(
+                        (r["id"] for r in w.reigns_at[p] if r["start_event"] == e["id"]), None
+                    ),
                 },
                 "places": w.places_of(p, year - 10),
                 "salience": len(d["broke_away"]),

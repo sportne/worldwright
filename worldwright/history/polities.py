@@ -27,7 +27,9 @@ submits, when it falls, abandoned or seized, or at a census when the capital hea
 itself: it is diminished, and a new house begins if it heads subordinates again. An heir
 continues the house. A succession crisis in which some place breaks away makes the next reign
 contested; the house keeps the capital while each breakaway of two or more places starts a cadet
-house. A crisis in which nothing breaks away is an heir's succession. A successful rebel of two or more places starts a house, unless it was a
+house. A crisis that leaves the capital no other place crowns no one there. A crisis in which
+nothing breaks away is an heir's succession. A successful rebel of two or more places starts a
+house, unless it was a
 vassal seat, which keeps the house it had before it was taken: a restored line.
 """
 
@@ -390,7 +392,9 @@ class PolityHistory(DiseaseHistory):
             self.event("succession_crisis", p, polity_kind=kind, broke_away=left)
             crisis = self.last_event()
             self.unseat(p, "died", crisis)
-            self.crown(p, "contested" if left else "heir", house, crisis)
+            # A ruler left with no place but the capital never held a realm: the seat waits.
+            if len(self.members_of[p]) >= 2:
+                self.crown(p, "contested" if left else "heir", house, crisis)
             for s in left:
                 if self.pid.get(s) == s and len(self.members_of[s]) >= 2:
                     self.crown(s, "breakaway", event=crisis, cadet_of=house)

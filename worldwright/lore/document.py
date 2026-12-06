@@ -195,7 +195,7 @@ SITUATIONS = {
             "breakaways": "[place]",
             "people": "people?",
             "dead": "ruler",
-            "heir": "ruler",
+            "heir": "ruler?",
         },
         {"year": "int", "places": "int"},
         EV,

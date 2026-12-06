@@ -2,16 +2,20 @@
 
 A reign is r{k} by its position. Its predecessor is the reign before it at the same seat. A
 reign that began with an event takes that event's year as its start. A ruler who died ends in
-the year the next reign at the seat begins, and with the event it begins with. A reign that ended
-in an event ends that event's year. An heir's or a contested reign's house is its predecessor's;
+the year the next reign at the seat begins, and with the event it begins with, when that reign
+begins as the ruler dies. Any other reign that ended keeps the event it ended in, taking its
+year, or else its end. An heir's or a contested reign's house is its predecessor's;
 a restored line names its house; every other reign founds a house, h{n} in order, seated at its
-capital, and a breakaway's house is a cadet of the house that reigned where it broke away.
+capital, and a breakaway's house is a cadet of the house whose ruler died in the crisis.
 """
 
 
 def compact(reigns):
     """The saved form of full reign records."""
-    rows, seen = [], set()
+    rows, seen, after = [], set(), {}
+    for r in reigns:
+        if r["predecessor"]:
+            after[r["predecessor"]] = r
     for r in reigns:
         row = {"polity": r["polity"], "began": r["began"]}
         if r["start_event"]:
@@ -23,7 +27,9 @@ def compact(reigns):
         seen.add(r["house"])
         if r["ended"]:
             row["ended"] = r["ended"]
-            if r["ended"] != "died":
+            nxt = after.get(r["id"])
+            follows = nxt and (nxt["start"], nxt["start_event"]) == (r["end"], r["end_event"])
+            if r["ended"] != "died" or not follows:
                 row |= {"end_event": r["end_event"]} if r["end_event"] else {"end": r["end"]}
         rows.append(row)
     return {"reigns": rows}
@@ -50,9 +56,9 @@ def expand(rulers, events):
             "start_event": start_event,
             "end_event": row.get("end_event"),
         }
-        if before is not None and before["ended"] == "died":
+        if before is not None and before["ended"] == "died" and before["end"] is None:
             before |= {"end": reign["start"], "end_event": start_event}
-        if reign["ended"] not in (None, "died"):
+        if "end" in row or "end_event" in row:
             reign["end"] = year[reign["end_event"]] if reign["end_event"] else row["end"]
         if reign["house"] is None:
             if reign["began"] in ("heir", "contested"):
@@ -62,14 +68,14 @@ def expand(rulers, events):
                 houses.append({"id": reign["house"], "seat": p, "founder": rid})
         last[p] = k
         reigns.append(reign)
-    # A breakaway's house is a cadet of the house that reigned on at the crisis's place.
+    # A breakaway's house is a cadet of the house whose ruler died in the crisis.
     events_by_id = {e["id"]: e for e in events if e["type"] == "succession_crisis"}
-    began_with = {(r["polity"], r["start_event"]): r for r in reigns if r["start_event"]}
+    ended_in = {(r["polity"], r["end_event"]): r for r in reigns if r["end_event"]}
     for h in houses:
         founder = reigns[int(h["founder"][1:]) - 1]
         if founder["began"] == "breakaway":
             crisis = events_by_id[founder["start_event"]]
-            h["cadet_of"] = began_with[crisis["site"], crisis["id"]]["house"]
+            h["cadet_of"] = ended_in[crisis["site"], crisis["id"]]["house"]
     return {"reigns": reigns, "houses": houses}
 
 
