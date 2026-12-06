@@ -17,7 +17,7 @@ from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
 from .resources import settlement_fields
 from .rivers import ordinary_network
 
-GENERATOR = "worldwright-regional/14"
+GENERATOR = "worldwright-regional/15"
 WIDTH = 512
 CHANNEL_AREA = 128
 # Stages whose randomness can take its own seed, so an experiment can vary one while the
@@ -163,7 +163,7 @@ def _generate(seed, dest, stage_seeds=None):
             "metres_per_native_unit": metres_per_unit,
             "river_threshold_km2": CHANNEL_AREA,
             "water_preset": "ordinary-atlas-1km-v1",
-            "settlement_history": "Decadal settlement history, years 0-1500. history.json.gz holds censuses, trade routes, recorded events, funded departures and roads worn by traffic.",
+            "settlement_history": "Decadal settlement history, years 0-1500. history.json.gz holds censuses, trade routes, recorded events, funded departures, roads worn by traffic and the reigns and houses of rulers.",
             "lore": "lore.json.gz holds lore told in 1500 from the history: site identities, shared histories, located remnants, customs, figures and claims with their speakers and truth, and names for every place and people from a naming language per people, as schema worldwright-lore/1.",
             "drainage": "Ordinary runoff on terrain D8 catchments with nested natural lake storage and spill. Filled drainage layers describe potential flow to the exterior.",
             "relief": settings,

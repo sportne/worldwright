@@ -19,6 +19,15 @@ neighbour in stages, after Gavrilets, Anderson & Turchin (2010), with odds by po
 A neighbour SUBMIT_RATIO times weaker submits without battle. Battles kill people only at the
 place attacked and the attacker's places near it. Places of one polity do not raid
 each other. The trials behind these rules are summarised in docs/research/record.md.
+
+Rulers are recorded, never decided: nothing in the record changes an outcome or draws a number
+(docs/political-memory.md). A place's reign begins when it first heads a polity with
+subordinates, and a capital that loses them keeps its ruler, whom the death draw cannot reach
+until it regains one. A reign ends when its ruler dies by that draw, when the capital is
+conquered or submits, or when it falls, abandoned or seized. An heir continues the house, and
+in a succession crisis the house keeps the capital while each breakaway of two or more places
+starts a cadet house. A successful rebel of two or more places starts a house, unless it was a
+vassal seat, which keeps the house it had before it was taken: a restored line.
 """
 
 import math
@@ -53,6 +62,10 @@ class PolityHistory(DiseaseHistory):
         self.vassals = {}
         self.total, self.total0 = {}, {}
         self._polity_seen = 0
+        # Reigns and houses; each capital's open reign and last reign; the house a vassal seat
+        # kept from before it was taken.
+        self.reigns, self.houses = [], []
+        self.reign, self.last_reign, self.vassal_house = {}, {}, {}
         super().__init__(terrain)
 
     # Membership
@@ -101,6 +114,53 @@ class PolityHistory(DiseaseHistory):
 
     def may_raid(self, a, b):
         return self.pid.get(a) != self.pid.get(b)
+
+    # Rulers
+    def crown(self, p, began, house=None, event=None, cadet_of=None):
+        """A new reign at capital p, of house, or of a new house it founds."""
+        rid = f"r{len(self.reigns) + 1}"
+        if house is None:
+            house = f"h{len(self.houses) + 1}"
+            self.houses.append(
+                {"id": house, "seat": p, "founder": rid}
+                | ({"cadet_of": cadet_of} if cadet_of else {})
+            )
+        reign = {
+            "id": rid,
+            "polity": p,
+            "house": house,
+            "start": self.year,
+            "end": None,
+            "began": began,
+            "ended": None,
+            "predecessor": self.last_reign.get(p),
+            "start_event": event,
+            "end_event": None,
+        }
+        self.reigns.append(reign)
+        self.reign[p] = reign
+        self.last_reign[p] = rid
+        self.vassal_house.pop(p, None)
+        return reign
+
+    def unseat(self, p, how, event=None):
+        """End the open reign at p, if any, and return it."""
+        reign = self.reign.pop(p, None)
+        if reign is not None:
+            reign |= {"end": self.year, "ended": how, "end_event": event}
+        return reign
+
+    def taken(self, j, overlord, how, event):
+        """After a war or submission: if j no longer heads a polity its reign ends, and its house
+        lasts while j is a vassal seat."""
+        if self.pid.get(j) == j:
+            return
+        reign = self.unseat(j, how, event)
+        if reign is not None and j in self.vassals.get(overlord, ()):
+            self.vassal_house[j] = reign["house"]
+
+    def last_event(self):
+        return self.ledger[-1]["id"]
 
     # Structure
     def rebuild(self, p):
@@ -274,12 +334,14 @@ class PolityHistory(DiseaseHistory):
 
     def cleanup(self):
         """Abandoned places leave their polity; seized places start anew."""
-        changed = set()
+        changed = {}
         for e in self.ledger[self._polity_seen :]:
             if e["type"] in ("settlement_abandoned", "place_seized"):
-                changed.add(e["site"])
+                changed[e["site"]] = e["id"]
         self._polity_seen = len(self.ledger)
         for c in sorted(changed):
+            self.unseat(c, "fell", changed[c])
+            self.vassal_house.pop(c, None)
             self.leave(c)
             if self.live(c):
                 self.make(c, [c])
@@ -307,11 +369,16 @@ class PolityHistory(DiseaseHistory):
             kids = sorted(self.children.get(p, ()))
             if not kids:
                 continue
+            if p not in self.reign:
+                self.crown(p, "founded")
             kind = self.kind(p)
             draw = self.terrain.rng("polity", self.year, p, 0)
             if draw.random() >= RULER_DEATH:
                 continue
+            house = self.reign[p]["house"]
             if kind in ("kingdom", "empire") and draw.random() >= SUCCESSION_CRISIS:
+                self.unseat(p, "died")
+                self.crown(p, "heir", house)
                 continue
             left = []
             for s in kids:
@@ -319,6 +386,12 @@ class PolityHistory(DiseaseHistory):
                     self.split(s)
                     left.append(s)
             self.event("succession_crisis", p, polity_kind=kind, broke_away=left)
+            crisis = self.last_event()
+            self.unseat(p, "died", crisis)
+            self.crown(p, "contested", house, crisis)
+            for s in left:
+                if self.pid.get(s) == s and len(self.members_of[s]) >= 2:
+                    self.crown(s, "breakaway", event=crisis, cadet_of=house)
 
     def secessions(self):
         """Subordinates of each capital, judged on the decade's starting powers."""
@@ -335,6 +408,7 @@ class PolityHistory(DiseaseHistory):
                 master = draw.random() < pr
                 struck = set()
                 deaths = self.battle(p, s, DELTA * (1 - pr) if master else DELTA * pr, struck)
+                restored = self.vassal_house.get(s) if s in self.vassals.get(p, ()) else None
                 if not master:
                     self.split(s)
                 self.event(
@@ -345,6 +419,10 @@ class PolityHistory(DiseaseHistory):
                     deaths=deaths,
                     struck=sorted(struck),
                 )
+                if not master:
+                    self.vassal_house.pop(s, None)
+                    if self.pid.get(s) == s and len(self.members_of[s]) >= 2:
+                        self.crown(s, "rebellion", restored, self.last_event())
 
     def absorb(self, i, cells):
         """Polity i takes cells. The capital of a whole polity of 2+ places becomes a vassal seat."""
@@ -397,14 +475,16 @@ class PolityHistory(DiseaseHistory):
             if retained:
                 kind = "submission" if j in retained else "territorial_submission"
                 self.event(kind, j, overlord=i, places=len(retained))
+            self.taken(j, i, "submitted", self.last_event() if retained else None)
             for q in {i, *breakaways}:
                 self.totals(q)
             return
         target = max(
             (b for b in border if self.pid[b] == j), key=lambda b: (self.total.get(b, 0.0), -b)
         )
-        lost, last, stage, struck = 0.0, None, 0, set()
+        lost, last, stage, struck, fought = 0.0, None, 0, set(), []
         while True:
+            fought.append(target)
             if draw.random() >= (1 - p) * (1 - GAMMA) ** stage:
                 lost += self.battle(i, target, DELTA * (1 - p), struck)
                 last = target
@@ -431,7 +511,9 @@ class PolityHistory(DiseaseHistory):
             annexed=self.pid.get(j) == i,
             deaths=lost,
             struck=sorted(struck),
+            battles=fought,
         )
+        self.taken(j, i, "conquered", self.last_event())
         for q in changed:
             if q in self.members_of and self.pid.get(q) == q and self.live(q):
                 self.totals(q)
@@ -449,3 +531,11 @@ class PolityHistory(DiseaseHistory):
             for p in self.polities()
             if len(self.members_of[p]) >= 2
         ]
+        for row in snapshot["polities"]:
+            if row["capital"] not in self.reign:
+                self.crown(row["capital"], "founded")
+
+    def run(self):
+        record = super().run()
+        record["rulers"] = {"reigns": self.reigns, "houses": self.houses}
+        return record

@@ -10,6 +10,9 @@ from pathlib import Path
 import numpy as np
 from check_lore import check as check_lore_file
 
+from worldwright.history.core import RNG_CHANNELS
+from worldwright.history.polities import RULER_DEATH
+
 
 def check_ordinary(world, graph, layers):
     water, ocean, ids = layers["water"], layers["ocean"], layers["lake_id"]
@@ -192,6 +195,84 @@ def check_living(record, ocean):
     )
 
 
+BEGAN = {"founded", "heir", "contested", "breakaway", "rebellion"}
+# How a reign ended, and the event types that may end it (None: no event).
+ENDED = {
+    "died": {"succession_crisis", None},
+    "conquered": {"war"},
+    "submitted": {"submission", "territorial_submission", None},
+    "fell": {"settlement_abandoned", "place_seized"},
+    None: {None},
+}
+
+
+def check_rulers(record, seed):
+    """Check the reigns and houses of generator 15 against the events and censuses, and replay
+    every recorded death against the polity stream's draw. seed is the polity stream's seed."""
+    rulers = record["rulers"]
+    reigns, houses = rulers["reigns"], {h["id"]: h for h in rulers["houses"]}
+    events = {e["id"]: e for e in record["events"]}
+    by_id = {r["id"]: r for r in reigns}
+    assert [r["id"] for r in reigns] == [f"r{i + 1}" for i in range(len(reigns))]
+    assert list(houses) == [f"h{i + 1}" for i in range(len(houses))]
+    for h in houses.values():
+        first = by_id[h["founder"]]
+        assert first["house"] == h["id"] and first["polity"] == h["seat"]
+        assert "cadet_of" not in h or h["cadet_of"] in houses
+    at = {}
+    for r in reigns:
+        assert r["house"] in houses and r["began"] in BEGAN and r["ended"] in ENDED
+        assert (r["end"] is None) == (r["ended"] is None) and (r["end"] or 1500) >= r["start"]
+        ender = events.get(r["end_event"])
+        assert (None if ender is None else ender["type"]) in ENDED[r["ended"]]
+        assert ender is None or (ender["year"], ender["site"]) == (r["end"], r["polity"])
+        if r["began"] in ("heir", "contested"):
+            before = by_id[r["predecessor"]]
+            assert before["house"] == r["house"] and before["ended"] == "died"
+            assert before["end"] == r["start"] and before["polity"] == r["polity"]
+        if r["began"] == "rebellion":
+            e = events[r["start_event"]]
+            assert e["type"] == "rebellion" and e["details"]["succeeded"]
+            assert (e["year"], e["site"]) == (r["start"], r["polity"])
+        if r["began"] == "breakaway":
+            e = events[r["start_event"]]
+            assert e["type"] == "succession_crisis" and r["polity"] in e["details"]["broke_away"]
+        if r["ended"] == "died":
+            draw = np.random.default_rng(
+                np.random.SeedSequence([seed, RNG_CHANNELS["polity"], r["end"], r["polity"], 0])
+            )
+            assert draw.random() < RULER_DEATH, r["id"]
+        at.setdefault(r["polity"], []).append(r)
+    for chain in at.values():
+        for a, b in pairwise(chain):
+            assert a["end"] is not None and a["end"] <= b["start"], (a["id"], b["id"])
+    died = {(r["polity"], r["end"]): r for r in reigns if r["ended"] == "died"}
+    for e in record["events"]:
+        if e["type"] == "succession_crisis":
+            assert died[e["site"], e["year"]]["end_event"] == e["id"]
+        if e["type"] == "war":
+            assert e["details"]["battles"]
+    for snap in record["snapshots"]:
+        year = snap["year"]
+        for row in snap.get("polities", []):
+            ruling = [
+                r
+                for r in at.get(row["capital"], [])
+                if r["start"] <= year and (r["end"] is None or r["end"] > year)
+            ]
+            assert len(ruling) == 1, (year, row["capital"], ruling)
+    capitals = {
+        r["id"]
+        for r in record["snapshots"][-1]["sites"]
+        if not r["abandoned"] and r.get("polity") == r["id"]
+    }
+    assert all(r["polity"] in capitals for r in reigns if r["end"] is None)
+    print(
+        f"Seed {record['seed']} | {len(reigns)} reigns | {len(houses)} houses | "
+        f"{sum(r['end'] is None for r in reigns)} open in 1500"
+    )
+
+
 def check(region):
     world = json.loads((region / "world.json").read_text())
     if world["schema_version"] != 5:
@@ -199,7 +280,11 @@ def check(region):
     graph = json.loads((region / "rivers.json").read_text())
     with np.load(region / "layers.npz") as layers:
         with gzip.open(region / "history.json.gz", "rt", encoding="utf-8") as saved:
-            check_living(json.load(saved), layers["ocean"])
+            record = json.load(saved)
+        check_living(record, layers["ocean"])
+        # Generator 15 records rulers.
+        if "rulers" in record:
+            check_rulers(record, world.get("stage_seeds", {}).get("polity", world["seed"]))
         codes = layers["biome_id"]
         wet = layers["water"]
         climate = world["climate"]

@@ -697,6 +697,8 @@ class PolityTests(unittest.TestCase):
         history.people = {c: Settlement(c, 0, None, h, 0.0) for c, h in sizes.items()}
         history.parent, history.children, history.seats = {}, defaultdict(list), {}
         history.pid, history.members_of, history._majority, history.vassals = {}, {}, {}, {}
+        history.reigns, history.houses, history.reign = [], [], {}
+        history.last_reign, history.vassal_house = {}, {}
         history.identity = {c: np.eye(2)[(peoples or {}).get(c, 0)] for c in sizes}
         capital = next(iter(sizes))
         history.make(capital, list(sizes))
@@ -730,6 +732,35 @@ class PolityTests(unittest.TestCase):
             (history.role(50), history.parent[60], history.kind(0)), ("vassal", 50, "kingdom")
         )
 
+    def test_a_vassal_seat_that_throws_off_its_overlord_restores_its_house(self):
+        # Village 50 rules place 60 until village 0 takes them both, then rises in 510.
+        routes = {0: {50: 40.0}, 50: {0: 40.0, 60: 20.0}, 60: {50: 20.0}}
+        history, _ = self.history({50: 40, 60: 20, 0: 60}, routes)
+        history.ledger, history.year = [], 500
+        history.make(0, [0])
+        history.rebuild(50)
+        first = history.crown(50, "founded")
+        history.absorb(0, [50, 60])
+        history.members_of.pop(50)
+        history.settle(0)
+        history.taken(50, 0, "conquered", None)
+        self.assertEqual((first["ended"], history.vassal_house), ("conquered", {50: "h1"}))
+        history.year, history.total, history.total0 = 510, {}, {}
+        history.totals(0)
+        # The rising is attempted (0.0) and the overlord does not prevail (0.99).
+        draws = iter([0.0, 0.99])
+        with patch(
+            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: next(draws))
+        ):
+            history.secessions()
+        rising, reign = history.ledger[-1], history.reigns[-1]
+        self.assertTrue(rising["details"]["succeeded"])
+        self.assertEqual(
+            (reign["polity"], reign["house"], reign["began"], reign["predecessor"]),
+            (50, "h1", "rebellion", "r1"),
+        )
+        self.assertEqual((reign["start_event"], len(history.houses)), (rising["id"], 1))
+
     def test_a_much_weaker_neighbour_submits_without_battle(self):
         terrain = Grid({0: 20.0, 50: 20.0}, {0: {50: 20.0}, 50: {0: 20.0}})
         history = PolityHistory.__new__(PolityHistory)
@@ -740,6 +771,8 @@ class PolityTests(unittest.TestCase):
         }
         history.parent, history.children, history.seats = {}, defaultdict(list), {}
         history.pid, history.members_of, history._majority, history.vassals = {}, {}, {}, {}
+        history.reigns, history.houses, history.reign = [], [], {}
+        history.last_reign, history.vassal_house = {}, {}
         history.identity = {0: np.eye(2)[0], 50: np.eye(2)[1]}
         history.total, history.total0 = {}, {}
         for c in (0, 50):
