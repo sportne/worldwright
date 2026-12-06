@@ -743,12 +743,45 @@ def check_myths(record, lore, rows, major, alive, living):
         return None
 
     def lapsed(k, duty, born, year, hearth):
+        """How the people's own record shows the duty lapsed before year (design 52d), or None."""
         years = [y for y in sorted(rows[hearth]) if born <= y < year]
+        own = rows[hearth]
+        if duty == "keep_holy_place":
+            if k in holy and any(not keeps(k, holy[k], y) for y in years):
+                return "holy_unkept"
+            return None
         if duty == "keep_hearth":
-            return any(rows[hearth][y]["abandoned"] for y in years)
-        if duty == "take_no_lord":
-            return any(rows[hearth][y].get("polity", hearth) != hearth for y in years)
-        return k in holy and not keeps(k, holy[k], max(born, year - 10))
+            if any(own[y]["abandoned"] for y in years):
+                return "abandoned"
+            if any(
+                own[y]["households"] < max(own[x]["households"] for x in years if x <= y) / 2
+                for y in years
+            ):
+                return "dwindled"
+            for before, y in zip(years, years[1:], strict=False):
+                for p, by_year in rows.items():
+                    was, now = by_year.get(before), by_year.get(y)
+                    if was and now and not was["abandoned"] and now["abandoned"]:
+                        if major(p, before) == k:
+                            return "place_abandoned"
+            return None
+        if any(own[y].get("polity", hearth) != hearth for y in years):
+            return "hearth_ruled"
+        hy, hx = divmod(sites[hearth]["cell"], width)
+        found = None
+        for y in years:
+            for p, by_year in rows.items():
+                r = by_year.get(y)
+                if r is None or r["abandoned"] or major(p, y) != k:
+                    continue
+                capital = r.get("polity", p)
+                if capital == p or major(capital, y) == k:
+                    continue
+                py, px = divmod(sites[p]["cell"], width)
+                if np.hypot(py - hy, px - hx) <= HOMELAND_KM:
+                    return "homeland_ruled"
+                found = "place_ruled"
+        return found
 
     for c in lore.data["claims"]:
         if c["predicate"] not in MYTH_PREDICATES:
@@ -770,10 +803,15 @@ def check_myths(record, lore, rows, major, alive, living):
                 wants[c["id"]] = "true" if year is None else "false"
         elif year is not None and a["year"] == year:
             # Design 52b: told only where the record shows the duty lapsed.
-            if lapsed(k, a["duty"], born, year, hearth):
-                wants[c["id"]] = "unsupported"
-            else:
+            why = lapsed(k, a["duty"], born, year, hearth)
+            if why is None:
                 failures.append(f"{c['id']} blames a duty the record shows was kept")
+            elif a.get("lapse") != why:
+                failures.append(
+                    f"{c['id']} names lapse {a.get('lapse')}, but the record shows {why}"
+                )
+            else:
+                wants[c["id"]] = "unsupported"
     return failures, wants
 
 
