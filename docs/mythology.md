@@ -1,0 +1,218 @@
+# Mythology before year 0 · design proposal
+
+The creator's direction: "I do think we probably need some mythology that precedes the world start." The [modular lore notes](modular-lore.md) record the opposite decision: myth comes only from the history, as aged accounts of real events, in contrast with Dwarf Fortress, which generates a creation myth first. This note proposes how to revise that decision. It surveys prior work and measures what a saved world holds at year 0. It then proposes myths for each people in a new lore library, lists questions for the creator and freezes a first trial, design 52. Everything here is a proposal for review. No code has been written, and the samples below are observations of saved regions, not results of a myth generator.
+
+## The decision under revision
+
+*Recorded:* "Worldwright derives myth from a history already simulated, so geography and history never depend on lore" (prior-work row on Dwarf Fortress), and under supernatural none "Myths are aged accounts of real events" (euhemerism). That reasoning protected one invariant: lore never changes geography or a historical outcome.
+
+*Proposed revision:* myth has two sources, and neither steers the world.
+
+1. **A primordial frame.** At year 0 each founding people already holds a creation myth and an origin myth. They are built from what exists at year 0: the land around the people's founding site, read from `layers.npz`, and the founding itself, read from the history. Daughter peoples inherit their parent's myths and change them where they split off.
+2. **Aged accounts.** Real events, retold over centuries, drift towards origin time and heroes (Vansina), as already planned for [claims that age](backlog.md#lore-and-exploration). The primordial frame gives them somewhere to drift to.
+
+Myth comes before history *in the world's own time*, not in the generator's order. Lore is still built after the history is saved, from the saved files. A myth set at year 0 may read only what existed at year 0, a daughter's myth only what existed when the daughter split off, and the trial tests this by building myths from truncated histories (expectation 2). Geography and history stay byte-identical, and myth lives in the lore library. This keeps the invariant the old decision protected and drops only its conclusion that myth needs history as its sole source. The Dwarf Fortress contrast survives in a narrower form. Its planned myth generator builds a world's cosmology first and lets it shape the land. Here the land comes first, and the myth reads the world's first day.
+
+## Prior work
+
+Checked on 2026-12-06. "Secondary" marks a source known only from reviews, wikis or summaries. The Dwarf Fortress wiki refused automated fetches, so its facts come from search extracts of its pages.
+
+| Source | What it solves | What Worldwright can use | Still needs an experiment |
+| --- | --- | --- | --- |
+| Dwarf Fortress: deities, spheres and the myth generator ([GDC 2016 talk](https://gdcvault.com/play/1023372/Practices-in-Procedural), [Sphere](https://dwarffortresswiki.org/index.php/Sphere), [Religion](https://dwarffortresswiki.org/index.php/Religion), [Myth & Magic announcement](https://www.gamespress.com/A-new-major-update-to-celebrate-Dwarf-Fortress-20th-anniversary)); secondary | In the shipped game, world generation gives deities one or two spheres. They gain related spheres but never a precluded one: death goes with war and disease, never with healing. Civilizations pick deities by preferred spheres, and temples rise where a sect is large enough. Adams showed a prototype myth generator in 2016 that builds a creation story from modular text files, whose parts become the world: a cosmic egg's fragments become continents, a god's blood quickens a forest. Myth & Magic, announced for November 2026, derives magic from each world's cosmology. Neither ties deities to particular geography, and no per-civilization creation myth was found in a released version. | Spheres with friend and preclusion rules, for deity portfolios that are varied but coherent. The reverse of Adams's direction: myth names features that already exist instead of making them. | Whether spheres taken from a homeland's features give portfolios a reader finds coherent. |
+| Grinblat and Bucklew, sultan histories in Caves of Qud ([paper](https://pcgworkshop.com/archive/grinblat2017subverting.pdf), [GDC 2018](https://gamedeveloper.com/design/video-procedurally-generating-history-in-i-caves-of-qud-i-), [shrines](https://wiki.cavesofqud.com/wiki/Sultan_shrine)) | Five sultans, each with a birth region and a *domain*, such as ice, glass or stars, live events drawn without causal logic. A grammar writes each event as a gospel and invents its cause from the current state. Domains recur in nearly every gospel and tie a life together. Places a sultan visited become historic sites with relics, and shrines and cults show the gospels. Gospels in conflicting voices are listed as future work, not built. | A myth's spheres as a thread through its episodes. Meaning supplied after the event from existing state, which is how later lore reads disasters through a covenant. Myth bound to located sites. | None beyond the trial: our events are simulated, not drawn for the myth. |
+| Ultima Ratio Regum ([2016 paper](https://pcgworkshop.com/archive/johnson2016procedural.pdf), [religions, 2024](https://www.markrjohnsongames.com/2024/04/28/ultima-ratio-regum-0-11-update-16-finishing-religions/)) | Each world has religions of several guaranteed kinds, with ranks, prayers, a holy colour, statues and relics; altar details are secondary. Each culture keeps references drawn from the climate, terrain, plants and animals around its capital, which its names and speech use. | A people's imagery from its homeland's environment, as the paper's cultures take theirs from around the capital. Beliefs need material signs a reader can recognise, such as a holy place's form. | Whether homeland imagery keeps five myths on one world distinct. |
+| Azgaar's religions generator ([code](https://github.com/Azgaar/Fantasy-Map-Generator/blob/2f7c7742e2bb2058bb58a3535bc195c5acc32412/src/model/society/religions-generator.ts), MIT, read at 2f7c774) | Every culture gets a folk religion, shared by cultures of one ancestry. Organised religions start at large towns and spread by a weighted flood fill over biome, routes and water. Heresies split off and keep the parent's deity. Deity names join a culture's name base to a patterned epithet. Nothing is derived from terrain. | Precedent for a daughter keeping its parent's deity, and for folk belief following descent rather than spreading. Ideas only; no code copied. | None for now. Spread by conquest is a later increment. |
+| Witzel, *The Origins of the World's Mythologies* (2012); reviews by [Allen](https://test-anthro.web.ox.ac.uk/sites/default/files/anthro/documents/media/jaso6_1_2014_99_103.pdf) and [Thompson](https://scholarworks.iu.edu/journals/index.php/jfrr/article/view/38998); secondary | Classifies mythologies in a family tree. *Laurasian* myths share one storyline from creation through generations of gods, the slaying of a dragon, a flood and the start of local history to an end. *Gondwana* myths take the world for granted and tell where people came from. Reviewers object that universals, independent invention and diffusion compete with a common origin, that the scholarship is dated, and that Gondwana is defined by what it lacks. | A storyline as an ordered list of optional slots, and myths inherited along a tree. *The world always was* as a motif in its own right, without the value judgement. | Whether one slot order reads well for every people. |
+| Thompson, *Motif-Index of Folk-Literature* ([overview](https://en.wikipedia.org/wiki/Motif-Index_of_Folk-Literature), [Wikisource](https://en.wikisource.org/wiki/Motif-Index_of_Folk-Literature/Volume_1)) | Section A orders mythological motifs: the creator (A0–99), gods (A100–499), cosmogony and cosmology (A600–899), topographical features (A900–999), world calamities (A1000–1099), and human origins with the origin of tribes (A1200–1699). Wikisource marks it public domain in the United States only, for lack of renewal; elsewhere it may stay protected until about 2046. | A checklist for an original motif catalogue, cited by number range only. No text is copied. | Which ranges the first catalogue covers. |
+| Lévi-Strauss, "The Structural Study of Myth" (1955, [DOI](https://doi.org/10.2307/536768)); *The Way of the Masks*, [reviewed by Bloch](https://www.lrb.co.uk/v05/n08/maurice-bloch/pairs) | A myth is bundles of relations around oppositions it mediates. Between neighbouring peoples a myth or mask may look wholly different and yet be a systematic inversion: the Salish and Kwakiutl masks invert each other feature by feature. *Mythologiques* traces such transformations across the Americas (secondary). | Daughter myths as transformations of their parent's: roles swapped, values inverted, an episode recast on another feature. | Whether rule-driven transformations read as kin rather than as noise. |
+| Landscape in creation myths: [Tiamat and Abzu](https://en.wikipedia.org/wiki/Tiamat), [Benben](https://en.wikipedia.org/wiki/Benben), [sipapu](https://en.wikipedia.org/wiki/Sipapu), [songlines](https://en.wikipedia.org/wiki/Songline); secondary | In Mesopotamia salt sea and fresh groundwater mingle at the beginning, which has been linked to springs rising through the Gulf's salt water. Heliopolis tells of a mound rising from the primordial waters. Hopi emergence passes through the sipapu, placed in the Grand Canyon and copied in every kiva floor. Songlines are ancestral journeys sung as sequences of landmarks, usable as maps. | A cosmogony's first things from the homeland's own features, and an origin journey as a sequence of real landmarks. | Which features of our layers read as primordial. |
+| Malinowski, *Myth in Primitive Psychology* (1926, [text](https://rcin.org.pl/ifis//Content/31582/PDF/WA004_20187_U6900_Malinowski-Myth.pdf)); [Aztlán](https://en.wikipedia.org/wiki/Aztl%C3%A1n) | Myth is a charter for present practice. Trobriand subclans emerged from local holes, springs or stone heaps, which gives them title to the land. A subclan on land with no emergence myth of its own is covered by adjusted legends that "cover certain inconsistencies created by historical events". The Mexica journey from Chicomoztoc ends where an eagle on a cactus marks the lake. | Emergence at a real place as a claim to land, which the record can contradict for a daughter (`here_from_the_first`). A journey ending at a sign, with the sign a real feature. | Whether charter claims are both true and false often enough to matter. |
+| Geomythology ([overview](https://en.wikipedia.org/wiki/Geomythology), [Crater Lake](https://en.wikipedia.org/wiki/Crater_Lake), [Giant's Causeway](https://en.wikipedia.org/wiki/Giant%27s_Causeway), [Black Sea deluge](https://en.wikipedia.org/wiki/Black_Sea_deluge_hypothesis)); secondary | Vitaliano (1968) separates folk explanations of a landform from garbled memories of real events. Klamath accounts of a battle between Llao and Skell match the collapse of Mount Mazama. The Giant's Causeway is explained as a giant's broken road. A flood behind Noah's has been proposed for the Black Sea, and disputed. | Two hooks: a landform explained by an episode, which the first increment uses, and a remembered event turned into myth, which is the aged-claims source. | None for the first kind. The second waits for claims that age. |
+| Euhemerism and Vansina (in the [modular lore notes](modular-lore.md#prior-work)); [Hopi History Project](https://open.uapress.arizona.edu/read/footprints-of-hopi-history-hopihiniwtiput-kukveni-at/section/e8479187-5d48-4cef-85f8-e609f5d41d39) | Gods as remembered rulers. Oral tradition keeps a detailed recent past and an origin time, with a floating gap between them that moves forward with the generations. A Hopi study applying Vansina found none of its traditions in his timeless past. | The second source of myth, kept: events older than the gap fold into the origin time that the primordial myth supplies. | Fusion rules, with claims that age. |
+
+## What the current record offers
+
+*Observed* on seeds 9022 (arid), 9001 (tropical) and 41 (cold), generated at 9e1e01e (generator 15, library 4) with `python -m worldwright generate --seed N --output runs/mythology/N --no-open`. Histories and lore were byte-identical to design 51c's recorded hashes (history `fa05fca8…`, `a6aacf65…`, `78e89f35…`; lore `02cd14a7…`, `656b4365…`, `6c48be18…`). The throwaway scripts are in the untracked `experiments/mythology/` (`year0.py`, `covenants.py`, `daughters.py`) and their output in `runs/mythology/`. A homeland here means the land within 25 km of a founding site. One cell is 1 km.
+
+**Year 0.**
+
+- Each world has exactly five founding groups of 12 households, placed at year 0 by the `founders` draw at open sites with a lake or river nearby. The history records their sites (`geography.founders`, five `settlement_founded` events at year 0 with cause `founding cohort`) and a census in year 0. It records no homeland outside the region, no route and nothing before year 0. A people's origin before year 0 is therefore unsupported by definition, and its homeland is its founding site.
+- Every one of the 15 homelands has a lake and a river within 25 km, because founders require water. A water motif would fit every people and distinguish none.
+- Other features vary within a world. The sea is within 25 km of 3, 2 and 0 of the five homelands. The highest land within 25 km stands 310–1,672 m above the founding site on 9022, 182–1,283 m on 9001 and 188–1,251 m on 41. No homeland holds its region's highest point: those are at 2,548, 2,730 and 2,712 m, outside every homeland.
+- Climate shows at the founding sites. On the arid world two homelands are dry (moisture ratio 0.30 and 0.42, against 0.86–1.01), and no homeland is desert: land is savanna, steppe and grassland. On the tropical world three are rainforest with moisture 2.4–2.9, and one is dry steppe at 0.68. On the cold world annual means are −3.0, 3.7, 5.8, 8.1 and 9.2 °C, and the coldest homeland is taiga with sparse alpine ground nearby. `layers.npz` holds annual values only, so winter must be inferred from the annual mean.
+- The first recorded journey is the first daughter villages, 7–23 km from the founding site, mostly in years 80–260. On 41, people 1 stayed a single village until 810. These belong to the history and its founding-lineage lore, not to myth.
+
+**Peoples.**
+
+- 33, 47 and 11 peoples in all: the five founding peoples and 28, 42 and 6 refuge peoples. The `peoples` table gives each refuge people its parent (`people_fled`), the place it fled and its year, 700–1490. All but two are daughters of a founding people; the two are granddaughters, on 9001.
+- Refuges lie 21–171 km from the parent's homeland, a median of 62–75 km, so a parent's sacred places almost never lie in a daughter's homeland. Feature types change across the split. On 9001, 15 of 42 refuges lost the parent's sea and 23 gained high ground, since refuges sit on marginal ground. On 9022, 10 of 28 lost the parent's high relief and 8 gained a sea.
+- Few daughters survive. Peoples living in 1500 number 8, 8 and 5: all 15 founding peoples, and 3, 3 and 0 refuge peoples. One founding people on 9022 had 19 daughter peoples, of which one still lives.
+
+**What a covenant could be judged against.** All 15 founding peoples live in 1500 and 14 still hold their founding site. Candidate promises, judged by 1500 for each founding people:
+
+| Promise | 9022 | 9001 | 41 | Kept, all 15 |
+| --- | --- | --- | --- | --- |
+| The founding site never in another's polity at a census | 2 of 5 kept | 1 of 5 | 3 of 5 | 6 |
+| No deaths from hunger within 25 km of it | 3 of 5 | 0 of 5 | 0 of 5 | 3 |
+| The founding site spared in the great plague's decade | 5 of 5 | 0 of 5 | 1 of 5 | 6 |
+| The founding site never abandoned | 5 of 5 | 5 of 5 | 4 of 5 | 14 |
+| The founding site never raided | 5 of 5 | 5 of 5 | 4 of 5 | 14 |
+
+Only the first is both kept and broken on every world. The great plague of 630 on the arid world reached none of its founding sites, and on the other two it reached nearly all.
+
+**What later lore could read through a myth.** Library 4 already sifts the events a myth would interpret: great dyings (3, 12 and 12 per world), regional famines (4, 5, 2), conquests and liberations (12 each), refuge origins (29, 43, 6) and royal houses (12). It places holy entities whose power is belief: royal barrows, founders' tombs, inauguration stones, victory chapels and cairns of the fallen, 19, 18 and 22 per world. The lore files are 127, 125 and 102 KB compressed, with 71, 95 and 32 figures.
+
+**What is missing.** Nothing in the record is a belief, a deity or a named landform. Lakes and rivers have ids in the saved files, peaks have none, and nothing has a name. The vocabulary of each language has *god*, *spirit*, *oath*, *song*, *gift* and the sky, earth and life words a myth needs, and a figure-name pattern (`names.person_name`) that joins meaningful words in a given year.
+
+## Proposal
+
+Record nothing new in the history. Library 5 adds a `myths` section to the lore file, deities as figures and sacred places as entities, and three claim predicates. Generator 15 stays as it is.
+
+### What a myth is
+
+A myth belongs to one people and is a short ordered list of episodes. Each episode applies one motif from an authored catalogue, binds roles to deity figures, and may be anchored at a real cell. Episodes follow a fixed order after Witzel's Laurasian storyline, with any part allowed to be absent:
+
+1. **Beginning** (a creation myth only). How the world came to be: raised from the waters, fetched up from the bottom of a lake by a diving animal, made from the body of a first being, parted from a joined sky and earth, thawed from ice, baked from mud by the sun, or grown from a first tree. One more motif, *the world always was*, gives a Gondwana-type myth with no creation at all.
+2. **Shaping.** Why the homeland's land is as it is, one episode per salient feature: the peak where a god stood or the pillar holding up the sky, the river as a god's path or tears, the lake as a footprint or an eye, the sea as salt of mourning, the marsh as unfinished land, dry ground as the scar of a quarrel. These are aetiological legends, like the giant's road told of the Giant's Causeway.
+3. **People.** Where the people came from: shaped from clay, born from a tree, risen from the lake or river, climbed out of the ground on the mountain, come down from the sky, or descended from an animal ancestor chosen from the homeland's life (deer, bear, wolf, fish, horse, cattle).
+4. **Journey** (the origin myth). Either autochthony, in which the people were always at the founding site, or an arrival from beyond the region along a real path that ends there, with a sign that marked the place, as the Mexica's eagle marked theirs. A daughter's journey is its recorded flight.
+5. **Gift.** What the gods gave the people to live on: fish, herds or grain, after the founding site's fields, water and grazing in the layers.
+6. **Covenant.** A promise and a duty, such as "no stranger will rule the first hearth while its fire is kept". The promise is judged at the end of the history. The duty is what the people blames when the promise fails.
+
+Motifs are authored in the repository as data, in original wording. Thompson's motif index serves as a checklist of what a catalogue should cover, cited by number range only. The first catalogue needs about 30 motifs.
+
+### Building a founding people's myths
+
+The builder reads only year-0 facts: the five founding sites, the layers, the year-0 census and the five founding events.
+
+1. **Homeland facts.** For each founding site: sea, lake and river within 25 km, the highest land and its relief, temperature, moisture, biome shares (forest, grass, marsh, alpine, desert) and the nearest region edge.
+2. **Salience by rarity.** Each fact is ranked by how few of the world's five homelands share it, ties in a fixed order. This is the rule that names famines and picks ruler epithets. Every homeland has a lake and a river, so water ranks last, and the arid world's two dry homelands rank dryness first. The highest-ranked facts choose the shaping episodes and weight the beginning and people motifs.
+3. **Eligibility.** Each motif declares requirements, as modules do. A sea motif needs the sea within 25 km or on the journey, ice needs an annual mean below 6 °C or alpine ground, sun-baked mud needs moisture below 0.5, and a first tree needs forest. A seeded draw picks among eligible motifs, weighted by salience.
+4. **Anchors.** An anchored episode binds a cell where its requirement holds: the highest land within 25 km for a peak, the nearest lake cell, the river cell with the largest drainage within 25 km, the shore. An arrival from beyond follows the least-cost path from the region edge or the sea to the founding site, using the travel costs in `worldwright/travel.py`. Each feature it crosses can anchor a resting place.
+5. **Deities.** Each myth names three to five deities, each with one or two spheres taken from its episodes: sky, earth, water, sea, sun, storm, fire, a peak, the forest, death or hunger. Spheres follow friend and preclusion rules after Dwarf Fortress's, so death may go with hunger but never with a gift of plenty. A myth with no beginning may have only ancestors and spirits of place.
+
+### Deities and sacred places
+
+- **Deities are figures** in the existing `figures` table, with role `deity`, their people, their spheres and a name slot. They are the first figures with no historical record behind them, apart from modules' invented founders. They are cited as `figure:fN`, so claims and entities can refer to them.
+- **Sacred places are entities** with a cell, a kind (`creation_peak`, `first_water`, `emergence_place`, `landing`, `resting_stone`, `sign_place`), the episode they anchor and the deity they belong to. They are marked `holy` like library 4's barrows and chapels, and with supernatural none their power is belief. Each myth gives one to three, so a world gains about 15 at its founding homelands, plus those its daughters re-anchor.
+- **Kept or forgotten.** A sacred place is *kept* if a living place of its people lies within 10 km of it in 1500. Otherwise it is *forgotten*: a holy hill with no keeper, a find for an explorer, like library 4's ruins. Several peoples can hold one cell sacred, which gives a later increment contested holy ground.
+- **Library 4's holy places.** A later increment may dedicate each barrow, tomb, stone or chapel to a deity of the people at its place. The links go in the myth section, not in library 4's records, so the existing entities stay unchanged.
+
+### Names
+
+Names come from provider `tongues-v2`, drawn after every name library 4 draws, so no existing name changes.
+
+- A deity's name is formed in its people's language at year 0, or in the year a daughter coins a new deity, by the figure-name pattern restricted to words of its spheres: sky with father, earth with mother, storm with the person affix, a peak's word with old. Its meaning is recorded, as for every figure.
+- The name then ages with the language, as a place name does, and keeps its year-0 form as its old name. After 1,500 years a name that once read "sky father" is worn and opaque. That is what happened to the names descended from the reconstructed sky-father deity of Indo-European.
+- A daughter inherits each deity it keeps with the name as its parent spoke it in the split year. The daughter's own sound changes then apply, so related peoples have cognate gods by construction. Unrelated peoples' deity names never repeat within a world. Cognates are exempt from the rule that figure names do not repeat.
+- A sacred place is named by its feature's word and its deity's name in the language of the year it was hallowed. Peaks, lakes and rivers thus gain their first names. Myth names some of the landmarks that [place-lore](backlog.md#lore-and-exploration) needs, but not all of them.
+
+### Daughter peoples
+
+A daughter's myths are its parent's myths as they stood in its birth year, changed by dated transformations, as a daughter language is its parent's words after dated sound changes. Lévi-Strauss observed that a myth transforms where it crosses a boundary, and the boundaries here are measured: on 9001, 15 of 42 refuges lost the parent's sea and 23 gained high ground. The transformations apply by rule, from the refuge's land and the recorded flight, with a seeded choice where several fit:
+
+- **Re-anchor.** An anchored episode moves to a like feature in the refuge's homeland, so the creation peak becomes the refuge's hill. If the refuge has no like feature, the episode is dropped, or recast on a feature it does have.
+- **Add the flight.** The daughter's origin myth gains its recorded flight as its journey: the raid that drove it out, the place it fled and the refuge, from the `refuge_origin` situation. This is the one journey in the myths that the record can judge.
+- **Promote or demote.** The deity whose sphere matches the refuge's most salient fact becomes chief. A deity whose sphere has no anchor there fades to a spirit.
+- **Invert**, where the history supports it: if the daughter fled a raid by its own parent people, the parent's chief deity may be recast as the one who cast them out.
+
+Each change is dated to the daughter's birth year and refers to the parent myth. A granddaughter applies the same rules again. Myths do not otherwise change within a people in this proposal. Change over time waits for claims that age.
+
+### Reading later events through myth
+
+Later lore interprets events through the myths of the people telling them, told in 1500 like every claim:
+
+- **A covenant kept or broken.** The people claims its covenant held (`covenant_kept`), judged from the record over the whole history. The promises are those measured above. The covenant is drawn at year 0 without looking ahead: the builder must not choose a covenant because it will hold.
+- **Disaster as punishment.** When a great dying, regional famine or conquest breaks a living people's covenant, the people says it came because the duty lapsed (`punished_for`). The premise, that the duty had lapsed before the disaster, is judged from the record. Duties are "keep the first hearth inhabited", "take no lord" (the founding site under no other polity) and "keep the holy place" (a place of the people within 10 km of it). With supernatural none, the claim is *false* if its premise is false and *unsupported* otherwise. A claim that the gods caused something is never *true*.
+- **Here from the first.** A people says it has lived in its homeland since the beginning (`here_from_the_first`). This is true for a founding people at its founding site, since the record begins with it there. It is false for a daughter that re-anchored an emergence episode at its refuge, since the record dates its arrival. That is Malinowski's charter: the myth backs a present claim to land, and the record can contradict it.
+- **Later increments:** a conquest as a fulfilled prophecy, where a year-0 omen with a vague condition, such as "a people from the sunrise will rule the river", is sifted against the conquests that followed; a spring made holy by a creation episode drawing a later holy well; a borrowed or merged deity after conquest, like a borrowed word.
+
+### Fit with the existing lore
+
+- **Supernatural none.** Myth is belief. Nothing in a myth about the time before year 0 is ever marked true, and a sacred place's power is belief, as with library 4's holy places. Under magical realism a kept sacred place could later carry one local unexplained fact. Under high, a myth episode could become a fact, such as a dry land that really is the scar of a quarrel among gods. That needs a decision on whose myth is true (question 9).
+- **Claims and speakers.** Every myth claim needs a living speaker, as now. A myth belongs to its people. A people extinct by 1500 tells nothing, but its myth stays in the file, marked lost unless a living daughter carries an inherited form, because its daughters' myths must stay traceable to it. On the trial worlds 25, 39 and 6 of 33, 47 and 11 peoples are extinct.
+- **Holy places.** Sacred places join library 4's holy entities, and with the dedications above the two kinds share one belief system per people.
+- **Claims that age.** The myth is the origin time that aged claims drift into. When claims age, a royal founder 300 years gone may be told as a deity's child, and the first daughter villages may fuse with the origin journey. Taboo names and deity names turned into words would give the "myth-driven words" that the [language notes](languages.md) defer. None of this is in the first increment, but the myth record keeps ids so that later claims can cite episodes and deities.
+
+### Output
+
+A `myths` section in `lore.json.gz`, one record per people that ever lived:
+
+- `id`, `people`, `kind` (`creation`, `origin`), `born` (0 or the daughter's year), `parent` (the parent's myth), `changes` (dated transformations), `told` (`living` or `lost`), and `episodes`.
+- Each episode has a motif, an order, roles bound to deity figures, an optional anchor (`cell`, the feature kind and the sacred entity it hallowed) and values.
+- A `covenant` with its promise, duty and the deity who made it.
+
+A daughter's myth saves only what cannot be derived from its parent and its transformations, as the rulers record does. Deities are appended to `figures`, sacred places to `entities` and myth claims to `claims`, after everything library 4 writes, so no existing id moves. The vocabulary declares each motif, episode role, sacred-place kind and predicate, each with a gloss. It also declares whether a predicate is judged from the history, from the layers, or not at all, being belief. The reader prints a people's myths with their anchors, and the atlas can show sacred places. The atlas is not part of the first increment.
+
+### Checking
+
+`tests/check_lore.py` would check myths as it checks claims, separately from the builder:
+
+1. **References.** Every myth, episode, deity, sacred place and cell resolves. Every daughter myth's parent is the myth of its people's `people_fled`, and each transformation is dated to the daughter's birth year.
+2. **Anchors from the layers.** The validator loads `layers.npz`, verifies it against the lore header's digest, and recomputes every anchor's requirement at its cell. A peak must be the highest land within its radius, a sea anchor needs ocean within 2 km, and a cold motif needs the homeland's annual mean below its threshold. Every motif's requirements must hold on year-0 facts for a founding myth, or on facts of the birth year for a daughter's.
+3. **Belief stays belief.** No claim whose predicate the vocabulary declares as belief, and no claim about an episode before year 0, is marked anything but `unsupported`. With supernatural none, no myth claim is marked `true` unless its predicate is declared as judged from the history or the layers.
+4. **Judged claims.** `covenant_kept` is judged again from the census and events, `punished_for`'s premise from the census before the disaster's year, and `here_from_the_first` from the `peoples` table. A mark that disagrees is a failure, as now.
+5. **Names.** Each deity name's old form is the name formed in its year's language. A daughter's inherited name is its parent's form in the split year evolved by the daughter's sound changes.
+6. **Speakers.** A myth claim needs a living speaker, and a lost myth has no claims.
+
+Flipping one claim of each new predicate must be caught, as for every earlier predicate.
+
+## Random draws and determinism
+
+- **No history draw.** Myths read the saved files. No history stream, stage seed or outcome is touched. `history.json.gz`, `layers.npz` and `rivers.json` stay byte-identical, and the generator stays `worldwright-regional/15`.
+- **Own keys.** Every myth draw uses the lore's keyed generator, `seeded(seed, "myth", people, part, …)`, on keys no existing lore draw uses: a motif choice, a covenant, a transformation. Each is independent of the others and of every library 4 draw. Name slots take a generation, like every slot, so swapping a deity's name changes only `slots`, along with the cognate names in its daughters.
+- **Order.** Myths are built after the whole of library 4, names included. Their figures, entities and claims are appended, so library 4's records keep their ids and bytes. The figure-name uniqueness set grows only after library 4's names are drawn.
+- **Horizon.** A founding myth reads only year-0 facts and a daughter's only facts up to its birth year, apart from the covenant judgements and interpretations, which are told in 1500. Iteration is in sorted order so that `PYTHONHASHSEED` cannot change a result, the lesson of library 3's spelling score.
+- **Redrawing.** A consumer may redraw one people's myths by a myth generation for that people, which also changes its daughters' inherited myths and the interpretations that cite them, and nothing else.
+- **Cost, estimated:** about 90 myths a world, most of them compact daughter records, and 100–200 deity figures with slots. That is perhaps 20–35 KB compressed, or 15–30% of a lore file, and well under a second of building. The rulers record overran a similar estimate threefold, so the trial measures it (expectation 7).
+
+## Minimum first increment
+
+The smallest version that does what the creator asked:
+
+1. A creation myth and an origin myth for each founding people, from a catalogue of about 30 motifs, ranked by homeland salience and anchored at year-0 cells.
+2. Three to five deities per founding myth as named figures, and one to three sacred places per myth as holy entities, kept or forgotten.
+3. Daughters inherit by re-anchoring, dropping and adding their flight, with cognate deity names.
+4. One covenant per myth, judged in 1500 (`covenant_kept`), and one kind of interpretation: a disaster that broke it, told as punishment (`punished_for`). Also `here_from_the_first`.
+5. The validator rules above and the reader's printout.
+
+The first increment leaves out prophecy, borrowed and merged deities, myth change within a people, dedications of library 4's holy places, magical realism and high supernatural, myths fusing with aged claims, and prose.
+
+## Questions for the creator
+
+1. **Revise the decision?** *Recommended:* yes, in the words of [the decision under revision](#the-decision-under-revision). Myth has a primordial frame held at year 0 and aged accounts that drift into it. Neither changes geography or history, and the old reasoning stays recorded beside the revision.
+2. **Where does myth live?** *Recommended:* in lore library 5, with a `myths` section, deities as figures and sacred places as entities. Nothing new goes in the history, and generator 15 stays.
+3. **Where were the peoples before year 0?** *Recommended:* both kinds of origin. Autochthony fits anywhere. An arrival from beyond needs a coast or region edge within reach, and follows a real path to the founding site. Either way the origin is unsupported, since the record begins at year 0.
+4. **How do daughters change their myths?** *Recommended:* by rule, from the refuge's land and the recorded flight (re-anchor, drop, promote, add the flight, invert), with a seeded choice where several rules fit. Changes are dated to the birth year, and there is no drift within a people until claims age.
+5. **Do deity names age?** *Recommended:* yes, with the language, keeping the year-0 form as the old name, so that daughters have cognate gods. The alternative is a frozen sacred register, which could come later as liturgical words.
+6. **Which events does myth read first?** *Recommended:* only disasters that break a covenant: great dyings, regional famines and the taking of the founding site. Prophecy fulfilled by conquest, and holy wells, are later increments.
+7. **Do the founding peoples share an ancestral myth?** *Recommended:* not now. Five unrelated myths give the most contrast. Decide together with the open question of a common ancestor for the founding languages, since both would follow from one decision.
+8. **Keep the myths of extinct peoples?** *Recommended:* yes. Record every people's myth, marked lost when no living people carries it, and keep its sacred places as forgotten holy places.
+9. **Whose myth is true under high supernatural?** *Recommended:* defer. With supernatural none nothing before year 0 is true. A later design can decide whether high supernatural adds one true cosmogony, with each people's myth a version of it, as Dwarf Fortress's prototype myth generator tells one creation per world.
+
+## Design 52, frozen
+
+Frozen with this proposal, before any myth exists, and subject to the creator's answers. If approved, library 5 implements the minimum first increment in `worldwright/lore/`, on generator 15 histories of seeds 9022 (arid), 9001 (tropical) and 41 (cold), told in 1500 with supernatural none. The baseline is library 4 at 9e1e01e, whose saved files are recorded above. A threshold that rests on a measurement says so.
+
+1. **Geography and history untouched.** On all three seeds `history.json.gz`, `layers.npz` and `rivers.json` are byte-identical to the baseline's. Library 5's lore, with the `myths` section, the appended deity figures, sacred entities, myth claims and their slots and vocabulary removed, is identical to library 4's apart from the library version.
+2. **Myths read only their own time.** Each founding myth is identical, apart from covenant judgements and interpretations, when built from the history truncated to year 0: events, censuses and peoples after year 0 removed. Each daughter's myth is identical when built from the history truncated at its birth year.
+3. **Every people has myths anchored in its land.** Each of the 33, 47 and 11 peoples has a creation myth and an origin myth, its own or inherited. Each founding myth has at least three episodes anchored within 25 km of its homeland or on its journey, and the validator confirms every anchor's requirement at its cell. No sea motif appears in a myth whose homeland and journey miss the sea, so none appears on 41, unless a journey reaches the coast.
+4. **The land shows, and myths differ.** On each world, the five founding myths have at least three distinct beginning motifs, counting *the world always was*, and at least two of them carry a motif of the world's climate. The arid world needs drought or sun, the tropical world rain or forest, and the cold world snow, ice or winter. The measured homelands allow two, three and three. Across the 15 founding myths, no beginning motif occurs more than six times, and water motifs, which every homeland could take, lead no more than five myths.
+5. **Inheritance is legible.** Every daughter myth keeps at least one of its parent's deities as a cognate whose name checks as in [checking](#checking), and differs from its parent's myth by at least one dated transformation. On each world, motifs shared between daughters of one parent (mean Jaccard) exceed those shared between peoples of different founding families by at least 0.2.
+6. **Belief stays belief.** The validator finds no failure on any world: no claim about the time before year 0 marked other than unsupported, no judged claim at odds with the history or layers, and no claim without a living speaker. Flipping one claim of each new predicate is caught. Across the 15 founding peoples, `covenant_kept` is true for at least 2 and false for at least 5. With promises drawn evenly from the first three rows of the measured table, about 5 of 15 would be kept. At least one `punished_for` claim exists on every world.
+7. **Cheap and repeatable.** The lore file grows by at most 30% compressed, and building lore takes at most 1 s longer per world, by the median of two interleaved runs. Building twice, and under four `PYTHONHASHSEED` values, gives identical bytes.
+8. **Names are swappable.** Redrawing every deity name of one founding people changes only `slots`, its daughters' cognates included, and the validator passes on the result.
+
+Reported as failure readouts even if every expectation holds:
+
+- the share of myths led by water;
+- cells held sacred by two or more peoples;
+- daughters that kept no anchored episode;
+- forgotten sacred places;
+- covenants broken by the great plague, against those broken by anything else;
+- interpretations whose premise is false;
+- deity names that read badly, and motifs never drawn;
+- daughter myths of single-hamlet peoples, which are most of them.
+
+Then the creator reads, from each world, one founding people's myths with one daughter's, and one interpretation.
