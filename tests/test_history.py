@@ -1039,6 +1039,39 @@ class LivelihoodTests(unittest.TestCase):
         self.assertAlmostEqual(rows[2]["hauling"], 0.6 * 11.0 / 110)
         self.assertGreater(rows[2]["salt"], SALT_WORKS)
 
+    def test_market_towns_pass_salt_on_only_along_links_already_used(self):
+        # Place 2 makes salt. Market town 5 trades with 2 and with 6, so salt reaches 6 in
+        # two legs. Place 7 also trades with 2 and with 8, but 7 is no market, so 8 gets none.
+        sites = {
+            2: Settlement(2, 0, None, 100.0, 0.0),
+            5: Settlement(5, 0, None, 50.0, 0.0, market=True),
+            6: Settlement(6, 0, None, 50.0, 0.0),
+            7: Settlement(7, 0, None, 50.0, 0.0),
+            8: Settlement(8, 0, None, 50.0, 0.0),
+        }
+        history = self.history(
+            sites, sources=[{"cell": 50, "kind": "solar pan"}], near={50: [(1.0, 2)]}
+        )
+        rows = self.salt_rows({2: 5.0, 5: 1.0, 6: 0.0, 7: 1.0, 8: 0.0})
+        links = {(2, 5): 22.0, (5, 6): 11.0, (2, 7): 11.0, (7, 8): 11.0}
+        neighbors = defaultdict(dict)
+        for (a, b), cost in links.items():
+            neighbors[a][b] = neighbors[b][a] = cost
+        capacity = dict.fromkeys(links, 10.0)
+        flows = defaultdict(lambda: defaultdict(float))
+        for a, b in links:
+            flows[a, b]["food"] = 1.0
+        history.salt_trade(sites, rows, neighbors, capacity, flows)
+        want = SALT_PER_HOUSEHOLD * 50
+        self.assertAlmostEqual(flows[5, 6]["salt"], want)
+        self.assertAlmostEqual(flows[2, 5]["salt"], 2 * want)
+        self.assertAlmostEqual(rows[5]["salt_imports"], 2 * want)
+        self.assertAlmostEqual(rows[5]["salt_exports"], want)
+        self.assertAlmostEqual(rows[5]["hauling"], want * 11.0 / 110)
+        self.assertAlmostEqual(rows[8]["salt_imports"], 0.0)
+        self.assertNotIn("salt", flows[7, 8])
+        self.assertEqual(set(flows), set(links))
+
     def test_the_view_shows_hunting_only_when_recorded_and_salt_sources_with_their_makers(self):
         record = tiny_record()
         self.assertNotIn("hunting", history_view(record)["sites"][0])

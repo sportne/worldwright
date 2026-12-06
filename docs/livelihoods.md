@@ -1,6 +1,6 @@
 # More livelihoods · design proposal and trial
 
-The creator asked whether the world should have more livelihoods. Today every place lives by farming, herding or fishing, and some also mine, burn charcoal, work metal, haul goods or serve their neighbours. This note surveys prior work, measures what generator 15's histories offer, evaluates six candidates and proposes a first increment of two livelihoods, with a frozen trial, design 53. The creator approved it with every recommended answer (see [Decided by the creator](#decided-by-the-creator)), and design 53 was frozen before any code was written. Every rule and number under [Proposal](#proposal) was an assumption. The [results](#design-53-results) passed expectations 1 and 2 and failed 3–6, mainly because salt-only links spread epidemics. The creator chose salt [option 1](#options-for-the-creator), and [design 53b](#design-53b-salt-along-links-already-used) sends salt only along links already used: epidemic deaths and households return to the noise, but distant places now get almost no salt.
+The creator asked whether the world should have more livelihoods. Today every place lives by farming, herding or fishing, and some also mine, burn charcoal, work metal, haul goods or serve their neighbours. This note surveys prior work, measures what generator 15's histories offer, evaluates six candidates and proposes a first increment of two livelihoods, with a frozen trial, design 53. The creator approved it with every recommended answer (see [Decided by the creator](#decided-by-the-creator)), and design 53 was frozen before any code was written. Every rule and number under [Proposal](#proposal) was an assumption. The [results](#design-53-results) passed expectations 1 and 2 and failed 3–6, mainly because salt-only links spread epidemics. The creator chose salt [option 1](#options-for-the-creator), and [design 53b](#design-53b-salt-along-links-already-used) sends salt only along links already used: epidemic deaths and households return to the noise, but distant places now get almost no salt. [Design 53c](#design-53c-salt-through-market-towns) lets market towns pass salt on over those links. It opens no link and keeps the noise, but reaches only 1–6% of distant places, limited by the trade network on the arid world and by the works' spare work and fuel elsewhere.
 
 ## Prior work
 
@@ -278,3 +278,67 @@ The creator approved salt option 2, salt carried through market towns, as a seco
 **Brine springs on 9022, before the rerun.** Each of the 13 springs has candidate sites within 7 km. Twelve had a living place of 10 or more households within reach, most with hundreds. But every one of those sites lies on steppe or savanna with no woodland in its tile, so it has no fuel. Boiling brine takes 0.6 fuel a unit, drawn from the maker's own wood, so these springs cannot be worked. This is an outcome of the frozen rule, not a bug, and design 53c does not change it. Two ways to change it are for the creator: let salt makers buy fuel along used links, as workshops do; or let brine evaporate in the sun where a solar pan would, as at hot, dry inland springs.
 
 **Expectations.** The six expectations of design 53 are judged the same way, against the same generator 15 envelope and the same budgets. Design 53b reached 0.6–1.7% of places more than 30 km from a source. Design 53c should raise that figure and should leave links per decade, epidemic deaths and households where design 53b left them. Whether it reaches half of those places is the open question.
+
+### Design 53c results
+
+Generator 16 at the commit that records these results, run the same way as design 53b. Each seed was generated alone, as control, salt and both, to avoid running out of memory. The region check now lets salt leave a market town of the decade's start that received salt that decade, as well as a maker. Generator 15 and design 53b's regions still pass it.
+
+1. **Nothing else moves: pass.** Control reproduced generator 15's history, layers, rivers and lore byte for byte on all three seeds.
+2. **Wild food reaches the margins, not the core.** Unchanged and not rerun, a pass. In both, hunting gave 0.15%, 1.24% and 2.06% of all food.
+3. **Salt is made and carried: fail.**
+   - Salt works in 1500 in salt: 181 on 9022, 44 on 9001 and 22 on 41.
+   - Every kind of source was worked on 9001 and 41. On 9022 the brine springs were still never worked, for want of fuel (above).
+   - Of living places more than 30 km from every source, 4.4% received salt in the decade to 1500 on 9022, 3.0% on 9001 and 2.1% on 41. That is up from design 53b's 1.7%, 0.6% and 1.4%, but far from half. In both the figures were 5.6%, 3.0% and 0.7%.
+4. **The margins gain: fail.** In both, places on marginal sites numbered 47, 25 and 26 in 1500 (generator 15: 46, 30 and 20). Their median households went from 27.7 to 20.9 on 9022 (−24%), 17.1 to 15.3 on 9001 (−10%) and 27.3 to 12.9 on 41 (−53%). Places on 9022's small islands went from 12.8 to 12.4 (−3%).
+5. **Unrelated outcomes stay in the noise: pass on 9022 and 9001, fail on 41.**
+   - Households in 1500 rose 2.4% on 9022 (to 105,262), 3.6% on 9001 (to 159,581) and 1.6% on 41 (to 54,984), all inside −2% to +8%.
+   - Epidemic deaths were 1,827, 7,075 and 6,859, all inside the envelope (720–1,834, 5,931–8,707 and 5,998–15,043).
+   - Measures outside the envelope:
+     - 9022: one, wars (6,579 against 6,068–6,456);
+     - 9001: two, raids (691 against 479–688) and workshops (117 against 125–133);
+     - 41: three, living places (749 against 722–738), wars (3,650 against 3,194–3,554) and mines (176 against 166–175).
+   - In salt alone, households moved +2.4%, −1.4% and +3.9%. Epidemic deaths were 939, 5,631 and 5,977, the last two just below the envelope.
+6. **It is cheap and reproducible: fail on size; time rough.**
+   - `history.json.gz` grew 13.4%, 4.2% and 7.7% in both, against 6%.
+   - One rough run per variant, on a machine loaded by other work: 9022 took 83.1 s as control, 97.2 s in salt and 96.0 s in both (+15.5%); 9001 71.2, 70.1 and 72.7 s (+2.1%); 41 66.7, 62.3 and 68.3 s (+2.4%). The arid world may be slower than budgeted, but one run cannot say; by the creator's decision timing does not block this prototype.
+   - Single-process runs of both, with the salt step wrapped to check each sale, and runs under another hash seed matched the parallel runs byte for byte on all three seeds.
+   - The region check, with library 4's lore check, passed on all nine regions. No lore was changed.
+
+**No salt sale opened a link.** The checked single-process runs counted every salt shipment, each leg of a relay counting once:
+- 9022: 9,685 on links that also carried goods and 6,698 on links only services used, of 16,383;
+- 9001: 6,543 and 1,619, of 8,162;
+- 41: 5,378 and 734, of 6,112.
+
+None used a new link.
+
+**Links per decade.** After year 1000, both used 924, 1,370 and 1,318 links a decade, against 878, 1,341 and 1,326 in design 53b, and 717, 1,279 and 1,242 in generator 15. Of these, 191, 80 and 41 a decade carried salt alone, all along links only services used.
+
+**Why distant places still go short.** Two limits, one per kind of world:
+- **The network, on 9022.** Through the links that carried goods in the decade to 1500, only 11 of the 180 distant places could be reached from a maker through market towns at all, with or without the four-leg cap. 72 traded no goods that decade. The inland market towns are not joined to the coastal works by any chain of market towns.
+- **Supply, on 9001 and 41.** On 9001, 107 of 332 distant places had a path of at most four legs, and 146 with no cap, but only 10 received salt. A checked run of 9001 looked, after each decade's salt step from year 1000, at every place with a path that still needed salt. Their unmet need was 79% of their total, and the limit that had run out was:
+  - the maker's work in 49% of cases;
+  - the maker's fuel in 47%;
+  - a relaying town's work in 22%;
+  - link capacity in 20%.
+
+  The shares overlap because several limits often ran out at once. Salt now comes after food trade, so makers have less work left than in design 53, and boiled pans and brine springs share fuel with the charcoal burners. Salt made in the 1400s, in both:
+
+  | | 9022 | 9001 | 41 |
+  | --- | --- | --- | --- |
+  | Design 53 | 12,456 | 7,077 | 2,528 |
+  | Design 53b | 5,224 | 1,635 | 512 |
+  | Design 53c | 5,959 | 1,962 | 736 |
+
+**Failure readouts, both.**
+- Salt works that closed within 20 years: 34%, 42% and 52%.
+- Places that put a tenth or more of their households to salt in some decade: 61, 56 and 22. The most any place gave was 57%, 67% and 37% of its households, since a works now serves the markets beyond its neighbours.
+- Salt carried: the share of salt made in the 1400s that was carried was 71%, 104% and 101%. This counts each leg of a relay, so it can exceed 100%. Half of it went 15.8, 21.4 and 17.0 km or less per leg.
+- Charcoal burners in 1500: 35, 285 and 275, inside the envelope.
+- Island places that made salt: 61, 29 and 2, of which 35, 24 and 2 sold some elsewhere.
+
+**Reading.** Market towns carry salt further without opening any link, and they leave disease and households in the noise. Two of the three worlds now hold the envelope rule. But reach rises only to 1–6% of distant places, for two reasons. On the arid world the distant trade clusters are not joined to the coast through market towns. On the others the works run out of work and fuel. Supply is limited because the salt step runs after food trade, where design 53b put it so that salt could use only links already in use. Raising reach further would need one of:
+- more salt made: salt makers ask for food again, or buy fuel along used links;
+- relays that do not need market towns;
+- accepting that distant places live without traded salt.
+
+Each changes a rule the creator has set, so this report recommends none and leaves the choice to the creator.

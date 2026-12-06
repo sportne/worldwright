@@ -1,6 +1,7 @@
 """Decadal settlement history resolved from a region's terrain, food and travel."""
 
 import heapq
+import itertools
 import threading
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -85,6 +86,8 @@ BRINE_BLOCK, BRINE_CHANCE, BRINE_HEIGHT, BRINE_GRADE, BRINE_SEA = 32, 0.15, (20,
 # unit of fishing and hunting food, and a place making SALT_WORKS a decade has salt works.
 SALT_REACH, SALT_HOUSEHOLDS, SALT_WORKS = 7, 10, 0.5
 SALT_PER_HOUSEHOLD, SALT_PER_HERD, SALT_PER_CATCH = 0.01, 0.01, 0.01
+# Salt goes at most SALT_LEGS links from its maker, stopping between only at market towns.
+SALT_LEGS = 4
 # Each named stream can take its own seed (see Terrain.rng). Sites and founders share a
 # channel under different keys, as they did when both were "geography".
 RNG_CHANNELS = {
@@ -1226,10 +1229,31 @@ class History:
         """Pairs of places joined by services bought this decade."""
         return set()
 
+    def salt_paths(self, maker, linked, markets, neighbors):
+        """The cheapest path of at most SALT_LEGS links already used this decade from a
+        salt maker to each place, stopping between maker and buyer only at market towns."""
+        best = {maker: (0.0, (maker,))}
+        frontier = [maker]
+        for _ in range(SALT_LEGS):
+            changed = {}
+            for u in frontier:
+                cost, path = best[u]
+                for v in sorted(linked[u]):
+                    if v in path:
+                        continue
+                    c = cost + neighbors[u][v]
+                    if c < changed.get(v, best.get(v, (float("inf"),)))[0]:
+                        changed[v] = (c, (*path, v))
+            best.update(changed)
+            frontier = sorted(v for v in changed if v in markets)
+        del best[maker]
+        return best
+
     def salt_trade(self, active, rows, neighbors, capacity, flows):
         """Make salt at the sources places work and sell it, own salt first, then cheapest.
-        Salt goes only along a link that food, ore, fuel, metal or services already used
-        this decade, so a salt sale never joins two places that were not already joined."""
+        Salt goes only along links that food, ore, fuel, metal or services already used
+        this decade, so a salt sale never joins two places that were not already joined.
+        Market towns buy salt and resell it onward along such links, with no markup."""
         t = self.terrain
         makers, worked = defaultdict(list), {}
         for source in t.salt_sources:
@@ -1250,28 +1274,29 @@ class History:
         }
         linked = defaultdict(set)
         for a, b in self.service_pairs().union(pair(a, b) for a, b in flows):
-            if a in makers:
-                linked[a].add(b)
-            if b in makers:
-                linked[b].add(a)
-        orders = sorted(
-            [(0, 0.0, maker, maker) for maker in makers]
-            + [
-                (1, neighbors[maker][buyer], maker, buyer)
-                for maker, buyers in linked.items()
-                for buyer in buyers
-            ]
-        )
-        for _, cost, maker, buyer in orders:
+            linked[a].add(b)
+            linked[b].add(a)
+        markets = {c for c, site in active.items() if site.market and not site.abandoned}
+        orders = [(0, 0.0, (maker,)) for maker in makers]
+        for maker in makers:
+            for cost, path in self.salt_paths(maker, linked, markets, neighbors).values():
+                orders.append((1, cost, path))
+        orders.sort()
+        for _, _, path in orders:
+            maker, buyer = path[0], path[-1]
             if demand[buyer] <= MIN_SHIPMENT:
                 continue
-            row, site, haul = rows[maker], active[maker], cost / 110
+            legs = [(a, b, neighbors[a][b] / 110) for a, b in itertools.pairwise(path)]
+            row, site = rows[maker], active[maker]
+            haul = legs[0][2] if legs else 0.0
             for _, work, fuel, source in makers[maker]:
                 amount = min(demand[buyer], row["labor"] / (work + haul))
                 if fuel:
                     amount = min(amount, site.fuel / fuel)
-                if buyer != maker:
-                    amount = min(amount, capacity[pair(maker, buyer)])
+                for a, b, per in legs:
+                    amount = min(amount, capacity[pair(a, b)])
+                    if a != maker and per > 0:
+                        amount = min(amount, rows[a]["labor"] / per)
                 if amount <= MIN_SHIPMENT:
                     continue
                 row["labor"] -= (work + haul) * amount
@@ -1281,10 +1306,14 @@ class History:
                 site.fuel -= fuel * amount
                 demand[buyer] -= amount
                 worked[source] = maker, worked.get(source, (maker, 0.0))[1] + amount
-                if self.send(flows, "salt", maker, buyer, amount):
-                    capacity[pair(maker, buyer)] -= amount
-                    row["salt_exports"] += amount
-                    rows[buyer]["salt_imports"] += amount
+                for a, b, per in legs:
+                    self.send(flows, "salt", a, b, amount)
+                    capacity[pair(a, b)] -= amount
+                    rows[a]["salt_exports"] += amount
+                    rows[b]["salt_imports"] += amount
+                    if a != maker:
+                        rows[a]["labor"] -= per * amount
+                        rows[a]["hauling"] += per * amount
                 if demand[buyer] <= MIN_SHIPMENT:
                     break
         return worked

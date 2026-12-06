@@ -309,7 +309,16 @@ Generation took 4–14% longer than generator 11, and history files kept their s
 
 **Salt through market towns (design 53c).** The creator approved market towns passing salt on, as a second follow-up. Salt still moves only along links that food, ore, fuel, metal or services used that decade. A market town is a place holding the existing market role, which means two or more food suppliers of 2.0 or more for three decades. Salt goes cheapest first, after a place's own salt, along paths of up to four legs over used links. Every stop between maker and buyer is a market town, and the market towns resell with no markup. Each leg is hauled by its sender at link cost ÷ 110 work a unit. This rule was set and committed before the rerun ([livelihoods](../livelihoods.md#design-53c-salt-through-market-towns)). The 9022 brine springs are never worked because every site within 7 km has no woodland and so no fuel to boil brine; that is the frozen rule's outcome, not a bug.
 
-RESULTS_53C
+- Control still reproduced generator 15 byte for byte. Both was byte-identical in parallel, in one process and under another hash seed. Checked runs found that none of the 16,383, 8,162 and 6,112 salt shipments on 9022, 9001 and 41 used a new link.
+- Salt reached 4.4%, 3.0% and 2.1% of places more than 30 km from a source in salt (5.6%, 3.0% and 0.7% in both), up from 1.7%, 0.6% and 1.4% but far from half. The arid world's brine springs were still never worked. *Fail.*
+- Two different limits cap reach. On 9022, only 11 of 180 distant places could be reached from any maker through market towns over the decade's goods links, so the network itself is the limit. On 9001, 107 had a path of at most four legs. There a checked run found makers' work and fuel exhausted in most unmet cases, because salt now comes after food trade and boiling shares fuel with the charcoal burners.
+- In both, households rose 2.4%, 3.6% and 1.6%, and epidemic deaths (1,827, 7,075 and 6,859) stayed in the envelope. Measures outside the envelope numbered one, two and three: wars on 9022; raids and workshops on 9001; living places, wars and mines on 41. *Fail on 41 only.*
+- Links used a decade after 1000 were 924, 1,370 and 1,318, against 878, 1,341 and 1,326 in design 53b.
+- The median households of places on marginal sites fell 24%, 10% and 53%. *Fail.*
+- The history grew 13.4%, 4.2% and 7.7%. *Fail on two worlds.* One rough run each put the arid world's generation 15.5% above control and the others 2.1% and 2.4%, on a loaded machine; by the creator's decision timing does not block the prototype.
+- Region and lore checks passed on all nine regions; the region check now lets salt leave a market town that received it. No lore changed.
+
+*Learned:* salt that may only follow existing trade stays local because the trade it follows is local: inland clusters do not touch the coast through market towns, and works short of spare work and fuel cannot supply what paths exist. *Open:* the creator's call on more salt supply (food for salt makers, fuel bought along links, or solar brine), on relays that do not need market towns, or on leaving distant places without traded salt.
 
 ## Lore
 

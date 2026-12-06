@@ -210,6 +210,7 @@ def check_livelihoods(record, ocean):
         assert not ocean.flat[cell]
     first = record["snapshots"][0]["sites"]
     wild = any("hunting" in row for row in first)
+    markets = set()
     for snap in record["snapshots"]:
         rows = {row["id"]: row for row in snap["sites"]}
         for row in rows.values():
@@ -224,10 +225,15 @@ def check_livelihoods(record, ocean):
             (sy, sx), (py, px) = divmod(source, width), divmod(place, width)
             assert source in sources and place in rows
             assert np.hypot(sy - py, sx - px) <= SALT_REACH + 1e-9
+        # Salt leaves a maker, or a market town at the decade's start that received salt.
+        received = {f["to"] for f in snap["routes"] if f.get("salt", 0.0) > 0}
         for flow in snap["routes"]:
             assert ("salt" in flow) == salt
             if flow.get("salt", 0.0) > 0:
-                assert flow["from"] in makers
+                assert flow["from"] in makers or (
+                    flow["from"] in markets and flow["from"] in received
+                )
+        markets = {r["id"] for r in rows.values() if r["market"]}
         # Salt works make at least SALT_WORKS a decade, so each one worked a source.
         assert {r["id"] for r in rows.values() if r.get("salt")} <= makers
     if salt:
