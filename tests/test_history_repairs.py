@@ -23,6 +23,9 @@ class TerrainStub(SimpleNamespace):
 
     stage_seeds = {}
     rng = Terrain.rng
+    wild = {}
+    salt_sources = ()
+    livelihoods = frozenset()
 
 
 def village_history(households, routes, vacant=()):

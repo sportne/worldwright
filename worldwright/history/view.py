@@ -15,8 +15,18 @@ STAGES = [
     {"name": "town", "min_households": 125},
     {"name": "city", "min_households": 500},
 ]
-ROLE_BITS = {"market": 1, "town": 2, "city": 4, "mine": 8, "workshop": 16, "abandoned": 32}
+ROLE_BITS = {
+    "market": 1,
+    "town": 2,
+    "city": 4,
+    "mine": 8,
+    "workshop": 16,
+    "abandoned": 32,
+    "salt": 64,
+}
 SERIES = ("households", "crop", "grazing", "fishing", "imports", "exports", "stocks")
+# Generator 16 records food from hunting and gathering.
+WILD_SERIES = "hunting"
 SITE_EVENTS = {
     "settlement_founded",
     "settlement_abandoned",
@@ -30,6 +40,8 @@ SITE_EVENTS = {
     "mine_closed",
     "workshop_opened",
     "workshop_closed",
+    "salt_works_opened",
+    "salt_works_closed",
     "population_loss",
     "population_growth",
     "shock_impact",
@@ -60,6 +72,9 @@ def percent(shares):
 def history_view(record):
     """Return per-decade series, routes and site events small enough to embed in the atlas."""
     years = [snapshot["year"] for snapshot in record["snapshots"]]
+    series = SERIES
+    if any(WILD_SERIES in row for row in record["snapshots"][0]["sites"]):
+        series = (*SERIES, WILD_SERIES)
     choice = record.get("founding_choice", {})
     departures = {
         (decision["year"], d["sponsor"], d["destination"]): d
@@ -132,7 +147,7 @@ def history_view(record):
             if "landmass" in departure:
                 site["landmass"] = departure["landmass"]
         site.update(
-            {name: [] for name in SERIES},
+            {name: [] for name in series},
             roles=[],
             identity=[],
             descent=[],
@@ -143,15 +158,17 @@ def history_view(record):
         sites.append(site)
 
     active, polities = [], []
-    worked = defaultdict(list)
+    worked, salted = defaultdict(list), defaultdict(list)
     for snapshot in record["snapshots"]:
         for deposit, miner in snapshot.get("mines", []):
             worked[deposit].append([snapshot["year"], miner])
+        for source, maker, _ in snapshot.get("salt", []):
+            salted[source].append([snapshot["year"], maker])
         present = set()
         for row in snapshot["sites"]:
             site = sites[position[row["id"]]]
             present.add(row["id"])
-            for name in SERIES:
+            for name in series:
                 site[name].append(tenth(row.get(name)))
             site["roles"].append(sum(bit for name, bit in ROLE_BITS.items() if row.get(name)))
             for name in ("identity", "descent"):
@@ -160,7 +177,7 @@ def history_view(record):
             site["polity_role"].append(POLITY_ROLES.get(row.get("polity_role")))
         for site in sites:
             if site["id"] not in present:
-                for name in (*SERIES, "roles", "identity", "descent", "polity", "polity_role"):
+                for name in (*series, "roles", "identity", "descent", "polity", "polity_role"):
                     site[name].append(None)
         polities.append(
             [
@@ -218,7 +235,8 @@ def history_view(record):
         "roads": roads,
         "road_edges": edges,
         "events": events,
-        "deposits": deposits(record["events"], geography.get("deposits", []), worked),
+        "deposits": deposits(record["events"], geography.get("deposits", []), worked)
+        + salt_sources(geography.get("salt_sources", []), salted),
         "peoples": record["peoples"],
         "polity_kinds": POLITY_KINDS,
         "polities": polities,
@@ -251,6 +269,17 @@ def deposits(events, occurrences, worked):
             item["deep"] = deep[cell]
         if cell in worked:
             item["worked"] = worked[cell]
+        shown.append(item)
+    return shown
+
+
+def salt_sources(sources, salted):
+    """Salt sources, from generator 16, with the places that worked each and when."""
+    shown = []
+    for source in sources:
+        item = {"cell": source["cell"], "mineral": source["kind"], "salt": True}
+        if source["cell"] in salted:
+            item["worked"] = salted[source["cell"]]
         shown.append(item)
     return shown
 

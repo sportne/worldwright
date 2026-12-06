@@ -1,6 +1,7 @@
 """Generate and save a resolved region with the reviewed Mapgen4-style relief preset."""
 
 import json
+import os
 import platform
 import time
 
@@ -9,7 +10,7 @@ import scipy
 
 from .climate import climate_settings, rain_factor, regional_climate, wetlands
 from .history import load_history, regional_history, save_history, searches
-from .history.core import RNG_CHANNELS
+from .history.core import LIVELIHOODS, RNG_CHANNELS
 from .hydrology import drainage
 from .lore import document as lore_file
 from .mapgen import relief
@@ -17,7 +18,7 @@ from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
 from .resources import settlement_fields
 from .rivers import ordinary_network
 
-GENERATOR = "worldwright-regional/15"
+GENERATOR = "worldwright-regional/16"
 WIDTH = 512
 CHANNEL_AREA = 128
 # Stages whose randomness can take its own seed, so an experiment can vary one while the
@@ -30,6 +31,19 @@ def check_stage_seeds(stage_seeds):
     if unknown:
         raise ValueError(f"unknown stage {', '.join(unknown)}; stages are {', '.join(STAGES)}")
     return dict(sorted(stage_seeds.items()))
+
+
+def livelihoods_setting():
+    """Livelihoods a trial keeps, from WORLDWRIGHT_LIVELIHOODS: a comma-separated subset of
+    LIVELIHOODS, or none. Unset, every livelihood runs."""
+    value = os.environ.get("WORLDWRIGHT_LIVELIHOODS")
+    if value is None:
+        return LIVELIHOODS
+    chosen = tuple(sorted(v for v in value.replace(" ", "").split(",") if v and v != "none"))
+    unknown = sorted(set(chosen) - set(LIVELIHOODS))
+    if unknown:
+        raise ValueError(f"unknown livelihood {', '.join(unknown)}; use {', '.join(LIVELIHOODS)}")
+    return chosen
 
 
 def write_json(path, value):
@@ -50,6 +64,7 @@ def generate(seed, dest, stage_seeds=None):
 
 def _generate(seed, dest, stage_seeds=None):
     stage_seeds = stage_seeds or {}
+    livelihoods = livelihoods_setting()
     timings = {}
     clock = [time.perf_counter()]
 
@@ -129,7 +144,7 @@ def _generate(seed, dest, stage_seeds=None):
         "biome_id": biome,
     }
     # The settlement history reads the same in-memory layers that were just saved.
-    record = regional_history(seed, geography, graph, stage_seeds)
+    record = regional_history(seed, geography, graph, stage_seeds, livelihoods)
     lap("history")
     save_history(dest / "history.json.gz", record)
     # Lore is told from the saved history, and place names from the saved layers too, so it can
@@ -150,6 +165,7 @@ def _generate(seed, dest, stage_seeds=None):
             "generator": GENERATOR,
             "seed": seed,
             **({"stage_seeds": stage_seeds} if stage_seeds else {}),
+            **({"livelihoods": list(livelihoods)} if set(livelihoods) != set(LIVELIHOODS) else {}),
             "preset": "regional-512-v1",
             "climate": climate,
             "bounds_km": [0, 0, WIDTH, WIDTH],

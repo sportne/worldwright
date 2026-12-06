@@ -4,7 +4,7 @@ import gzip
 import json
 
 from .conflict import ConflictHistory
-from .core import Terrain
+from .core import LIVELIHOODS, Terrain
 from .disease import DiseaseHistory
 from .founding import ChoiceHistory, charge
 from .peoples import PeopleHistory
@@ -31,10 +31,10 @@ __all__ = [
 ]
 
 
-def regional_history(seed, layers, hydro, stage_seeds=None):
+def regional_history(seed, layers, hydro, stage_seeds=None, livelihoods=LIVELIHOODS):
     """Run the founding-choice history, with its peoples, raids, disease and polities, and
     record the roads its traffic wore."""
-    terrain = Terrain(seed, layers, hydro, stage_seeds)
+    terrain = Terrain(seed, layers, hydro, stage_seeds, livelihoods)
     record = PolityHistory(terrain).run()
     record["roads"] = road_spans(record, terrain.size)
     record["road_edges"] = road_edge_spans(record)

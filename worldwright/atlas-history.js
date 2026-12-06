@@ -3,7 +3,9 @@ const years = living.years;
 const stages = living.stages;
 const bits = living.role_bits;
 const sites = living.sites;
-const livelihoods = {crop:["farming","#bc6619"], grazing:["herding","#74448c"], fishing:["fishing","#106f91"]};
+const livelihoods = {crop:["farming","#bc6619"], grazing:["herding","#74448c"], fishing:["fishing","#106f91"], hunting:["hunting and gathering","#c23b6b"]};
+// Generator 16 records hunting and gathering; earlier histories have only the first three.
+const foods = () => Object.keys(livelihoods).filter(good => living.sites.some(s => s[good]));
 const peoples = living.peoples;
 const peopleColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#5c6b73","#d17aa5","#7a5c3e"];
 // A, B, ... Z, then AA, AB, ...
@@ -77,7 +79,7 @@ function svgMark(parent,tag,attrs) {
 function mainLivelihood(site, i) {
   let best=null, amount=0;
   for(const good of Object.keys(livelihoods)){
-    if((site[good][i] ?? 0) > amount){best=good; amount=site[good][i];}
+    if((site[good]?.[i] ?? 0) > amount){best=good; amount=site[good][i];}
   }
   return best;
 }
@@ -96,7 +98,7 @@ function roles(site, i) {
   const list=[];
   const main=mainLivelihood(site,i);
   if(main)list.push(livelihoods[main][0]);
-  for(const role of ["market","town","city","mine","workshop"])if(has(site,i,role))list.push(role==="town"||role==="city"?role+" food hub":role);
+  for(const role of ["market","town","city","mine","workshop","salt"])if(has(site,i,role))list.push(role==="town"||role==="city"?role+" food hub":role==="salt"?"salt works":role);
   return list;
 }
 
@@ -129,7 +131,7 @@ function siteInfo(site) {
     const h=site.households[i];
     const before=i>0 && present(site,i-1) ? h-site.households[i-1] : null;
     info.push("",countLabel(Math.round(h*10)/10,"household")+" in "+year+(before===null?"":" · "+(before>=0?"+":"")+before.toFixed(1)+" in the last decade"));
-    info.push("Local food this decade · "+Object.entries(livelihoods).map(([good,[name]])=>name+" "+site[good][i].toFixed(1)).join(" · "));
+    info.push("Local food this decade · "+foods().map(good=>livelihoods[good][0]+" "+site[good][i].toFixed(1)).join(" · "));
     info.push("Food imports "+site.imports[i].toFixed(1)+" · exports "+site.exports[i].toFixed(1)+" · stores "+site.stocks[i].toFixed(1));
     if(site.identity?.[i])info.push("Identifies as "+sharesText(site.identity[i])+" · descends from "+sharesText(site.descent[i]));
     const capital=site.polity?.[i];
@@ -171,7 +173,7 @@ function routeInfo(i) {
 
 function depositInfo(dep) {
   const year=years[yearIndex()];
-  const info=[dep.mineral+" deposit · "+coords(dep.cell).join(", ")+" km"];
+  const info=[dep.mineral+(dep.salt?"":" deposit")+" · "+coords(dep.cell).join(", ")+" km"];
   if(dep.found<=year)info.push("Found in year "+dep.found+" by prospectors from "+placeName(dep.finder)+".");
   if(dep.deep<=year)info.push("Deep workings opened in year "+dep.deep+" at half the original yield.");
   const last=dep.worked?.findLast(([worked])=>worked<=year);
@@ -239,7 +241,7 @@ function villageMarker(site, i){
     svgMark(group,"path",{d:"M-1.2 -1.2L1.2 1.2M-1.2 1.2L1.2 -1.2",stroke:"#6b6458","stroke-width":.7});
   }else{
     const radius=stageRadius(stageIndex(site.households[i]));
-    if(has(site,i,"market")||has(site,i,"mine")||has(site,i,"workshop")){
+    if(["market","mine","workshop","salt"].some(role=>has(site,i,role))){
       svgMark(group,"circle",{r:radius+1.4,fill:"#eab04e",stroke:"#4c341f","stroke-width":.6});
     }
     const main=mainLivelihood(site,i);
@@ -351,12 +353,13 @@ function showHistory(){
   if($("roads").checked)drawRoads(road);
   if(shown)for(const s of [...visible].sort((a,b)=>a.households[i]-b.households[i]))villageMarker(s,i);
   if($("minerals").checked){
-    const group=optionGroup("Mineral occurrences");
+    const group=optionGroup("Mineral occurrences and salt sources");
     for(const dep of living.deposits){
       if(dep.found>year)continue;
       const [cx,cy]=coords(dep.cell);
-      const mark=svgMark($("occurrences"),"rect",{"data-feature":depositKey(dep),x:cx-1.8,y:cy-1.8,width:3.6,height:3.6,fill:dep.mineral==="copper"?"#bc6035":"#4d5261",stroke:"#444b44","stroke-width":.55,cursor:"pointer"});
-      svgMark(mark,"title",{}).textContent=dep.mineral+" deposit";
+      const fill=dep.salt?"#f4f1e8":dep.mineral==="copper"?"#bc6035":"#4d5261";
+      const mark=svgMark($("occurrences"),"rect",{"data-feature":depositKey(dep),x:cx-1.8,y:cy-1.8,width:3.6,height:3.6,fill,stroke:"#444b44","stroke-width":.55,cursor:"pointer"});
+      svgMark(mark,"title",{}).textContent=dep.mineral+(dep.salt?"":" deposit");
       group.append(new Option(dep.mineral+" · "+cx+", "+cy,depositKey(dep)));
     }
   }
@@ -384,7 +387,7 @@ function colourLegend(){
     for(const [c,k,n] of list.slice(0,polityColors.length))legendEntry("roleLegend",capitalize(polityKinds[k])+" ruled from "+placeName(c)+" · "+countLabel(n,"place"),{"background-color":colour[c]});
     legendEntry("roleLegend","other polities and independent places",{"background-color":"#a8a79e"});
   }else{
-    for(const [name,color] of Object.values(livelihoods))legendEntry("roleLegend",name,{"background-color":color});
+    for(const good of foods())legendEntry("roleLegend",livelihoods[good][0],{"background-color":livelihoods[good][1]});
   }
   legendEntry("roleLegend","red edge: longer expedition, island or drift landing",{"background-color":"#fff","border":"2px solid #a23f2b"});
 }
