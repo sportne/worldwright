@@ -158,6 +158,20 @@ Reported as failure readouts even if every expectation holds:
 
 Then the creator reads, from each world, twenty places in the reader's two-form display, one house, one realm, one famine and one pantheon.
 
+## As built
+
+Library 6, on generator 15 histories:
+
+- **`worldwright/lore/common.py`** reads the network from the told year's census: living places joined by routes that carried food, ore, fuel or metal, grouped by connection, the group with the most households kept. Its source people holds the most households in it. Its year is that people's first `market_opened` or `city_emerged` there, else 0.
+- **Transparency** is tested by re-forming the name in the told year: the place or house name its people would make from their present words for its meanings, joined by their grammar. A place must also still be held by its founding people. If the spelling equals the name, the name is transparent.
+- **English words.** Place meanings have one or two English words each (`PLACE_WORDS`): *mount* or *peak*, *sea* or *shore*, *lake* or *water*, *river* or *water*, *marsh* or *fen*, *hill* or *knoll*, *wood* or *grove*, *hold*, *well* or *spring*, *field* or *meadow*, *town*, and one word for each qualifier. A house is *the* plus its quality and the plural of its emblem. A realm is *the Chiefdom*, *City*, *Kingdom* or *Empire of* its capital's Common name, by the capital's last recorded polity kind. A deity's epithet is its year-0 meaning, *the Old Sky Father*, or *the One of the Sun* for a name of the person affix. The table is for the creator to review.
+- **Uniqueness and fallbacks.** Calqued places are taken in founding order, like native names. A place tries its English combinations in a seeded order keyed `common`, slot and generation, then a qualifier true of it before the calque, then keeps its native name. A calque may not equal any place's native name.
+- **The filter** is `worldwright/lore/offensive.py`, with the lists in `worldwright/lore/badwords/` and their notice. `Names.draw`, which draws every place, people, figure, ruler, house and realm name, rejects a candidate whose aged or first form spells a listed word, as it rejects a taken name. The deity draw also rejects one whose cognate in any descendant people spells one. The lore file's `filter` section records the lists' commit and digest, the entries used and unusable per list, and the rejecting slots with their counts.
+- **Swapping.** `build` takes `common_generation`, which redraws the English choice of every Common name, and `generation_of` takes `places:k{people}`, which redraws the place names of one founding people.
+- **Reader.** `LoreFile.common`, `display` and `said_by`, and `--native`. A claim's places are named by the speaker rule.
+- **Translator.** `python -m worldwright.lore.translate REGION common "text"` writes in Common's source tongue. Writing a Common place name as the target people's form is not built.
+- **Validator.** `tests/check_lore.py` reads the network, source and year again from the history. It checks that every named thing has one Common slot, that a calque comes only from a transparent name and translates its meanings with the file's words, and that kept names are native and Common place names do not repeat. It scans every name and Common form against the lists with its own matcher.
+
 ## Questions for the creator
 
 Answered: the creator accepted each recommended answer, with the bad-word addition to answers 8 and 9 ([decided](#decided-by-the-creator)).

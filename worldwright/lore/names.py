@@ -13,6 +13,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from ..climate import ACTS_AS, FOREST, MARSH, SWAMP
+from . import offensive
 from .language import (
     AFFIXES,
     CORE_WORDS,
@@ -168,15 +169,19 @@ def realm_name(lang, rng, year, long=False):
 
 
 class Names:
-    """Draws names that do not repeat, and remembers the figure names given."""
+    """Draws names that do not repeat and spell no listed bad word, and remembers the figure
+    names given and the slots whose draw rejected a bad word."""
 
-    def __init__(self, w):
+    def __init__(self, w, bad=None):
         self.w, self.tongues, self.figures = w, Tongues(w), set()
+        self.bad = offensive.default() if bad is None else bad
+        self.rejected = {}
 
     def draw(self, people, make, slot, generation, length, taken=(), changes=(), syllables=99):
-        """The first name make draws that, aged by changes, is within length and not taken;
-        the form it first took; and its meaning. After 300 tries make is asked for long names,
-        and after 600 any length or number of syllables will do."""
+        """The first name make draws that, aged by changes, is within length, not taken and
+        spells no bad word in its aged or first form; the form it first took; and its meaning.
+        After 300 tries make is asked for long names, and after 600 any length or number of
+        syllables will do."""
         lang, rng = self.tongues.of(people), seeded(self.w.seed, slot, generation)
         for tries in range(2000):
             word, meaning = make(lang, rng, tries >= 300)
@@ -187,6 +192,9 @@ class Names:
             fits = length[0] <= len(name) <= (length[1] if tries < 600 else 99)
             fits = fits and (tries >= 600 or vowels_in(aged) <= syllables)
             if fits and name.lower() not in taken:
+                if self.bad.flags(name, formed):
+                    self.rejected[slot] = self.rejected.get(slot, 0) + 1
+                    continue
                 return name, formed, meaning
         raise ValueError(f"no name left for {slot}")
 
@@ -311,11 +319,12 @@ def name_places_and_peoples(lore):
         lang = names.tongues.of(people)
         changes = lang.changes_between(founded, until)
         slot = f"slot:p{p}:name"
+        own = lore.generation_of.get(f"places:k{people}", generation)
         value, formed, meaning = names.draw(
             people,
             lambda lang, rng, long, f=facts[p], y=founded: place_name(lang, rng, y, f, long),
             slot,
-            generation,
+            own,
             PLACE_LENGTH,
             taken,
             changes,
@@ -327,7 +336,7 @@ def name_places_and_peoples(lore):
             "provider": PROVIDER,
             "place": p,
             "people": people,
-            "generation": generation,
+            "generation": own,
             "value": value,
             "meaning": meaning,
             "formed_in": founded,

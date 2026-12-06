@@ -9,7 +9,9 @@ import argparse
 import gzip
 import hashlib
 import json
+import re
 import sys
+import unicodedata
 from collections import defaultdict
 from itertools import pairwise
 from pathlib import Path
@@ -427,7 +429,10 @@ def check_lore(record, lore):
     for item in lore.data["entities"]:
         if item["kind"] == "ruins" and alive(lore.parse(item["roles"]["place"])[1]):
             failures.append(f"{item['id']} ruins at a living place")
-    return failures + check_names(record, lore, rows, major) + check_rulers(record, lore)
+    failures += check_names(record, lore, rows, major) + check_rulers(record, lore)
+    if lore.library["version"] >= "6":
+        failures += check_common(record, lore, rows) + check_bad_words(lore)
+    return failures
 
 
 # Myths, from library 5 on (docs/mythology.md), checked apart from worldwright.lore.myth.
@@ -965,6 +970,264 @@ def check_names(record, lore, rows, major):
                 _, source = lore.parse(entry["from"])
                 if source == k or source >= len(record["peoples"]):
                     failures.append(f"{where} is borrowed from no other people")
+    return failures
+
+
+def trade_network(record):
+    """The largest set of living places joined by routes that carried goods in the last census,
+    by households, its households, and all living households."""
+    snap = record["snapshots"][-1]
+    households = {r["id"]: r["households"] for r in snap["sites"] if not r["abandoned"]}
+    links = defaultdict(set)
+    for r in snap.get("routes", []):
+        carried = sum(r.get(k, 0.0) for k in ("food", "ore", "fuel", "metal"))
+        if r["from"] in households and r["to"] in households and carried > 0:
+            links[r["from"]].add(r["to"])
+            links[r["to"]].add(r["from"])
+    seen, groups = set(), []
+    for start in sorted(households):
+        if start in seen:
+            continue
+        group, todo = [], [start]
+        seen.add(start)
+        while todo:
+            p = todo.pop()
+            group.append(p)
+            for q in links[p] - seen:
+                seen.add(q)
+                todo.append(q)
+        groups.append(sorted(group))
+    best = max(groups, key=lambda g: (sum(households[p] for p in g), -g[0]))
+    best = best if len(best) > 1 else []
+    return best, sum(households[p] for p in best), sum(households.values())
+
+
+def check_common(record, lore, rows):
+    """Common names (library 6): the network and the people Common grew from, read again from
+    the history; every place, house, realm, deity and famine has one Common slot; a calque is
+    made only of a name still transparent to its holders, from the file's English words in
+    English order; kept names are the native ones; and calqued place names do not repeat."""
+    from worldwright.lore.language import Language
+
+    failures = []
+    c = lore.data["common"]
+    told = lore.settings["told_in"]
+    best, held, living = trade_network(record)
+    share = held / living if living else 0.0
+    by_people = defaultdict(float)
+    for p in best:
+        r = rows[p][told]
+        if "identity" in r:
+            by_people[int(np.argmax(r["identity"]))] += r["households"]
+    source = None
+    if by_people and share >= c["min_share"]:
+        source = max(by_people, key=lambda k: (by_people[k], -k))
+    if c["based_on"] != (None if source is None else f"people:{source}"):
+        failures.append(f"Common is based on {c['based_on']}, the history gives {source}")
+    want = [f"place:{p}" for p in best] if source is not None else []
+    if c["network"] != want:
+        failures.append("Common's network differs from the history's")
+    if source is not None:
+        members = set(best)
+
+        def people_then(place, year):
+            for y in sorted((y for y in rows[place] if y <= year), reverse=True):
+                if "identity" in rows[place][y]:
+                    return int(np.argmax(rows[place][y]["identity"]))
+            return None
+
+        since = next(
+            (
+                e["year"]
+                for e in record["events"]
+                if e["type"] in ("market_opened", "city_emerged")
+                and e.get("site") in members
+                and people_then(e["site"], e["year"]) == source
+            ),
+            0,
+        )
+        if c["since"] != since:
+            failures.append(f"Common's year {c['since']} is not {since}")
+
+    peoples = record["peoples"]
+    languages = {}
+
+    def language(k):
+        if k not in languages:
+            src = peoples[k] if k is not None else {}
+            parent = language(src["people_fled"]) if "people_fled" in src else None
+            key = "unknown" if k is None else k
+            languages[k] = Language(record["seed"], key, src.get("year", 0), parent)
+        return languages[k]
+
+    def transparent(slot):
+        meaning = slot["values"].get("meaning") or []
+        if not meaning or None in meaning:
+            return False
+        k = lore.parse(slot["roles"]["people"])[1] if slot["roles"].get("people") else None
+        lang = language(k)
+        words = [lang.word(("~" + m) if m in ("plural",) else m, told) for m in meaning]
+        if any(w is None for w in words):
+            return False
+        if slot["kind"] == "house_name":
+            stem = lang.join([lang.word(m, told) for m in meaning if m != "plural"])
+            if stem is None:
+                return False
+            parts = lang.grammar.derive("plural", stem)
+            form = lang.join([lang.word(p, told) if isinstance(p, str) else p for p in parts])
+        else:
+            form = lang.join(words)
+        return form is not None and lang.sounds.spell(form).lower() == slot["value"].lower()
+
+    slots = {f"slot:{s['id']}": s for s in lore.data["slots"]}
+    common_of = defaultdict(list)
+    for s in slots.values():
+        if s["kind"] == "common_name":
+            common_of[s["roles"]["of"]].append(s)
+    table = c["words"]
+    place_common, calques = {}, []
+    for key, s in slots.items():
+        if s["kind"] in ("place_name", "house_name", "realm_name", "deity_name", "famine_name"):
+            if len(common_of[key]) != 1:
+                failures.append(f"{key} has {len(common_of[key])} Common names")
+                continue
+            if s["kind"] == "place_name":
+                place_common[s["roles"]["place"]] = common_of[key][0]["value"]
+    for key, s in slots.items():
+        if s["kind"] not in ("place_name", "house_name") or len(common_of[key]) != 1:
+            continue
+        cs, v = common_of[key][0], common_of[key][0]["values"]
+        if s["kind"] == "place_name":
+            pid = lore.parse(s["roles"]["place"])[1]
+            held = s["values"]["aged_until"] == told and lore.places[pid]["living"]
+            clear = held and s["roles"].get("people") is not None and transparent(s)
+        else:
+            clear = transparent(s)
+        if v["how"] == "kept":
+            if cs["value"] != s["value"]:
+                failures.append(f"{cs['id']} keeps a name that is not the native one")
+            if clear and v["fallback"] != "kept":
+                failures.append(f"{cs['id']} keeps a transparent name")
+            continue
+        if not clear:
+            failures.append(f"{cs['id']} calques a name its holders no longer understand")
+            continue
+        meaning = list(s["values"]["meaning"])
+        words = v["words"]
+        if s["kind"] == "place_name":
+            if v["fallback"] == "qualifier":
+                q, words = words[0], words[1:]
+                expect = f"{q.capitalize()} " + "".join(words).capitalize()
+            else:
+                expect = "".join(words).capitalize()
+            heads = [m for m in meaning if m in table["places"] and len(meaning) == 2]
+            english = sorted(
+                meaning,
+                key=lambda m: (
+                    m
+                    in (
+                        "mountain",
+                        "sea",
+                        "lake",
+                        "river",
+                        "marsh",
+                        "hill",
+                        "wood",
+                        "hold",
+                        "well",
+                        "field",
+                        "town",
+                    ),
+                    meaning.index(m),
+                ),
+            )
+            if (
+                not heads
+                or len(words) != len(english)
+                or any(w not in table["places"][m] for w, m in zip(words, english, strict=False))
+            ):
+                failures.append(f"{cs['id']} does not translate its name's meaning")
+            if cs["value"] != expect:
+                failures.append(f"{cs['id']} is not its words joined")
+            calques.append(cs["value"].lower())
+        else:
+            thing = next(m for m in reversed(meaning) if m in table["houses"])
+            quality = [m for m in meaning if m not in (thing, "plural")]
+            expect = "the " + " ".join(
+                [*(q.capitalize() for q in quality), table["houses"][thing].capitalize()]
+            )
+            if cs["value"] != expect:
+                failures.append(f"{cs['id']} does not translate its house's emblem")
+    if len(set(calques)) < len(calques):
+        failures.append("two places share a Common name")
+    natives = {s["value"].lower() for s in slots.values() if s["kind"] == "place_name"}
+    if any(name in natives for name in calques):
+        failures.append("a Common place name is another place's native name")
+    for key, s in slots.items():
+        if len(common_of.get(key, [])) != 1:
+            continue
+        cs = common_of[key][0]
+        if s["kind"] == "realm_name":
+            pid = lore.parse(s["roles"]["capital"])[1]
+            if not cs["value"].endswith(f" of {place_common[f'place:{pid}']}"):
+                failures.append(f"{cs['id']} is not named for its capital's Common name")
+        elif s["kind"] == "deity_name":
+            if not cs["value"].startswith(s["value"] + ", the "):
+                failures.append(f"{cs['id']} does not keep its deity's name")
+        elif s["kind"] == "famine_name":
+            want = f"{s['values']['epithet']} of {place_common[s['roles']['place']]}"
+            if cs["value"] != want:
+                failures.append(f"{cs['id']} is not named for its worst-hit place in Common")
+    return failures
+
+
+def bad_words(directory):
+    """The listed words spelled in a-z, from the repository's lists: short ones and long ones."""
+    short, long_ = set(), set()
+    for path in sorted(directory.iterdir()):
+        if path.name in ("LICENSE", "README.md", "USERS.md", "NOTICE.md") or not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            word = plain(line.strip())
+            if re.fullmatch("[a-z]+", word):
+                (short if len(word) <= 3 else long_).add(word)
+    return short, long_
+
+
+def plain(text):
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in text if not unicodedata.combining(ch)).lower()
+
+
+def check_bad_words(lore, directory=None):
+    """No name a reader shows, native or Common, spells a listed word: a short entry as a whole
+    word or a Common name's part, a long one anywhere in a word."""
+    directory = directory or Path(__file__).resolve().parents[1] / "worldwright/lore/badwords"
+    short, long_ = bad_words(directory)
+    allow = {plain(w) for w in lore.data["common"].get("allow", [])}
+    failures = []
+
+    def spelled(text, parts=()):
+        words = [w for w in re.split(r"[\s\-]+", plain(text)) if w]
+        for w in [*words, *map(plain, parts)]:
+            if w not in allow and (w in short or w in long_):
+                return w
+        for w in words:
+            if w in allow:
+                continue
+            for i in range(len(w)):
+                for j in range(i + 4, len(w) + 1):
+                    if w[i:j] in long_:
+                        return w[i:j]
+        return None
+
+    for s in lore.data["slots"]:
+        texts = [s["value"], s["values"].get("formed_as")]
+        parts = s["values"].get("words", []) if s["kind"] == "common_name" else []
+        for text in texts:
+            if text is not None and spelled(text, parts) is not None:
+                failures.append(f"{s['id']} spells a listed word")
+                break
     return failures
 
 
