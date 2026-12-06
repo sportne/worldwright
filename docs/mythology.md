@@ -276,3 +276,20 @@ Reported as failure readouts even if every expectation holds:
 - daughter myths of single-hamlet peoples, which are most of them.
 
 Then the creator reads, from each world, one founding people's myths with one daughter's, and one interpretation.
+
+## From myth to religion: next steps
+
+A plan approved by the creator after design 52. It is not part of design 52, whose expectations stay as frozen. Myth is what a people believes; religion is what it does with that belief. Steps 1 and 2 can never contradict the simulated world. Step 3 is where religion starts to shape it.
+
+1. **Myth (design 52).** The gods, sacred places and promises the rest builds on.
+2. **Religion as practice, in lore only.** This step adds:
+   - rites and festivals, for a founding or a victory;
+   - taboos, such as a feared plague that goes unnamed or a sacred grove that goes uncut;
+   - keepers of sacred places;
+   - worship centres at holy places that survive. These give the [project brief](project-brief.md)'s "declining religious center" site identity something to rest on.
+
+   All of it follows from myths and recorded events, as library 4 does, and it changes no outcome.
+3. **Religion that changes the history.** This needs a new generator and its own trial:
+   - pilgrimage as a livelihood, listed among the candidates in [more livelihoods](livelihoods.md#candidates) as a link point to this work;
+   - religious disputes that change who controls land or trade ([backlog](backlog.md#settlement-history), alliances and disputes);
+   - conversion and splits when a people moves or is conquered.
