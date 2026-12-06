@@ -78,4 +78,4 @@ Measure how many places receive lore, how varied it is across worlds, whether an
 - What makes a place more supernatural: marginal ground, ruins, old battlefields, distance from towns.
 - Which events high supernatural may reinterpret, beyond plague, a hamlet dying out and a desert, and how often.
 - How a consumer asks for swapped details: a new seed for a path, or its own values for chosen slots.
-- Political and sacred memory: generator 15 records reigns and library 4 tells royal houses, conquests, liberations and holy places ([political and sacred memory](political-memory.md), design 50 in the [record](research/record.md#lore)). Open: belief claims about holy places, and king lists that age.
+- Political and sacred memory: generator 15 records reigns and library 4 tells royal houses, conquests, liberations and holy places ([political and sacred memory](political-memory.md), designs 50 and 51 in the [record](research/record.md#lore)). Open: adoption, belief claims about holy places, and king lists that age.
