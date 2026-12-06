@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from check_lore import check as check_lore_file
 
-from worldwright.history.core import RNG_CHANNELS
+from worldwright.history.core import RNG_CHANNELS, SALT_KINDS, SALT_REACH
 from worldwright.history.polities import RULER_DEATH
 from worldwright.history.rulers import recorded
 
@@ -132,7 +132,7 @@ def check_living(record, ocean):
             )
         if e["type"] in ("war", "rebellion"):
             raided.setdefault(e["year"], set()).update(e["details"]["struck"])
-    departures = 0
+    departures, funded = 0, set()
     for decision in record["founding_choice"]["decisions"]:
         for d in decision["departures"]:
             sponsor, village = (
@@ -176,12 +176,16 @@ def check_living(record, ocean):
                 abs_tol=1e-9,
             )
             departures += 1
-    # Households driven out by a raid may found a refuge, with no founding decision.
+            funded.add((d["destination"], decision["year"], d["sponsor"]))
+    # Households driven out by a raid may found a refuge, with no founding decision. Fleeing
+    # to a place their own home founded that decade joins it and founds nothing.
     for e in record["events"]:
         d = e["details"] if e["type"] == "raid" else {}
         if d.get("outcome") in ("seized", "fled") and d.get("refuge") is not None:
             site = sites[d["refuge"]]
             founding = {"year": e["year"], "parent": e["site"]}
+            if (d["refuge"], e["year"], e["site"]) in funded:
+                continue
             if (site["founded"], site["parent"]) == (e["year"], e["site"]) or founding in site.get(
                 "resettlements", []
             ):
@@ -194,6 +198,41 @@ def check_living(record, ocean):
         f"Seed {record['seed']} | {len(sites)} places founded | {len(final)} occupied in year {end} | "
         f"{sum(r['households'] for r in final):,.0f} households"
     )
+
+
+def check_livelihoods(record, ocean):
+    """Check generator 16's hunting food, salt sources, salt works and salt carried."""
+    width = ocean.shape[1]
+    sources = {s["cell"]: s["kind"] for s in record["geography"].get("salt_sources", [])}
+    salt = "salt_sources" in record["geography"]
+    assert set(sources.values()) <= set(SALT_KINDS)
+    for cell in sources:
+        assert not ocean.flat[cell]
+    first = record["snapshots"][0]["sites"]
+    wild = any("hunting" in row for row in first)
+    for snap in record["snapshots"]:
+        rows = {row["id"]: row for row in snap["sites"]}
+        for row in rows.values():
+            assert ("hunting" in row) == wild and ("salt" in row) == salt
+            assert row.get("hunting", 0.0) >= 0
+        worked = snap.get("salt", [])
+        assert ("salt" in snap) == salt
+        assert len({source for source, _, _ in worked}) == len(worked)
+        makers = {place for _, place, _ in worked}
+        for source, place, made in worked:
+            assert made > 0
+            (sy, sx), (py, px) = divmod(source, width), divmod(place, width)
+            assert source in sources and place in rows
+            assert np.hypot(sy - py, sx - px) <= SALT_REACH + 1e-9
+        for flow in snap["routes"]:
+            assert ("salt" in flow) == salt
+            if flow.get("salt", 0.0) > 0:
+                assert flow["from"] in makers
+        # Salt works make at least SALT_WORKS a decade, so each one worked a source.
+        assert {r["id"] for r in rows.values() if r.get("salt")} <= makers
+    if salt:
+        works = sum(len(s.get("salt", [])) > 0 for s in record["snapshots"])
+        print(f"Seed {record['seed']} | {len(sources)} salt sources | salt made in {works} decades")
 
 
 BEGAN = {"founded", "heir", "contested", "breakaway", "rebellion", "restored"}
@@ -304,6 +343,7 @@ def check(region):
         with gzip.open(region / "history.json.gz", "rt", encoding="utf-8") as saved:
             record = json.load(saved)
         check_living(record, layers["ocean"])
+        check_livelihoods(record, layers["ocean"])
         # Generator 15 records rulers.
         if "rulers" in record:
             check_rulers(record, world.get("stage_seeds", {}).get("polity", world["seed"]))

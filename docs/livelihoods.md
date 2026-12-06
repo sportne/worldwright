@@ -144,3 +144,56 @@ Frozen on 2026-12-06, after the creator's approval and before any code was writt
 6. **It is cheap and reproducible.** In both, generation is at most 5% slower than generator 15 by the median of interleaved runs per seed, `history.json.gz` is at most 6% larger, the region and lore checks pass, and parallel, single-process and hash-seed runs are byte-identical.
 
 Reported as failure readouts even if every expectation holds: salt works that open and close within 20 years; places with a tenth or more of their households making salt; charcoal burners in 1500 against the envelope, since boiling takes their fuel; arid coasts where every place makes its own salt and none is carried; island salt that finds no route; hamlets fed mostly by wild food that never reach 13 households; desert, alpine land and tundra still empty; and the distance salt travels from its source. Then the creator reads one salt town and one hunting place from each world.
+
+## Design 53 results
+
+Generator 16 at the commit that records these results, with generator 15 from bb355c0 in a separate worktree. Windows 11, Python 3.12.10, NumPy 2.2.6, SciPy 1.15.3. Each variant was generated with default settings and `WORLDWRIGHT_LIVELIHOODS` set to `none`, `wild` or `salt`, or unset for both. The measures came from a throwaway script over the saved regions. Expectations 1 and 2 held, and 3, 4, 5 and 6 failed.
+
+1. **Nothing else moves: pass.** On all three seeds control reproduced generator 15's history, layers, rivers and lore byte for byte once "regional/16" was read as "regional/15". The history's digest in the lore file matched too, since the history is the same. In wild, salt and both, the layers, rivers, founders, candidate sites and their kinds, deposits and hazard schedule equalled generator 15's.
+2. **Wild food reaches the margins, not the core: pass.** In wild, hunting and gathering gave 0.15% of all food on 9022, 1.26% on 9001 and 2.05% on 41. It gave 27.0% of the median hamlet's food on 9001 and 5.4% on 41. It was the main food of four places on each of 9001 and 41, the largest of 29.5 households.
+3. **Salt is made and carried: fail.**
+   - Salt works in 1500: 191 on 9022, 51 on 9001 and 33 on 41, so the first condition held.
+   - Every kind of source was worked on 9001 and 41. On 9022 none of the 13 brine springs was worked, against 462 solar pans, 42 boiled pans and 31 salt lakes.
+   - Of the living places more than 30 km from every source, 79% received salt in the decade to 1500 on 9022, but only 18% on 9001 and 44% on 41.
+4. **The margins gain: fail.** In both, the median households of places on marginal sites went from 27.7 to 24.1 on 9022 (−13%), from 17.1 to 17.4 on 9001 (+2%) and from 27.3 to 12.9 on 41 (−53%). Places on small islands on 9022 went from 12.8 to 12.1 (−6%). The measure is noisier than the 10% it asks for: across generator 15's five draws, the marginal median ran 22.6–28.6 on 9022, 14.1–19.8 on 9001 and 12.5–27.7 on 41.
+5. **Unrelated outcomes stay in the noise: fail.**
+   - Households in 1500 rose 5.9% on 9022 (102,782 to 108,802) and 3.2% on 9001 (153,965 to 158,964), but fell 3.4% on 41 (54,100 to 52,266), below the −2% floor and below all five draws (53,469–54,839).
+   - Three of the eight measures fell outside the envelope on every world:
+     - 9022: the largest polity (62 against 68–173), raids (1,679 against 1,309–1,545) and epidemic deaths (8,439 against 720–1,834);
+     - 9001: kingdoms and empires (37 against 38–52), wars (4,172 against 3,716–4,147) and epidemic deaths (20,757 against 5,931–8,707);
+     - 41: living places (746 against 722–738), epidemic deaths (18,523 against 5,998–15,043) and workshops (267 against 230–257).
+6. **It is cheap and reproducible: fail.**
+   - `history.json.gz` grew 31.9% on 9022, 14.7% on 9001 and 15.6% on 41, against a budget of 6%.
+   - Timing: pending; interleaved runs were under way when this was committed.
+   - Determinism (single-process and hash-seed runs against the parallel run): pending.
+   - The region check and library 4's lore check passed on all twelve regions once one counting error in the region check was corrected (below). No lore was changed.
+
+**Why epidemic deaths, size and the outer measures moved.** Each salt sale is a flow between two places and is recorded as a route. Epidemics spread along every link used in the previous decade. Salt about doubled the links used in a decade after year 1000 on the arid world, from 717 to 1,483, and raised them by about a third on the others, from 1,279 to 1,763 and from 1,242 to 1,650. Nearly all of the added links carried salt alone (691, 439 and 378 a decade). In the salt variant epidemic deaths were 4–11 times the envelope's range on 9022 and 1.8–2.7 times on 9001, and just above it on 41, while the wild variant kept them inside the envelope on every world. Without the added links, both's history would be 12%, 1.5% and 1.7% larger rather than 32%, 15% and 16%; the new `hunting` and `salt` keys on every census row and route add the rest.
+
+**Wild alone.** Wild was not one of the frozen comparisons for expectations 4 and 5, but it shows what wild food does without salt:
+- households rose 0.4%, 2.5% and 1.4%;
+- the envelope held all eight measures on 41, all but raids and workshops on 9001, and all but living places, kingdoms and wars on 9022;
+- the marginal median rose 27% on 9001 (17.1 to 21.7), fell 5% on 9022 and fell 66% on 41, where only two places on marginal sites still lived in 1500 against 20 in generator 15.
+
+**Failure readouts.**
+- **Short-lived salt works:** of the salt works that opened, 24% on 9022, 28% on 9001 and 41% on 41 closed within 20 years in both.
+- **Places heavily into salt:** pending, to be measured against households at the start of each decade.
+- **Charcoal burners in 1500, both:** 36 on 9022 (envelope 31–36), 299 on 9001 (267–304) and 282 on 41 (264–291), all inside the envelope. In salt alone 9001 rose to 315 and 41 fell to 255, both outside it.
+- **Arid coasts:** salt did not stay where it was made. On 9022, 76% of the salt made in the 1400s was carried to another place, and 92% on the other two worlds.
+- **Island salt:** on 9022, 57 places off the mainland made salt and 38 of them sold it elsewhere. On 9001 the figures were 34 and 30, and on 41 four and four.
+- **Wild-fed hamlets:** pending.
+- **Empty land in both:** pending by variant; in both, empty desert on 9022 fell from 47% to 28%, alpine land on 41 from 80% to 72% and tundra from 95% to 94%.
+- **Distance salt travelled:** in the 1400s, half the salt carried went 22.7 km or less on 9022, 35.4 km on 9001 and 25.3 km on 41, the farthest 100–121 km.
+
+**The correction to the region check.** On salt 9001 a place funded an expedition that resettled a site, then was raided in the same decade and its households fled to that new daughter. The check counted a flight as a founding whenever the refuge's resettlements named the same year and parent, so it counted this one twice. The record was consistent. A flight to a place its home founded that decade now joins it and founds nothing. Generator 15's regions still pass.
+
+### As built
+
+- **The switch.** `WORLDWRIGHT_LIVELIHOODS` takes `wild`, `salt`, both separated by a comma, or `none`; unset means both. A setting other than both is recorded in `world.json` as `livelihoods`. With a livelihood off, its keys are left out of the record entirely, which is how control reproduces generator 15.
+- **Salt reach.** A source is worked by the nearest place of ten households or more within 7 km in a straight line on the same landmass, not 7 km over land as proposed. Brine springs leave a border of four cells unsearched.
+- **Floods.** Wild food is not cut while a place is under floodwater, unlike fields, pasture and fish.
+- **The record.** Each snapshot lists every worked source with the place that worked it and the amount made, and the shared record lists every source with its kind. Census rows carry `hunting` and the `salt` role flag, and routes carry `salt`. In the atlas, hunting and gathering has its own livelihood colour, salt works join the gold-ringed roles, and salt sources are drawn in white among mineral occurrences, with the places that worked them.
+
+### Reading
+
+Wild food behaved as proposed and stayed close to the noise; salt did not. Salt was made widely, but it reached less than half of distant places on two worlds. Every sale opened a link that the history treats as contact, so salt more than doubled epidemic deaths, pushed three outer measures outside the envelope on every world, and made the history far larger. These results were not tuned. The creator decides whether to adopt wild food alone and how salt should travel, for example only along links that other goods already use, or without carrying contagion.

@@ -60,6 +60,31 @@ STORE_CAP = 0.64
 # followed deeper once, gaining DEEP_STOCK times its stock at DEEP_YIELD of its output per
 # worker. A hidden deposit within reach of a place is found with PROSPECT_CHANCE a decade.
 BOG_REGROWTH, DEEP_STOCK, DEEP_YIELD, PROSPECT_CHANCE = 0.05, 2.0, 0.5, 0.05
+# Livelihoods of generator 16, each of which can be switched off for a trial (design 53).
+LIVELIHOODS = ("wild", "salt")
+# Wild food: woodland at WILD_MIN_C or warmer, not claimed as a field, feeds WILD_FOOD a km²
+# of game and wild plants within RANGE_KM, and land beside the sea SHORE_FOOD a cell of
+# shellfish, seabirds and strand within RADIUS. Both are commons, like pasture and fish.
+WILD_FOOD, SHORE_FOOD, WILD_MIN_C = 0.03, 0.05, 2
+# Salt sources, with the work and fuel to make a unit of salt at each kind.
+SALT_KINDS = {
+    "solar pan": (0.5, 0.0),
+    "boiled pan": (0.8, 1.0),
+    "salt lake": (0.5, 0.0),
+    "brine spring": (0.6, 0.6),
+}
+# A sea pan is solar on flat coast at SOLAR_C or warmer with moisture up to SOLAR_MOISTURE, and a
+# closed lake of SALT_LAKE_KM2 or more is a salt lake where moisture is below SALT_LAKE_MOISTURE.
+SOLAR_C, SOLAR_MOISTURE, SALT_LAKE_KM2, SALT_LAKE_MOISTURE = 15, 1.0, 4, 0.85
+PAN_GRADE, PAN_HEIGHT = 0.02, 10
+# Brine springs: one try per BRINE_BLOCK km block, on dry ground within BRINE_HEIGHT, up to
+# BRINE_GRADE and more than BRINE_SEA km from the sea.
+BRINE_BLOCK, BRINE_CHANCE, BRINE_HEIGHT, BRINE_GRADE, BRINE_SEA = 32, 0.15, (20, 400), 0.05, 16
+# A source is worked by the nearest place of SALT_HOUSEHOLDS or more within SALT_REACH km on
+# its landmass. Each decade a place wants salt per household, per unit of grazing food and per
+# unit of fishing and hunting food, and a place making SALT_WORKS a decade has salt works.
+SALT_REACH, SALT_HOUSEHOLDS, SALT_WORKS = 7, 10, 0.5
+SALT_PER_HOUSEHOLD, SALT_PER_HERD, SALT_PER_CATCH = 0.01, 0.01, 0.01
 # Each named stream can take its own seed (see Terrain.rng). Sites and founders share a
 # channel under different keys, as they did when both were "geography".
 RNG_CHANNELS = {
@@ -77,6 +102,7 @@ RNG_CHANNELS = {
     "prospect": 2347,
     "disease_kind": 2351,
     "revenge": 2357,
+    "salt": 2371,
 }
 
 
@@ -120,9 +146,10 @@ class Candidate:
 class Terrain:
     """Shared geography, founders and hazard schedule for every history of one region."""
 
-    def __init__(self, seed, layers, hydro, stage_seeds=None):
+    def __init__(self, seed, layers, hydro, stage_seeds=None, livelihoods=LIVELIHOODS):
         self.seed = seed
         self.stage_seeds = dict(stage_seeds or {})
+        self.livelihoods = frozenset(livelihoods)
         self.ocean = np.asarray(layers["ocean"], dtype=bool)
         fields = settlement_fields({name: layers[name] for name in GEOGRAPHY_LAYERS}, hydro)
         resources = food_resources(fields, hydro)
@@ -168,6 +195,10 @@ class Terrain:
                 "output_per_worker": float(native.uniform(0.68, 1.20)),
             }
         self.deposit_cells = np.array(sorted(self.deposits), dtype=int)
+        self.wild = self.wild_ground(fields, resources) if "wild" in self.livelihoods else {}
+        self.salt_sources, self.salt_near = [], {}
+        if "salt" in self.livelihoods:
+            self.find_salt(fields, hydro)
         self.travel = {}
         self.routes = {}
         self.ore_access = {}
@@ -352,6 +383,93 @@ class Terrain:
             int((ya + r) * self.width + xa + c): RANGE_FOOD for r, c in zip(rows, cols, strict=True)
         }
 
+    def wild_ground(self, fields, resources):
+        """Each candidate site's woodland game and shore, as commons keys and food a decade.
+
+        A woodland cell's key is the cell and a shore cell's is the cell plus the region's size,
+        so a cell can be both and each is shared among the places that reach it as such.
+        """
+        dry = ~(fields["water"] | (fields["q"] > 0))
+        woods = resources["timber"] & (fields["temperature_c"] >= WILD_MIN_C)
+        shore = dry & ndi.binary_dilation(fields["ocean"], CARD)
+        far = np.arange(-RANGE_KM, RANGE_KM + 1)
+        disk = far[:, None] ** 2 + far[None, :] ** 2 <= RANGE_KM**2
+        near = np.arange(-RADIUS, RADIUS + 1)
+        near_disk = near[:, None] ** 2 + near[None, :] ** 2 <= RADIUS**2
+        wild = {}
+        for cell in self.cells.tolist():
+            y, x = divmod(cell, self.width)
+            game = self.reach(y, x, dry, woods, disk, RANGE_KM)
+            strand = self.reach(y, x, dry, shore, near_disk, RADIUS)
+            keys = np.concatenate([game, strand + self.size])
+            food = np.concatenate([np.full(len(game), WILD_FOOD), np.full(len(strand), SHORE_FOOD)])
+            wild[cell] = (keys, food)
+        return wild
+
+    def reach(self, y, x, dry, mask, disk, radius):
+        """Cells of mask within radius of (y, x) over connected dry land, ascending."""
+        ya, yb = max(0, y - radius), min(self.height, y + radius + 1)
+        xa, xb = max(0, x - radius), min(self.width, x + radius + 1)
+        if not mask[ya:yb, xa:xb].any():
+            return np.zeros(0, dtype=np.int64)
+        clip = disk[ya - y + radius : yb - y + radius, xa - x + radius : xb - x + radius]
+        start = np.zeros_like(clip)
+        start[y - ya, x - xa] = True
+        reached = ndi.binary_propagation(start, structure=CARD, mask=dry[ya:yb, xa:xb] & clip)
+        rows, cols = np.divmod(np.flatnonzero(reached & mask[ya:yb, xa:xb]), xb - xa)
+        return ((ya + rows) * self.width + xa + cols).astype(np.int64)
+
+    def find_salt(self, fields, hydro):
+        """Sea pans, salt lakes and brine springs, and the candidate sites that can work each."""
+        z, grade, ocean = fields["z"], fields["grade"], fields["ocean"]
+        t, m = fields["temperature_c"], fields["moisture_ratio"]
+        dry = ~(fields["water"] | (fields["q"] > 0))
+        sources = {}
+        # Sea pans: the flattest low cell beside the sea in each tile.
+        flat_coast = (
+            dry & ndi.binary_dilation(ocean, CARD) & (grade <= PAN_GRADE) & (z <= PAN_HEIGHT)
+        )
+        for y0 in range(0, self.height, TILE):
+            for x0 in range(0, self.width, TILE):
+                block = np.s_[y0 : y0 + TILE, x0 : x0 + TILE]
+                cells = np.argwhere(flat_coast[block])
+                if not len(cells):
+                    continue
+                dy, dx = min(cells.tolist(), key=lambda c: (grade[y0 + c[0], x0 + c[1]], c))
+                y, x = y0 + dy, x0 + dx
+                solar = t[y, x] >= SOLAR_C and m[y, x] <= SOLAR_MOISTURE
+                sources[y * self.width + x] = "solar pan" if solar else "boiled pan"
+        for lake in hydro["lakes"]:
+            cell = lake["cell"]
+            if (
+                lake["outflow_m3s"] == 0
+                and lake["area_km2"] >= SALT_LAKE_KM2
+                and m.flat[cell] < SALT_LAKE_MOISTURE
+            ):
+                sources[cell] = "salt lake"
+        # Brine springs, drawn on their own stream so no other draw moves.
+        inland = ndi.distance_transform_edt(~ocean) > BRINE_SEA
+        low, high = BRINE_HEIGHT
+        eligible = dry & inland & (z >= low) & (z <= high) & (grade <= BRINE_GRADE)
+        eligible[:4] = eligible[-4:] = False
+        eligible[:, :4] = eligible[:, -4:] = False
+        draw = self.rng("salt", 1)
+        for y0 in range(0, self.height, BRINE_BLOCK):
+            for x0 in range(0, self.width, BRINE_BLOCK):
+                cells = np.argwhere(eligible[y0 : y0 + BRINE_BLOCK, x0 : x0 + BRINE_BLOCK])
+                if len(cells) and draw.random() < BRINE_CHANCE:
+                    dy, dx = cells[draw.integers(len(cells))]
+                    sources.setdefault(int((y0 + dy) * self.width + x0 + dx), "brine spring")
+        self.salt_sources = [{"cell": c, "kind": k} for c, k in sorted(sources.items())]
+        # Candidate sites within SALT_REACH km on the same landmass, nearest first.
+        land, _ = ndi.label(~ocean, CARD)
+        sy, sx = np.divmod(self.cells, self.width)
+        for source in self.salt_sources:
+            y, x = divmod(source["cell"], self.width)
+            d = np.hypot(sy - y, sx - x)
+            near = np.flatnonzero((d <= SALT_REACH) & (land.flat[self.cells] == land[y, x]))
+            self.salt_near[source["cell"]] = sorted((float(d[i]), int(self.cells[i])) for i in near)
+
     def make_shocks(self, fields):
         shocks = []
         gen = self.rng("weather", 0)
@@ -523,6 +641,7 @@ class Terrain:
                 for kind in ("open", "pioneer", "well")
             },
             "marginal_count": int(self.marginal.sum()),
+            **({"salt_sources": self.salt_sources} if "salt" in self.livelihoods else {}),
         }
 
 
@@ -552,6 +671,7 @@ class Settlement:
     mine: bool = False
     workshop: bool = False
     charcoal: bool = False
+    salt: bool = False
     fuel: float = 0.0
     previous_households: float = 0.0
     previous_peak: float = 0.0
@@ -575,6 +695,8 @@ class History:
         # A refuge whose households cannot pay for its well digs it themselves: the site
         # being founded so, and the cost each such refuge bears in its first full decade.
         self.digging, self.well_debts = None, {}
+        # Each salt source worked this decade, with the place that worked it and the salt made.
+        self.salt_worked = {}
         self.ledger = []
         self.snapshots = []
         self.used = set()
@@ -728,7 +850,24 @@ class History:
                     currents[key] = (price, capacity)
         return currents
 
+    def wild_capacity(self, active):
+        """Wild food each place can gather this decade, its share of every commons it reaches."""
+        wild = self.terrain.wild
+        cells = [c for c in sorted(active) if len(wild[c][0])]
+        if not cells:
+            return {}
+        every = np.concatenate([wild[c][0] for c in cells])
+        counts = np.bincount(every, minlength=2 * self.terrain.size)
+        open_ground = np.ones(2 * self.terrain.size, dtype=bool)
+        if self.claims:
+            open_ground[np.fromiter(self.claims, dtype=np.int64)] = False
+        share = np.concatenate([wild[c][1] for c in cells]) / counts[every] * open_ground[every]
+        sizes = np.array([len(wild[c][0]) for c in cells])
+        totals = np.add.reduceat(share, np.cumsum(sizes) - sizes)
+        return dict(zip(cells, totals.tolist(), strict=True))
+
     def base_provisions(self, active, environment, effects):
+        wild = self.wild_capacity(active) if self.terrain.wild else {}
         commons = defaultdict(int)
         for cell in active:
             candidate = self.terrain.candidates[cell]
@@ -771,6 +910,7 @@ class History:
                 val / commons[key] for key, val in c.pasture.items() if key not in self.claims
             )
             fish_capacity = sum(val / commons[key] for key, val in c.fish.items())
+            wild_capacity = wild.get(cell, 0.0)
             inundated = site.flood_until > self.year
             if inundated:
                 # Prolonged floodwater closes fields and makes part of the site uninhabitable.
@@ -778,16 +918,18 @@ class History:
                 farm_capacity *= 0.24
                 pasture_capacity *= 0.30
                 fish_capacity *= 0.55
-            gather_work = min(
-                (pasture_capacity + fish_capacity) / 3.1,
-                max(0, 0.90 * site.households - field_work),
-            )
-            gather_share = min(
-                1.0, 3.1 * gather_work / max(0.001, pasture_capacity + fish_capacity)
-            )
+            gatherable = pasture_capacity + fish_capacity
+            if wild_capacity:
+                gatherable += wild_capacity
+            gather_work = min(gatherable / 3.1, max(0, 0.90 * site.households - field_work))
+            gather_share = min(1.0, 3.1 * gather_work / max(0.001, gatherable))
             crop = farm_capacity * environment[cell]
             grazing = pasture_capacity * gather_share * (0.47 + 0.53 * environment[cell])
             fishing = fish_capacity * gather_share * (0.86 + 0.14 * environment[cell])
+            hunting = wild_capacity * gather_share * (0.75 + 0.25 * environment[cell])
+            food = crop + grazing + fishing
+            if hunting:
+                food += hunting
             forest = sum(w not in self.claims for w in c.woodland)
             wood_before = site.fuel
             wood_lost = 0.0
@@ -824,10 +966,11 @@ class History:
                 "disease_losses": start - site.households,
                 "housing_capacity": 0.19 * start if inundated else None,
                 "inundated": inundated,
-                "food": crop + grazing + fishing,
+                "food": food,
                 "crop": crop,
                 "grazing": grazing,
                 "fishing": fishing,
+                "hunting": hunting,
                 "field_reference": field_base,
                 "productivity": float(environment[cell]),
                 "stocks_before": site.stocks,
@@ -836,7 +979,7 @@ class History:
                 "wood_net_growth": site.fuel - after_fire,
                 "labor": max(0.0, site.households - field_work - gather_work),
                 "primary": min(site.households, field_work + gather_work),
-                "primary_capacity": field_base / 4.2 + (pasture_capacity + fish_capacity) / 3.1,
+                "primary_capacity": field_base / 4.2 + gatherable / 3.1,
                 "local": 0.71 * site.households,
                 "hauling": 0.0,
                 "mining": 0.0,
@@ -854,6 +997,10 @@ class History:
                 "metal_imports": 0.0,
                 "metal_exports": 0.0,
                 "metal_consumed": 0.0,
+                "salt": 0.0,
+                "salting": 0.0,
+                "salt_imports": 0.0,
+                "salt_exports": 0.0,
                 "migration_in": 0.0,
                 "migration_out": 0.0,
                 "founders_out": 0.0,
@@ -1075,6 +1222,61 @@ class History:
                 providers[:] = [p for p in providers if p[0] not in spent_fuels]
         return worked
 
+    def salt_trade(self, active, rows, neighbors, capacity, flows):
+        """Make salt at the sources places work and sell it, own salt first, then cheapest."""
+        t = self.terrain
+        makers, worked = defaultdict(list), {}
+        for source in t.salt_sources:
+            for _, cell in t.salt_near[source["cell"]]:
+                if cell in active and active[cell].households >= SALT_HOUSEHOLDS:
+                    work, fuel = SALT_KINDS[source["kind"]]
+                    makers[cell].append((work + fuel, work, fuel, source["cell"]))
+                    break
+        if not makers:
+            return worked
+        for options in makers.values():
+            options.sort()
+        demand = {
+            b: SALT_PER_HOUSEHOLD * active[b].households
+            + SALT_PER_HERD * row["grazing"]
+            + SALT_PER_CATCH * (row["fishing"] + row["hunting"])
+            for b, row in rows.items()
+        }
+        orders = sorted(
+            [(0, 0.0, maker, maker) for maker in makers]
+            + [
+                (1, cost, maker, buyer)
+                for maker in makers
+                for buyer, cost in neighbors[maker].items()
+            ]
+        )
+        for _, cost, maker, buyer in orders:
+            if demand[buyer] <= MIN_SHIPMENT:
+                continue
+            row, site, haul = rows[maker], active[maker], cost / 110
+            for _, work, fuel, source in makers[maker]:
+                amount = min(demand[buyer], row["labor"] / (work + haul))
+                if fuel:
+                    amount = min(amount, site.fuel / fuel)
+                if buyer != maker:
+                    amount = min(amount, capacity[pair(maker, buyer)])
+                if amount <= MIN_SHIPMENT:
+                    continue
+                row["labor"] -= (work + haul) * amount
+                row["salting"] += work * amount
+                row["hauling"] += haul * amount
+                row["salt"] += amount
+                site.fuel -= fuel * amount
+                demand[buyer] -= amount
+                worked[source] = maker, worked.get(source, (maker, 0.0))[1] + amount
+                if self.send(flows, "salt", maker, buyer, amount):
+                    capacity[pair(maker, buyer)] -= amount
+                    row["salt_exports"] += amount
+                    rows[buyer]["salt_imports"] += amount
+                if demand[buyer] <= MIN_SHIPMENT:
+                    break
+        return worked
+
     def provisions_trade(self, active, rows, neighbors, capacity, flows):
         peers = defaultdict(dict)
         available = {
@@ -1083,6 +1285,8 @@ class History:
         requested = {}
         for a, row in rows.items():
             professional = row["metalworking"] + row["mining"] + row["charcoal"]
+            if row.get("salting"):
+                professional += row["salting"]
             # Carry a small growth margin, with extra demand from earnings of actual work.
             requested[a] = max(
                 0.0,
@@ -1097,7 +1301,10 @@ class History:
                 continue
             for buyer, price in neighbors[seller].items():
                 if requested[buyer] >= MIN_SHIPMENT:
-                    barter = flows.get((buyer, seller), {}).get("metal", 0.0)
+                    goods = flows.get((buyer, seller), {})
+                    barter = goods.get("metal", 0.0)
+                    if goods.get("salt"):
+                        barter += goods["salt"]
                     orders.append((price - min(19.0, 5 * barter), seller, buyer))
         # Split sizeable orders to reduce dependency on any one grower, then
         # backfill demand that other suppliers proved unable to fill.
@@ -1201,6 +1408,8 @@ class History:
                 + row["charcoal"]
                 + row["metalworking"]
             )
+            if row.get("salting"):
+                row["jobs"] += row["salting"]
             row["service_capacity"] = services
             row["services"] = min(row["labor"], services)
             row["labor"] -= row["services"]
@@ -1434,6 +1643,11 @@ class History:
                 "charcoal_burning_began",
                 "charcoal_burning_ended",
             ),
+            "salt": (
+                row["salt"] >= SALT_WORKS and not site.abandoned,
+                "salt_works_opened",
+                "salt_works_closed",
+            ),
         }
         for name, (value, opened, lost) in flags.items():
             if value != getattr(site, name):
@@ -1452,6 +1666,10 @@ class History:
         row["suppliers"] = suppliers
 
     def capture(self, rows, flows, mines, newly):
+        wild, salt = "wild" in self.terrain.livelihoods, "salt" in self.terrain.livelihoods
+        goods = (
+            ("food", "ore", "fuel", "metal", "salt") if salt else ("food", "ore", "fuel", "metal")
+        )
         snapshots = []
         for cell, site in sorted(self.people.items()):
             row = rows.get(cell, {})
@@ -1466,6 +1684,8 @@ class History:
                 "mine": site.mine,
                 "workshop": site.workshop,
                 **{key: row.get(key, 0.0) for key in CENSUS},
+                **({"hunting": row.get("hunting", 0.0)} if wild else {}),
+                **({"salt": site.salt} if salt else {}),
                 "starter_households": self.starters[cell][0] if cell in newly else 0.0,
             }
             # Rounding leaves a zero unchanged, so zeros skip it.
@@ -1483,7 +1703,7 @@ class History:
                 "id": route_id(pair(a, b)),
                 "from": a,
                 "to": b,
-                **{g: flows[a, b].get(g, 0.0) for g in ("food", "ore", "fuel", "metal")},
+                **{g: flows[a, b].get(g, 0.0) for g in goods},
             }
             for a, b in sorted(flows)
         ]
@@ -1493,6 +1713,16 @@ class History:
                 "sites": snapshots,
                 "routes": route_rows,
                 "mines": [[deposit, place] for deposit, place in sorted(mines.items())],
+                **(
+                    {
+                        "salt": [
+                            [c, place, round(made, 7)]
+                            for c, (place, made) in sorted(self.salt_worked.items())
+                        ]
+                    }
+                    if salt
+                    else {}
+                ),
             }
         )
 
@@ -1526,6 +1756,8 @@ class History:
             extracted = defaultdict(float)
             rows = self.base_provisions(active, environmental, effects)
             mines = self.industry(active, rows, neighbors, capacity, flows, extracted)
+            if self.terrain.salt_sources:
+                self.salt_worked = self.salt_trade(active, rows, neighbors, capacity, flows)
             peers = self.provisions_trade(active, rows, neighbors, capacity, flows)
             changes = self.expand_fields(active, rows)
             self.population(active, rows, neighbors, changes)
