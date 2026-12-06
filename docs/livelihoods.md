@@ -1,6 +1,6 @@
 # More livelihoods · design proposal and trial
 
-The creator asked whether the world should have more livelihoods. Today every place lives by farming, herding or fishing, and some also mine, burn charcoal, work metal, haul goods or serve their neighbours. This note surveys prior work, measures what generator 15's histories offer, evaluates six candidates and proposes a first increment of two livelihoods, with a frozen trial, design 53. The creator approved it with every recommended answer (see [Decided by the creator](#decided-by-the-creator)), and design 53 was frozen before any code was written. Every rule and number under [Proposal](#proposal) is untested until the trial reports.
+The creator asked whether the world should have more livelihoods. Today every place lives by farming, herding or fishing, and some also mine, burn charcoal, work metal, haul goods or serve their neighbours. This note surveys prior work, measures what generator 15's histories offer, evaluates six candidates and proposes a first increment of two livelihoods, with a frozen trial, design 53. The creator approved it with every recommended answer (see [Decided by the creator](#decided-by-the-creator)), and design 53 was frozen before any code was written. Every rule and number under [Proposal](#proposal) was an assumption. The [results](#design-53-results) passed expectations 1 and 2 and failed 3–6, and the [options](#options-for-the-creator) await the creator.
 
 ## Prior work
 
@@ -164,8 +164,8 @@ Generator 16 at the commit that records these results, with generator 15 from bb
      - 41: living places (746 against 722–738), epidemic deaths (18,523 against 5,998–15,043) and workshops (267 against 230–257).
 6. **It is cheap and reproducible: fail.**
    - `history.json.gz` grew 31.9% on 9022, 14.7% on 9001 and 15.6% on 41, against a budget of 6%.
-   - Timing: pending; interleaved runs were under way when this was committed.
-   - Determinism (single-process and hash-seed runs against the parallel run): pending.
+   - By the median of three interleaved runs per seed, generation took 10.5% longer on 9022 (71.7 s to 79.1 s), 1.8% longer on 9001 (62.5 s to 63.6 s) and 4.2% longer on 41 (58.0 s to 60.4 s). The arid world misses the 5% budget. Each seed's three runs lay within 1.6 s of each other.
+   - Single-process runs and runs under another hash seed matched the parallel run byte for byte in every file on all three seeds.
    - The region check and library 4's lore check passed on all twelve regions once one counting error in the region check was corrected (below). No lore was changed.
 
 **Why epidemic deaths, size and the outer measures moved.** Each salt sale is a flow between two places and is recorded as a route. Epidemics spread along every link used in the previous decade. Salt about doubled the links used in a decade after year 1000 on the arid world, from 717 to 1,483, and raised them by about a third on the others, from 1,279 to 1,763 and from 1,242 to 1,650. Nearly all of the added links carried salt alone (691, 439 and 378 a decade). In the salt variant epidemic deaths were 4–11 times the envelope's range on 9022 and 1.8–2.7 times on 9001, and just above it on 41, while the wild variant kept them inside the envelope on every world. Without the added links, both's history would be 12%, 1.5% and 1.7% larger rather than 32%, 15% and 16%; the new `hunting` and `salt` keys on every census row and route add the rest.
@@ -177,12 +177,12 @@ Generator 16 at the commit that records these results, with generator 15 from bb
 
 **Failure readouts.**
 - **Short-lived salt works:** of the salt works that opened, 24% on 9022, 28% on 9001 and 41% on 41 closed within 20 years in both.
-- **Places heavily into salt:** pending, to be measured against households at the start of each decade.
+- **Places heavily into salt:** measured against a place's households when the decade began, 59 places on 9022, 76 on 9001 and 53 on 41 put a tenth or more of their households to salt in at least one decade in both. The most any place gave was 31%, 58% and 55% of its households.
 - **Charcoal burners in 1500, both:** 36 on 9022 (envelope 31–36), 299 on 9001 (267–304) and 282 on 41 (264–291), all inside the envelope. In salt alone 9001 rose to 315 and 41 fell to 255, both outside it.
 - **Arid coasts:** salt did not stay where it was made. On 9022, 76% of the salt made in the 1400s was carried to another place, and 92% on the other two worlds.
 - **Island salt:** on 9022, 57 places off the mainland made salt and 38 of them sold it elsewhere. On 9001 the figures were 34 and 30, and on 41 four and four.
-- **Wild-fed hamlets:** pending.
-- **Empty land in both:** pending by variant; in both, empty desert on 9022 fell from 47% to 28%, alpine land on 41 from 80% to 72% and tundra from 95% to 94%.
+- **Wild-fed hamlets:** in both, 16 hamlets on 9001 and 10 on 41 drew more than half their food from the wild in some decade, and 8 and 5 of them never reached 13 households. On 9022 there were none.
+- **Empty land:** land more than 8 km from any living place in 1500. Desert on 9022 stayed 47% empty in wild and in salt but fell to 28% in both, so the fall comes from a different history rather than from either livelihood. On 41, alpine land went from 80% empty to 84% in wild, 81% in salt and 72% in both, and tundra from 95% to 94%, 90% and 94%. Forest on 41 went from 33% to 30% in wild and in both.
 - **Distance salt travelled:** in the 1400s, half the salt carried went 22.7 km or less on 9022, 35.4 km on 9001 and 25.3 km on 41, the farthest 100–121 km.
 
 **The correction to the region check.** On salt 9001 a place funded an expedition that resettled a site, then was raided in the same decade and its households fled to that new daughter. The check counted a flight as a founding whenever the refuge's resettlements named the same year and parent, so it counted this one twice. The record was consistent. A flight to a place its home founded that decade now joins it and founds nothing. Generator 15's regions still pass.
@@ -196,4 +196,21 @@ Generator 16 at the commit that records these results, with generator 15 from bb
 
 ### Reading
 
-Wild food behaved as proposed and stayed close to the noise; salt did not. Salt was made widely, but it reached less than half of distant places on two worlds. Every sale opened a link that the history treats as contact, so salt more than doubled epidemic deaths, pushed three outer measures outside the envelope on every world, and made the history far larger. These results were not tuned. The creator decides whether to adopt wild food alone and how salt should travel, for example only along links that other goods already use, or without carrying contagion.
+Wild food behaved as proposed and stayed close to the noise; salt did not. Salt was made widely, but it reached less than half of distant places on two worlds. Every sale opened a link that the history treats as contact, so salt more than doubled epidemic deaths, pushed three outer measures outside the envelope on every world, and made the history far larger. These results were not tuned. Two problems need the creator's decision before anything is adopted.
+
+### Options for the creator
+
+**Salt links spread epidemics.** Salt-only links are new contacts, and the history spreads disease along every contact.
+
+1. *Salt rides existing links (recommended).* Salt is sold only by a place to itself or along a link that food, ore, fuel, metal or services already used in the same decade. This adds no contact, removes most of the file growth (both would have been 12%, 1.5% and 1.7% larger without salt-only links), and keeps disease as it is. The cost is reach: places that trade nothing get no salt, so expectation 3's half of distant places would likely fail further on 9001 and 41. The trial would need re-freezing with that expected.
+2. *Salt carried through markets.* A salt maker sells to its nearest market town, which passes salt on along its own links, as salt roads ran between works and market towns. This restores reach without new links between hamlets, but it is a larger design and a trial of its own. Recommended as the step after option 1 if distant places stay short of salt.
+3. *Salt links carry no contagion.* This keeps reach and the envelope but hides a rule. Carters and boatmen did bring disease, and a salt link would be the only link exempt. Not recommended.
+4. *Accept the rise.* Re-freeze with higher epidemic deaths expected. Not recommended: 4–11 times the arid world's range is a different history, not a livelihood.
+
+To cut file size further with any option, routes could record `salt` and census rows the `salt` flag only where they are non-zero, as `hunting` could be on worlds without wild food. This changes no outcome.
+
+**The arid world is 10.5% slower.** A profile of single-process runs of 9022 under both generators put the extra time in three parts. The salt step itself took about 4.1 s, mostly a Python loop over every maker's links each decade on a coast with 191 works. The terrain setup, wild food, and recording and serving the extra links took about 2 s more. The rest came from a different history, with about 1,200 more war resolutions and more random draws.
+
+1. *Re-time after salt option 1 (recommended).* Option 1 removes the salt-only links that cost recording, service and disease time. It also shrinks the salt step's orders to links already in use, which should cut most of the step's 4 s, and the loop can stop offering salt to places whose demand is met. Keep the 5% budget and judge it in the re-frozen trial.
+2. *Raise the arid budget to 10%.* Not recommended before option 1 is tried, since most of the cost comes from salt-only links that option 1 removes.
+3. *Adopt wild food alone now.* Its cost was not timed separately. Its own step measured about 0.8 ms a decade on the arid world, 12 ms on the tropical and 4 ms on the cold one, about 3% on the tropical world. Wild alone met expectation 2 and stayed close to the envelope, but it was not frozen to be judged alone, so adopting it needs the creator's call.
