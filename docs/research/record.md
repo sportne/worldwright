@@ -581,6 +581,47 @@ Samples for the creator, from `python -m worldwright.lore.reader LORE --myths` a
 - whether *always was* and arrivals over the sea need weights of their own;
 - whether library 5 is adopted as tried.
 
+*Note on fix 3:* both motifs already had nonzero weights in design 52. Over the 15 founding peoples, *always was* had an expected 1.4 draws, and *over the sea* an expected 1.6, possible only at the 5 sea homelands, none of them on 41. Drawing neither was chance: about a 23% and a 15% chance respectively.
+
+**Mythology, design 52b (a follow-up, not a frozen trial).** The creator approved three fixes after design 52 ([after design 52](../mythology.md#after-design-52)):
+
+1. A daughter tells an inherited beginning its refuge cannot support as a memory of the homeland it was first told in, anchored there (`remember`).
+2. `punished_for` is told only where the record shows the duty lapsed, and is then unsupported.
+3. *The world always was* weighs 2 instead of 1, and journeys are drawn by salience instead of evenly.
+
+Both weighting rules were fixed before the rerun. Design 52's record above stands.
+
+The run follows design 52's, on the code of this entry's commit, with the same scripts, environment and baseline. Readouts for fix 3 and names were added to `trial52.py`, and the outputs are in `runs/trial52b/`. Regions were generated one at a time, because three in parallel ran out of memory beside another session's runs.
+
+Every region passed `tests/check_region.py` and `tests/check_lore.py`. History, layers and rivers were byte-identical to the baseline, and library 5 minus myths still equals library 4. Myths built from truncated histories matched. Lore files were 144, 145 and 110 KB (+13.6%, +16.3% and +8.6%). Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, gave the generator's bytes on every world.
+
+Hashes, history then lore: 9022 `fa05fca8568280ff`, `7147449406e19915`; 9001 `a6aacf65c7d1df4d`, `05618cf8892b879c`; 41 `78e89f351e2bbbd1`, `3f37db8b311859ea`.
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Beginnings remembered from an earlier homeland | 4 (3 salt waters, 1 sun-baked) | 11 (5 salt waters, 4 earth diver, 2 first body) | 0 |
+| Sea motifs told of a homeland without sea | 0 | 0 | 0 |
+| Peoples telling a broken covenant; blaming a lapsed duty | 2; 0 | 8; 2 | 5; 0 |
+| Founding peoples drawing *always was* | 1 | 0 | 1 |
+| Founding peoples drawing *over the sea* | 3 | 1 | 0 (no sea homeland) |
+| Founding peoples drawing *always here* (design 52) | 0 (3) | 3 (3) | 2 (5) |
+| `here_from_the_first` true, false | 4, 1 | 4, 2 | 4, 0 |
+| Mean Jaccard: siblings, strangers, gap | 0.93, 0.34, 0.59 | 0.92, 0.21, 0.71 | 0.79, 0.24, 0.55 |
+| Holy places; cells held holy by two or more peoples | 92; 12 | 104; 20 | 30; 1 |
+| Lore build, medians of two interleaved runs | 9.89 → 11.76 s | 10.18 → 10.28 s | 5.82 → 5.99 s |
+
+- *Fix 1 holds.* The design 52 expectation 3 failure is gone: no sea motif is told of a land without sea. 15 daughters now hold a holy place in an ancestor's homeland, which is why shared holy cells rose. Unanchored people and gift episodes in daughters are still kept without a place, as before; fix 1 covers beginnings only.
+- *Fix 2 leaves few claims.* Only 2 of 15 broken covenants are blamed. 9022 and 41 have no `punished_for` claim, so design 52's expectation 6 clause "at least one per world" would now fail on both. One of the two blames on 9001 is Lijiri's: its holy place is now the remembered shore in Likleysho's old homeland, which no place of Lijiri's keeps, so fixes 1 and 2 together make its duty lapse.
+- *Fix 3 overshoots for journeys.* Drawn by salience, an arrival over the sea weighs 8 or 4 where the sea is rare, and *always here* weighs 1. So on 9022, 3 of 5 founding peoples arrive over the sea and none is always here. *Always was* is drawn twice across the 15. The rule was not retuned after the run.
+- *Names are unchanged by the fixes.* Rain is still a sky god on 9022, the only deity name that spells an English word from the language's glossary. Nis and Fes on 9001 are the only names of three letters or fewer. Six pairs of gods in one pantheon share their first three letters: Wabmi and Wabyi and their cognates in four more pantheons on 9022, and Taigorme and Taire on 41.
+- *Timing is unresolved.* The machine was loaded, and library 4 alone took 9.9 s on 9022 against 5.25 s in design 52. The +1.87 s there is within the spread of single runs (9.3–12.5 s), so this run cannot say whether the 1 s budget still holds. The fixes add no measurable work.
+
+*Learned:* remembering an unsupported beginning keeps daughters faithful to their land and their past, and removes design 52's failure. Telling blame only where it is arguable leaves it rare, because peoples seldom let their duty lapse before a disaster. Weighting journeys by salience makes arrivals common rather than occasional. *For the creator to decide:*
+
+- whether to accept that most worlds have no `punished_for`, or to widen what counts as a lapsed duty;
+- whether journeys should keep salience weights or return to even draws with a fixed small weight for arrivals over the sea;
+- whether to regenerate names like Rain that spell an English word.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:

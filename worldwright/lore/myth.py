@@ -285,6 +285,7 @@ CHANGES = {
     "re_anchor": "an anchored episode moved to a like feature of the new homeland",
     "drop": "a shaping episode with no like feature in the new homeland was forgotten",
     "unmoor": "an episode with no like feature in the new homeland kept no place",
+    "remember": "a beginning the new homeland cannot support is told of the old homeland",
     "add_flight": "the recorded flight became the journey",
     "promote": "the deity of the new homeland's most salient fact became chief",
     "demote": "a deity with no episode left faded to a spirit",
@@ -401,8 +402,13 @@ def eligible(name, facts):
     return not m["requires"] or any(facts[f] for f in m["requires"])
 
 
+ALWAYS_WAS = 2.0  # design 52b: a myth with no creation is as likely as a third-ranked fact
+
+
 def weight(name, ranked):
     """A motif expressing one of the homeland's three most salient facts is likelier."""
+    if name == "always_was":
+        return ALWAYS_WAS
     ranks = [ranked.index(f) for f in MOTIFS[name]["requires"] if f in ranked]
     return {0: 8.0, 1: 4.0, 2: 2.0}.get(min(ranks), 1.0) if ranks else 1.0
 
@@ -597,7 +603,7 @@ class Myths:
             for n in MOTIFS
             if MOTIFS[n]["part"] == "journey" and n != "flight" and eligible(n, facts)
         ]
-        origin.append(self.episode(journeys[int(rng("journey").integers(len(journeys)))], home))
+        origin.append(self.episode(pick(rng("journey"), journeys, ranked), home))
         origin.append(self.episode("sign", home, animal=animal("sign")))
         gifts = (
             (["gift_of_fish"] if eligible("gift_of_fish", facts) else [])
@@ -706,8 +712,24 @@ class Myths:
         facts, ranked = home["facts"], salience(home["facts"], self.counts)
         changes = []
 
+        def remember(e, index):
+            """A beginning the refuge cannot support, told of the homeland it was first told in:
+            its place there, or that homeland's first hearth if it had none."""
+            if e["anchor"] is None or "homeland" not in e["anchor"]:
+                anchor = e["anchor"] or {"feature": "hearth", "cell": self.cell(parent["hearth"])}
+                e["anchor"] = dict(anchor, homeland=parent["people"])
+                changes.append(
+                    {"year": born, "change": "remember", "myth": "creation", "episode": index}
+                )
+            return e
+
         def move(e, index, myth):
             e = dict(e, values=dict(e["values"]))
+            if e["part"] == "beginning" and (
+                (e["anchor"] is not None and "homeland" in e["anchor"])
+                or not eligible(e["motif"], facts)
+            ):
+                return remember(e, index)
             if e["anchor"] is None:
                 return e
             feature = e["anchor"]["feature"]
@@ -724,6 +746,8 @@ class Myths:
             if e["part"] == "shaping":
                 changes.append({"year": born, "change": "drop", "myth": myth, "episode": index})
                 return None
+            if e["part"] == "beginning":
+                return remember(e, index)
             e["anchor"] = None
             changes.append({"year": born, "change": "unmoor", "myth": myth, "episode": index})
             return e
@@ -1007,7 +1031,13 @@ def tell(lore, layers, generation_of=None):
                         "deity": figure_of.get(e.get("deity")),
                         "anchor": None
                         if e["anchor"] is None
-                        else {"feature": e["anchor"]["feature"]} | at(e["anchor"]["cell"], w.width),
+                        else {"feature": e["anchor"]["feature"]}
+                        | at(e["anchor"]["cell"], w.width)
+                        | (
+                            {"homeland": f"people:{e['anchor']['homeland']}"}
+                            if "homeland" in e["anchor"]
+                            else {}
+                        ),
                         "entity": entity,
                         "values": e["values"],
                     }
@@ -1072,14 +1102,15 @@ def tell(lore, layers, generation_of=None):
             "true" if kept else "false",
             m["born"],
         )
-        if not kept:
-            lapsed = duty_lapsed(w, k, hearth, m["born"], cov["duty"], year, holy_cell)
+        # Design 52b: the people blames the breaking on its lapsed duty only where the record
+        # shows the duty lapsed; the gods' part in it stays unsupported.
+        if not kept and duty_lapsed(w, k, hearth, m["born"], cov["duty"], year, holy_cell):
             lore.claim(
                 {"people": k},
                 sid,
                 basis,
                 {"predicate": "punished_for", **about, "year": year},
-                "unsupported" if lapsed else "false",
+                "unsupported",
                 year,
             )
         people_episode = next((e for e in m["origin"] if e["part"] == "people"), None)

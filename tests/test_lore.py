@@ -465,6 +465,40 @@ class MythTests(unittest.TestCase):
             episode["anchor"]["x"] += 30
             self.assertTrue(any("does not hold" in f for f in check_lore(history, lore)))
 
+    def test_a_daughter_remembers_a_beginning_its_refuge_cannot_support(self):
+        history = small_history()
+        myths = myth.Myths(history, small_layers())
+        parent = copy.deepcopy(myths.of(0))
+        parent["creation"][0] |= {"motif": "baked_by_sun", "anchor": None}
+        myths.homes[2]["facts"] = dict(myths.homes[2]["facts"], dry=False)
+        daughter = myths.inherit(2, parent)
+        beginning = daughter["creation"][0]
+        self.assertEqual(beginning["motif"], "baked_by_sun")
+        self.assertEqual(
+            beginning["anchor"],
+            {"feature": "hearth", "cell": myths.cell(parent["hearth"]), "homeland": 0},
+        )
+        self.assertIn("remember", [c["change"] for c in daughter["changes"]])
+        # A granddaughter keeps the memory of the same homeland, with no new change.
+        again = myths.inherit(2, daughter | {"people": 2})
+        self.assertEqual(again["creation"][0]["anchor"], beginning["anchor"])
+
+    def test_the_checker_wants_a_remembered_homeland_to_be_an_ancestors(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved_with_layers(history, folder))
+            episode = next(e for e in lore.myths["k0:creation"]["episodes"] if e["anchor"])
+            episode["anchor"]["homeland"] = "people:1"
+            failures = check_lore(history, lore)
+        self.assertTrue(any("remembers no ancestor's homeland" in f for f in failures))
+
+    def test_blame_is_told_only_where_the_duty_lapsed(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved_with_layers(history, folder))
+            blamed = [c for c in lore.data["claims"] if c["predicate"] == "punished_for"]
+        self.assertTrue(all(c["status"] == "unsupported" for c in blamed))
+
     def test_without_layers_there_are_no_myths(self):
         with tempfile.TemporaryDirectory() as folder:
             lore = LoreFile(saved(small_history(), folder))

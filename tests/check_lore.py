@@ -564,6 +564,13 @@ def check_myths(record, lore, rows, major, alive, living):
     def ident(ref):
         return None if ref is None else lore.parse(ref)[1]
 
+    def ancestors(k):
+        out = []
+        while "people_fled" in peoples[k]:
+            k = peoples[k]["people_fled"]
+            out.append(k)
+        return out
+
     def descendants(k):
         out = {k}
         for p in peoples:
@@ -620,17 +627,30 @@ def check_myths(record, lore, rows, major, alive, living):
                     and figures.get(ident(e["deity"]), {}).get("role") != "deity"
                 ):
                     failures.append(f"{where} episode {i} names no deity")
+                need = spec["requires"]
+                if e["anchor"] is None and e["part"] == "beginning" and facts is not None:
+                    if need and not any(facts.get(f) for f in need):
+                        failures.append(f"{where} episode {i} {e['motif']} needs {need}")
                 if e["anchor"] is None or ground is None:
                     continue
                 a = e["anchor"]
                 at = a["y"] * width + a["x"]
-                if not ground.anchor_ok(a["feature"], at, cell, fields.get(hearth, set())):
+                # A beginning a daughter remembers holds in the earlier homeland it names.
+                home_cell, home_facts, home_site = cell, facts, hearth
+                if "homeland" in a:
+                    r = ident(a["homeland"])
+                    if e["part"] != "beginning" or r not in ancestors(k):
+                        failures.append(f"{where} episode {i} remembers no ancestor's homeland")
+                        continue
+                    home_site = peoples[r]["founder"]
+                    home_cell = sites[home_site]["cell"]
+                    home_facts = ground.facts(home_cell)
+                if not ground.anchor_ok(a["feature"], at, home_cell, fields.get(home_site, set())):
                     failures.append(f"{where} episode {i} anchor {a['feature']} does not hold")
-                need = spec["requires"]
-                have = dict(facts, fishing=a["feature"] == "water")
+                have = dict(home_facts, fishing=a["feature"] == "water")
                 if need and not any(have.get(f) for f in need):
                     failures.append(f"{where} episode {i} {e['motif']} needs {need}")
-                if (spec["anchor"] or "").endswith("?") and not facts["high"]:
+                if (spec["anchor"] or "").endswith("?") and not home_facts["high"]:
                     failures.append(f"{where} episode {i} binds a peak in a homeland not high")
                 if e["entity"] is not None:
                     n = entities.get(ident(e["entity"]))
@@ -749,7 +769,11 @@ def check_myths(record, lore, rows, major, alive, living):
             if a["since"] == born:
                 wants[c["id"]] = "true" if year is None else "false"
         elif year is not None and a["year"] == year:
-            wants[c["id"]] = "unsupported" if lapsed(k, a["duty"], born, year, hearth) else "false"
+            # Design 52b: told only where the record shows the duty lapsed.
+            if lapsed(k, a["duty"], born, year, hearth):
+                wants[c["id"]] = "unsupported"
+            else:
+                failures.append(f"{c['id']} blames a duty the record shows was kept")
     return failures, wants
 
 

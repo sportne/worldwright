@@ -287,7 +287,8 @@ class LoreFile:
             text = text.replace("{" + key + "}", value)
         if e["anchor"]:
             a = e["anchor"]
-            text += f" [{a['feature']} at {a['x']} km E, {a['y']} km S"
+            where = f" in {self.name(a['homeland'])}'s old homeland" if "homeland" in a else ""
+            text += f" [{a['feature']}{where} at {a['x']} km E, {a['y']} km S"
             text += ", a holy place]" if e["entity"] else "]"
         return text + (" (belief)" if e["status"] == "belief" else "")
 

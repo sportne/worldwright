@@ -577,7 +577,8 @@ FIELDS["myths"] = {
     "told": "living, carried or lost",
     "changes": "dated transformations from the parent myth; episode counts the parent's episodes",
     "episodes": "in order: part, motif, time (before year 0, or the founding), status, the deity, "
-    "the anchor's feature and cell, the holy place it hallowed, and values",
+    "the anchor's feature and cell (with the people whose homeland it is, for a beginning a "
+    "daughter remembers from an earlier homeland), the holy place it hallowed, and values",
     "deities": "on the creation myth: each deity's figure, spheres, whether chief, and fate "
     "(god, spirit, or cast_out)",
 }
