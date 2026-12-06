@@ -332,8 +332,9 @@ def check_lore(record, lore):
             line = reigns_at[p]
             if not line or a["since"] != line[0]["start"] or line[-1]["house"] != a["house"]:
                 failures.append(f"{cid} does not match the reigns at its place")
-            whole = all(
-                x["house"] == y["house"] and x["end"] == y["start"] for x, y in pairwise(line)
+            # No other house held the seat: one house, never conquered or submitted.
+            whole = len({x["house"] for x in line}) == 1 and not any(
+                x["ended"] in ("conquered", "submitted") for x in line
             )
             want = "true" if whole else "false"
         elif predicate == "ruled_since":

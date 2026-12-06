@@ -699,7 +699,7 @@ class PolityTests(unittest.TestCase):
         history.parent, history.children, history.seats = {}, defaultdict(list), {}
         history.pid, history.members_of, history._majority, history.vassals = {}, {}, {}, {}
         history.reigns, history.houses, history.reign = [], [], {}
-        history.last_reign, history.vassal_house = {}, {}
+        history.last_reign, history.vassal_house, history.waiting = {}, {}, {}
         history.identity = {c: np.eye(2)[(peoples or {}).get(c, 0)] for c in sizes}
         capital = next(iter(sizes))
         history.make(capital, list(sizes))
@@ -767,7 +767,7 @@ class PolityTests(unittest.TestCase):
         full = {"reigns": history.reigns, "houses": history.houses}
         self.assertEqual(expand(saved, history.ledger), full)
 
-    def test_a_crisis_that_leaves_the_capital_alone_crowns_no_one(self):
+    def test_a_crisis_that_leaves_the_capital_alone_waits_and_restores_its_house(self):
         # Chief 0 rules only place 50; the chief dies (0.0) and 50 breaks away (0.0).
         history, capital = self.history({0: 60, 50: 20}, {0: {50: 20.0}, 50: {0: 20.0}})
         history.ledger, history.year = [], 500
@@ -783,11 +783,33 @@ class PolityTests(unittest.TestCase):
         )
         self.assertEqual((first["ended"], first["end_event"]), ("died", crisis["id"]))
         self.assertEqual((history.reigns, history.reign), ([first], {}))
-        # With no reign after it, the saved record keeps the event the ruler died in.
+        self.assertEqual(history.waiting, {0: "h1"})
+        # In 520, 0 rules 50 again and its house is restored; the chief lives (0.99).
+        history.year = 520
+        history.make(0, [0, 50])
+        history.rebuild(0)
+        with patch(
+            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: 0.99)
+        ):
+            history.successions()
+        back = history.reigns[-1]
+        self.assertEqual(
+            (back["began"], back["house"], back["start"], back["predecessor"]),
+            ("restored", "h1", 520, "r1"),
+        )
+        self.assertEqual((history.waiting, len(history.houses)), ({}, 1))
+        # The saved record keeps the event the ruler died in, and gives every reign back.
         saved = compact(history.reigns)
         self.assertEqual(saved["reigns"][0]["end_event"], crisis["id"])
         full = {"reigns": history.reigns, "houses": history.houses}
         self.assertEqual(expand(saved, history.ledger), full)
+
+    def test_a_waiting_seat_taken_in_war_forgets_its_house(self):
+        history, capital = self.history({0: 60, 50: 20}, {0: {50: 20.0}, 50: {0: 20.0}})
+        history.waiting = {50: "h1"}
+        history.make(0, [0, 50])
+        history.taken(50, 0, "conquered", None)
+        self.assertEqual((history.waiting, history.vassal_house), ({}, {}))
 
     def test_a_much_weaker_neighbour_submits_without_battle(self):
         terrain = Grid({0: 20.0, 50: 20.0}, {0: {50: 20.0}, 50: {0: 20.0}})
@@ -800,7 +822,7 @@ class PolityTests(unittest.TestCase):
         history.parent, history.children, history.seats = {}, defaultdict(list), {}
         history.pid, history.members_of, history._majority, history.vassals = {}, {}, {}, {}
         history.reigns, history.houses, history.reign = [], [], {}
-        history.last_reign, history.vassal_house = {}, {}
+        history.last_reign, history.vassal_house, history.waiting = {}, {}, {}
         history.identity = {0: np.eye(2)[0], 50: np.eye(2)[1]}
         history.total, history.total0 = {}, {}
         for c in (0, 50):

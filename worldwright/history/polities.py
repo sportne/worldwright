@@ -27,7 +27,9 @@ submits, when it falls, abandoned or seized, or at a census when the capital hea
 itself: it is diminished, and a new house begins if it heads subordinates again. An heir
 continues the house. A succession crisis in which some place breaks away makes the next reign
 contested; the house keeps the capital while each breakaway of two or more places starts a cadet
-house. A crisis that leaves the capital no other place crowns no one there. A crisis in which
+house. A crisis that leaves the capital no other place crowns no one there, but the seat keeps
+its house, restored when the capital heads subordinates again, unless the place falls or is
+taken by war or submission first. A crisis in which
 nothing breaks away is an heir's succession. A successful rebel of two or more places starts a
 house, unless it was a
 vassal seat, which keeps the house it had before it was taken: a restored line.
@@ -67,9 +69,9 @@ class PolityHistory(DiseaseHistory):
         self.total, self.total0 = {}, {}
         self._polity_seen = 0
         # Reigns and houses; each capital's open reign and last reign; the house a vassal seat
-        # kept from before it was taken.
+        # kept from before it was taken; the house of a seat a crisis left alone.
         self.reigns, self.houses = [], []
-        self.reign, self.last_reign, self.vassal_house = {}, {}, {}
+        self.reign, self.last_reign, self.vassal_house, self.waiting = {}, {}, {}, {}
         super().__init__(terrain)
 
     # Membership
@@ -145,7 +147,16 @@ class PolityHistory(DiseaseHistory):
         self.reign[p] = reign
         self.last_reign[p] = rid
         self.vassal_house.pop(p, None)
+        self.waiting.pop(p, None)
         return reign
+
+    def heads(self, p):
+        """A new reign at a capital that gained subordinates: its waiting house restored, or a
+        new house."""
+        if p in self.waiting:
+            self.crown(p, "restored", self.waiting[p])
+        else:
+            self.crown(p, "founded")
 
     def unseat(self, p, how, event=None):
         """End the open reign at p, if any, and return it."""
@@ -160,8 +171,9 @@ class PolityHistory(DiseaseHistory):
         if self.pid.get(j) == j:
             return
         reign = self.unseat(j, how, event)
-        if reign is not None and j in self.vassals.get(overlord, ()):
-            self.vassal_house[j] = reign["house"]
+        house = reign["house"] if reign is not None else self.waiting.pop(j, None)
+        if house is not None and j in self.vassals.get(overlord, ()):
+            self.vassal_house[j] = house
 
     def last_event(self):
         return self.ledger[-1]["id"]
@@ -346,6 +358,7 @@ class PolityHistory(DiseaseHistory):
         for c in sorted(changed):
             self.unseat(c, "fell", changed[c])
             self.vassal_house.pop(c, None)
+            self.waiting.pop(c, None)
             self.leave(c)
             if self.live(c):
                 self.make(c, [c])
@@ -374,7 +387,7 @@ class PolityHistory(DiseaseHistory):
             if not kids:
                 continue
             if p not in self.reign:
-                self.crown(p, "founded")
+                self.heads(p)
             kind = self.kind(p)
             draw = self.terrain.rng("polity", self.year, p, 0)
             if draw.random() >= RULER_DEATH:
@@ -392,9 +405,12 @@ class PolityHistory(DiseaseHistory):
             self.event("succession_crisis", p, polity_kind=kind, broke_away=left)
             crisis = self.last_event()
             self.unseat(p, "died", crisis)
-            # A ruler left with no place but the capital never held a realm: the seat waits.
+            # A ruler left with no place but the capital never held a realm: the seat waits, and
+            # keeps its house.
             if len(self.members_of[p]) >= 2:
                 self.crown(p, "contested" if left else "heir", house, crisis)
+            else:
+                self.waiting[p] = house
             for s in left:
                 if self.pid.get(s) == s and len(self.members_of[s]) >= 2:
                     self.crown(s, "breakaway", event=crisis, cadet_of=house)
@@ -542,7 +558,7 @@ class PolityHistory(DiseaseHistory):
             self.unseat(p, "diminished")
         for row in snapshot["polities"]:
             if row["capital"] not in self.reign:
-                self.crown(row["capital"], "founded")
+                self.heads(row["capital"])
 
     def run(self):
         record = super().run()

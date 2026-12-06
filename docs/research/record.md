@@ -477,6 +477,28 @@ Samples for the creator, from the lore files:
 
 *Learned:* dropping the realmless crisis reigns removes most one-year reigns, but because the seat waits, a lone capital's line breaks at every such crisis, and long unbroken lines become rare. *Decided:* the creator adopted generator 15 and lore library 4 after this follow-up passed the checks above.
 
+**Political memory, design 51c (a follow-up, not a frozen trial).** Design 51b left every royal line on the arid world broken, because a seat that a crisis left alone founded a new house when it regained subordinates. The creator approved a fix ([after design 51](../political-memory.md#after-design-51)). Such a seat keeps its house while it has no reign and restores it, in a reign that begins `restored`, when it heads subordinates again. It forgets the house only if the place falls or is taken by war or submission; a seat taken as a vassal hands the house to the vassal path. `unbroken_line` is now true while no other house held the seat: every reign there is of one house and none ended in a conquest or submission, and a gap with no reign does not break the line. `tests/check_region.py` checks that a restored reign follows a crisis that crowned no one with no fall between, and that a new house after such a crisis follows a fall or a taking. Run as design 51b (runs in `runs/pm51c/`), with no timing comparison. Every region passed `tests/check_region.py`; the history without `rulers` and `battles` was identical to generator 14's, with byte-identical `layers.npz` and `rivers.json` and library 3 lore differing only in the generator name and history digest; lore built under four `PYTHONHASHSEED` values gave one digest per world. Hashes, history then lore: 9022 `fa05fca8568280ff`, `02cd14a7deb8d086`; 9001 `a6aacf65c7d1df4d`, `656b4365d0bd8c91`; 41 `78e89f351e2bbbd1`, `6c48be18e8ae0309`.
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Reigns | 6,550 | 5,197 | 4,842 |
+| Reigns that start and end in one year | 662 | 499 | 203 |
+| Restored reigns | 890 | 791 | 1,167 |
+| Houses | 1,455 | 1,197 | 933 |
+| Reigning houses of five or more reigns (10–40) | 35 | 48 | 63 |
+| Conquests, liberations (50–150) | 118, 111 | 102, 86 | 22, 22 |
+| `unbroken_line` true/false | 10/2 | 5/7 | 10/2 |
+| `restored_line` true/false | 8/4 | 6/6 | 7/5 |
+| `never_conquered` true/false | 9/3 | 4/8 | 9/3 |
+| Rulers section, compressed | 59.9 KB, 0.61% | 47.6 KB, 0.42% | 43.4 KB, 0.45% |
+| Lore file | 127 KB | 125 KB | 102 KB |
+
+- Every predicate is both true and false on every world again. Reigns and one-year reigns are as in design 51b, since only houses changed.
+- Houses fell below design 51's (1,781, 1,461 and 1,451), and with fewer, longer lines, reigning houses of five or more reigns rose above 40 on 9001 and the cold world, so that part of expectation 4 now fails there, beside the cold world's conquests and liberations.
+- Living polities too young for a king list are 28 of 63, 45 of 93 and 43 of 106. Named rulers number 540, 322 and 493.
+
+*Learned:* keeping the house through an empty decade restores lines without recording a realmless ruler; most crisis-emptied seats regain subordinates under the same house.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:

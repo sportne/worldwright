@@ -21,7 +21,7 @@ const reigns = living.reigns ?? [];
 const reignsAt = {};
 const houseFounder = {};
 reigns.forEach((r,k)=>{(reignsAt[r[0]] ??= []).push(k); houseFounder[r[1]] ??= k;});
-const beganText = {founded:"founding the house", heir:"as heir", contested:"after a contested succession", breakaway:"breaking away at a ruler's death", rebellion:"by rebellion"};
+const beganText = {founded:"founding the house", heir:"as heir", contested:"after a contested succession", breakaway:"breaking away at a ruler's death", rebellion:"by rebellion", restored:"restoring the house after a ruler's death left the seat alone"};
 function reignInfo(site, year){
   const at=reignsAt[site.id] ?? [];
   const k=at.find(k=>reigns[k][2]<=year && (reigns[k][3]===null || reigns[k][3]>year));

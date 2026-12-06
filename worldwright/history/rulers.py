@@ -4,9 +4,9 @@ A reign is r{k} by its position. Its predecessor is the reign before it at the s
 reign that began with an event takes that event's year as its start. A ruler who died ends in
 the year the next reign at the seat begins, and with the event it begins with, when that reign
 begins as the ruler dies. Any other reign that ended keeps the event it ended in, taking its
-year, or else its end. An heir's or a contested reign's house is its predecessor's;
-a restored line names its house; every other reign founds a house, h{n} in order, seated at its
-capital, and a breakaway's house is a cadet of the house whose ruler died in the crisis.
+year, or else its end. An heir's, a contested or a restored reign's house is its predecessor's;
+a rebel restoring its line names its house; every other reign founds a house, h{n} in order,
+seated at its capital, and a breakaway's house is a cadet of the house whose ruler died in the crisis.
 """
 
 
@@ -22,7 +22,7 @@ def compact(reigns):
             row["start_event"] = r["start_event"]
         else:
             row["start"] = r["start"]
-        if r["began"] not in ("heir", "contested") and r["house"] in seen:
+        if r["began"] not in ("heir", "contested", "restored") and r["house"] in seen:
             row["house"] = r["house"]
         seen.add(r["house"])
         if r["ended"]:
@@ -61,7 +61,7 @@ def expand(rulers, events):
         if "end" in row or "end_event" in row:
             reign["end"] = year[reign["end_event"]] if reign["end_event"] else row["end"]
         if reign["house"] is None:
-            if reign["began"] in ("heir", "contested"):
+            if reign["began"] in ("heir", "contested", "restored"):
                 reign["house"] = before["house"]
             else:
                 reign["house"] = f"h{len(houses) + 1}"

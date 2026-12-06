@@ -6,7 +6,6 @@ from the recorded events: true, false, or unsupported where the history cannot s
 """
 
 from collections import Counter, defaultdict
-from itertools import pairwise
 
 from . import names
 from .language import people_at
@@ -59,6 +58,8 @@ EPITHETS = ["the Conqueror", "the Liberator", "the Restorer", "the Long", "the L
 # A place has had rulers since its founding if its first reign began within this many years.
 SINCE_FOUNDING = 30
 # Roles that refer to a recorded reign, and to a realm by its capital.
+# How a reign ends when another house takes its seat.
+TAKEN = ("conquered", "submitted")
 RULER_ROLES = ("rulers", "founder", "reigning", "conqueror_ruler", "conquered_ruler")
 RULER_ROLES += ("liberator", "last", "dead", "heir")
 REALM_ROLES = ("seat", "conqueror", "conquered", "rebel", "overlord", "realm")
@@ -763,9 +764,10 @@ def name_famines(lore, kept, place_names):
 
 
 def unbroken(w, seat):
-    """Whether every reign at seat followed the last at once, of one house."""
+    """Whether no other house held seat: every reign there was of one house and none ended in a
+    conquest or submission. A gap with no reign does not break the line."""
     reigns = w.reigns_at[seat]
-    return all(a["house"] == b["house"] and a["end"] == b["start"] for a, b in pairwise(reigns))
+    return len({r["house"] for r in reigns}) == 1 and not any(r["ended"] in TAKEN for r in reigns)
 
 
 def house_claims(lore, s):

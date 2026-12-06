@@ -196,7 +196,7 @@ def check_living(record, ocean):
     )
 
 
-BEGAN = {"founded", "heir", "contested", "breakaway", "rebellion"}
+BEGAN = {"founded", "heir", "contested", "breakaway", "rebellion", "restored"}
 # How a reign ended, and the event types that may end it (None: no event).
 ENDED = {
     "died": {"succession_crisis", None},
@@ -253,9 +253,27 @@ def check_rulers(record, seed):
         if r["ended"] == "diminished":
             assert r["end"] in census and r["polity"] not in census[r["end"]], r["id"]
         at.setdefault(r["polity"], []).append(r)
+    # A seat forgets the house it kept through a crisis if it falls, or may if it is taken.
+    falls, takings = {}, {}
+    for e in record["events"]:
+        if e["type"] in ("settlement_abandoned", "place_seized"):
+            falls.setdefault(e["site"], []).append(e["year"])
+        elif e["type"] in ("submission", "territorial_submission") or (
+            e["type"] == "war" and e["details"]["annexed"]
+        ):
+            takings.setdefault(e["site"], []).append(e["year"])
     for chain in at.values():
         for a, b in pairwise(chain):
             assert a["end"] is not None and a["end"] <= b["start"], (a["id"], b["id"])
+            # After a crisis that crowned no one the house returns, unless the seat fell or was
+            # taken in between, when a new house begins.
+            waited = a["ended"] == "died" and b["start_event"] != a["end_event"]
+            fell = any(a["end"] <= y <= b["start"] for y in falls.get(a["polity"], ()))
+            taken = any(a["end"] <= y <= b["start"] for y in takings.get(a["polity"], ()))
+            if b["began"] == "restored":
+                assert waited and not fell, (a["id"], b["id"])
+            elif waited and b["began"] == "founded":
+                assert fell or taken, (a["id"], b["id"])
     died = {(r["polity"], r["end"]): r for r in reigns if r["ended"] == "died"}
     for e in record["events"]:
         if e["type"] == "succession_crisis":

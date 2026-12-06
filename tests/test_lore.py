@@ -186,8 +186,11 @@ class LoreFileTests(unittest.TestCase):
         )
         self.assertEqual((len(lore.rulers), list(lore.houses)), (5, ["h1"]))
         self.assertIn("realm", lore.places[0])
-        # A gap between two reigns breaks the line, and the checker catches the claim.
+        # A gap with no reign keeps the line; a conquest breaks it, and the checker catches the
+        # claim.
         history["rulers"]["reigns"][2] |= {"ended": "diminished", "end": 30}
+        self.assertFalse(any("unbroken_line" in f for f in check_lore(history, lore)))
+        history["rulers"]["reigns"][2] |= {"ended": "conquered"}
         self.assertTrue(any("unbroken_line marked true" in f for f in check_lore(history, lore)))
 
     def test_the_same_history_gives_the_same_bytes(self):

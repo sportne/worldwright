@@ -478,7 +478,7 @@ FIELDS = {
     "places": {"name": "the place's name slot", "realm": "the name slot of the realm it headed"},
     "rulers": {
         "name": "the ruler's name slot",
-        "began": "founded, heir, contested, breakaway or rebellion",
+        "began": "founded, heir, contested, breakaway, rebellion or restored",
         "ended": "died, conquered, submitted, fell, diminished (its capital headed no other place) "
         "or null while reigning in told_in",
     },

@@ -44,7 +44,7 @@ SITE_EVENTS = {
 }
 POLITY_KINDS = ["chiefdom", "city-state", "kingdom", "empire"]
 POLITY_ROLES = {"place": 0, "seat": 1, "capital": 2, "vassal": 3}
-REIGN_BEGAN = ["founded", "heir", "contested", "breakaway", "rebellion"]
+REIGN_BEGAN = ["founded", "heir", "contested", "breakaway", "rebellion", "restored"]
 REIGN_ENDED = [None, "died", "conquered", "submitted", "fell", "diminished"]
 
 
