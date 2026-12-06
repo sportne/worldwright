@@ -1,6 +1,6 @@
 # Modular lore · design notes
 
-Milestone 3 in the [project brief](project-brief.md) calls for compatible identities, shared histories and attributed accounts. This note records what the creator has decided, what prior work offers, and a proposed model. The model is a proposal for review. Prototypes tried its first layers on saved histories, and generator 14 writes their lore beside every history; see [Lore](research/record.md#lore) in the record.
+Milestone 3 in the [project brief](project-brief.md) calls for compatible identities, shared histories and attributed accounts. This note records what the creator has decided, what prior work offers, and a proposed model. The model is a proposal for review. Prototypes tried its first layers on saved histories, and the generator writes their lore beside every history; see [Lore](research/record.md#lore) in the record.
 
 ## Decided by the creator
 
@@ -35,7 +35,7 @@ Milestone 3 in the [project brief](project-brief.md) calls for compatible identi
 
 ## Proposed model
 
-Five layers, each built from the one before. Generator 14 has facts, situations, modules and claims in a first form: claims carry a speaker and a status but do not yet age, though a claim whose place is gone passes to a living people or is forgotten, and the supernatural level is always none. Rendering does not exist.
+Five layers, each built from the one before. Generator 15 has facts, situations, modules and claims in a first form, its history records rulers, and library 4 tells political memory: claims carry a speaker and a status but do not yet age, though a claim whose place is gone passes to a living people or is forgotten, and the supernatural level is always none. Rendering does not exist.
 
 1. **Facts.** The history's events, places, peoples, polities and routes, with their IDs. Their outcomes are true by definition: who died, which places were abandoned, what the land is like. Nothing in lore contradicts an outcome. At high supernatural a module may replace what an event was, its nature and cause, and the replacement becomes the fact.
 2. **Situations.** Authored patterns pick out sequences worth telling, and bind roles. A refuge origin is a raid that drove a place out, a refuge on hard ground, and its people still living centuries later. A feud chain runs from a raid through revenge to a settlement. A lost town grew into a city and was later abandoned. A disputed crossing changed polities several times.
@@ -78,4 +78,4 @@ Measure how many places receive lore, how varied it is across worlds, whether an
 - What makes a place more supernatural: marginal ground, ruins, old battlefields, distance from towns.
 - Which events high supernatural may reinterpret, beyond plague, a hamlet dying out and a desert, and how often.
 - How a consumer asks for swapped details: a new seed for a path, or its own values for chosen slots.
-- Political and sacred memory: rulers, conquests, liberations and holy places, proposed in [political and sacred memory](political-memory.md).
+- Political and sacred memory: generator 15 records reigns and library 4 tells royal houses, conquests, liberations and holy places ([political and sacred memory](political-memory.md), design 50 in the [record](research/record.md#lore)). Open: belief claims about holy places, and king lists that age.
