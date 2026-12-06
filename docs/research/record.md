@@ -811,6 +811,31 @@ Samples:
 
 *Learned:* a filter applied at the draw is deterministic and cheap. It renamed about 1% of names and left no flagged form. A Common that calques only transparent names covers 5–9% of a map in 1500 and repeats a few qualifiers. The questions for the creator are listed in [design 54 results](../common-tongue.md#design-54-results).
 
+**Common tongue, design 54b (the creator's answers to design 54).** [Design 54b](../common-tongue.md#design-54b) makes three changes:
+
+- It allows half-translated names (*Mibourde Brook*).
+- It widens the English table, with English-only qualifiers from each place's ground and history, and leaves *green* and the directions for last.
+- It stores every compound name as a pattern and ids, rendered from the name slots: kept and half-translated Common names, realms, deities, and native and Common famines.
+
+The run used this entry's commit on generator 16 histories, which came with main. Seeds were built one at a time, without timing. The script is `experiments/common/trial54b.py` and the outputs are in `runs/common54b/`.
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Places calqued, half-translated, kept | 63, 423, 556 | 46, 417, 456 | 88, 296, 463 |
+| Places with English in their Common name | 46.6% | 50.4% | 45.3% |
+| Calques by fallback | 22.2% | 17.4% | 18.2% |
+| Top non-head word in calques | west 23.8% | green 30.4% | green 18.2% |
+| One people's place redraw: other places; other slots | 1; none | 2; none | 0; none |
+| Lore, compressed | 169,570 | 167,929 | 145,569 |
+
+- All 151 tests passed, as did ruff, `check_region` and `check_lore`, with no flagged word on any world.
+- The lore bytes were identical under four hash seeds.
+- A renamed place no longer changes any famine or realm slot.
+- The top word is still above 15%, because calques translate the native meanings.
+- Rulers' names and calque values still store joined text.
+
+*Learned:* half-translation brings English into about half of each map without hiding the native names. Building compounds from ids confines a redraw to the names it touches.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:

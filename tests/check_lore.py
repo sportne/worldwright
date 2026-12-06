@@ -943,7 +943,7 @@ def check_names(record, lore, rows, major):
         if meaning - set(lore.vocabulary["words"]):
             failures.append(f"place {site['id']} name uses words the vocabulary lacks")
     for kind in ("place_name", "people_name", "famine_name"):
-        values = [s["value"].lower() for s in slots.values() if s["kind"] == kind]
+        values = [lore.text(f"slot:{k}").lower() for k, s in slots.items() if s["kind"] == kind]
         if len(set(values)) < len(values):
             failures.append(f"two {kind}s are the same")
     for s in slots.values():
@@ -952,7 +952,8 @@ def check_names(record, lore, rows, major):
             worst = famine["roles"]["worst"]
             if (
                 s["roles"]["place"] != worst
-                or s["value"] != f"{s['values']['epithet']} of {named[worst]['value']}"
+                or s["value"] is not None
+                or s["values"].get("pattern") != "{epithet} of {place}"
             ):
                 failures.append(f"{s['id']} is not named for its worst-hit place")
     events = {e["id"]: e for e in record["events"]}
@@ -1000,6 +1001,21 @@ def trade_network(record):
     best = max(groups, key=lambda g: (sum(households[p] for p in g), -g[0]))
     best = best if len(best) > 1 else []
     return best, sum(households[p] for p in best), sum(households.values())
+
+
+HEAD_ORDER = (
+    "mountain",
+    "sea",
+    "lake",
+    "river",
+    "marsh",
+    "hill",
+    "wood",
+    "hold",
+    "well",
+    "field",
+    "town",
+)
 
 
 def check_common(record, lore, rows):
@@ -1092,7 +1108,7 @@ def check_common(record, lore, rows):
                 failures.append(f"{key} has {len(common_of[key])} Common names")
                 continue
             if s["kind"] == "place_name":
-                place_common[s["roles"]["place"]] = common_of[key][0]["value"]
+                place_common[s["roles"]["place"]] = lore.text(f"slot:{common_of[key][0]['id']}")
     for key, s in slots.items():
         if s["kind"] not in ("place_name", "house_name") or len(common_of[key]) != 1:
             continue
@@ -1104,10 +1120,27 @@ def check_common(record, lore, rows):
         else:
             clear = transparent(s)
         if v["how"] == "kept":
-            if cs["value"] != s["value"]:
+            if cs["value"] is not None or v.get("pattern") != "{of}":
                 failures.append(f"{cs['id']} keeps a name that is not the native one")
             if clear and v["fallback"] != "kept":
                 failures.append(f"{cs['id']} keeps a transparent name")
+            continue
+        if v["how"] == "partial":
+            pid = lore.parse(s["roles"]["place"])[1] if s["kind"] == "place_name" else None
+            meaning = s["values"].get("meaning") or []
+            heads = [m for m in meaning if m in HEAD_ORDER and m != "town"]
+            if (
+                pid is None
+                or not lore.places[pid]["living"]
+                or not heads
+                or v["words"][0] not in table["places"][heads[0]]
+                or cs["value"] is not None
+                or v.get("pattern") != "{of} " + v["words"][0].capitalize()
+            ):
+                failures.append(f"{cs['id']} does not half-translate its name's feature")
+            if clear and v["fallback"] != "partial":
+                failures.append(f"{cs['id']} half-translates a transparent name")
+            calques.append(place_common[s["roles"]["place"]].lower())
             continue
         if not clear:
             failures.append(f"{cs['id']} calques a name its holders no longer understand")
@@ -1118,29 +1151,12 @@ def check_common(record, lore, rows):
             if v["fallback"] == "qualifier":
                 q, words = words[0], words[1:]
                 expect = f"{q.capitalize()} " + "".join(words).capitalize()
+                if q not in table["places"] and q not in table["extra"]:
+                    failures.append(f"{cs['id']} has a qualifier the file lacks")
             else:
                 expect = "".join(words).capitalize()
             heads = [m for m in meaning if m in table["places"] and len(meaning) == 2]
-            english = sorted(
-                meaning,
-                key=lambda m: (
-                    m
-                    in (
-                        "mountain",
-                        "sea",
-                        "lake",
-                        "river",
-                        "marsh",
-                        "hill",
-                        "wood",
-                        "hold",
-                        "well",
-                        "field",
-                        "town",
-                    ),
-                    meaning.index(m),
-                ),
-            )
+            english = sorted(meaning, key=lambda m: (m in HEAD_ORDER, meaning.index(m)))
             if (
                 not heads
                 or len(words) != len(english)
@@ -1167,16 +1183,26 @@ def check_common(record, lore, rows):
         if len(common_of.get(key, [])) != 1:
             continue
         cs = common_of[key][0]
+        pattern = cs["values"].get("pattern") or ""
         if s["kind"] == "realm_name":
-            pid = lore.parse(s["roles"]["capital"])[1]
-            if not cs["value"].endswith(f" of {place_common[f'place:{pid}']}"):
+            if (
+                cs["roles"].get("capital") != s["roles"]["capital"]
+                or not pattern.endswith(" of {capital}")
+                or not lore.text(f"slot:{cs['id']}").endswith(
+                    f" of {place_common[s['roles']['capital']]}"
+                )
+            ):
                 failures.append(f"{cs['id']} is not named for its capital's Common name")
         elif s["kind"] == "deity_name":
-            if not cs["value"].startswith(s["value"] + ", the "):
+            if not pattern.startswith("{of}, the ") or cs["value"] is not None:
                 failures.append(f"{cs['id']} does not keep its deity's name")
         elif s["kind"] == "famine_name":
             want = f"{s['values']['epithet']} of {place_common[s['roles']['place']]}"
-            if cs["value"] != want:
+            if (
+                cs["roles"].get("place") != s["roles"]["place"]
+                or pattern != s["values"]["epithet"] + " of {place}"
+                or lore.text(f"slot:{cs['id']}") != want
+            ):
                 failures.append(f"{cs['id']} is not named for its worst-hit place in Common")
     return failures
 
@@ -1222,7 +1248,7 @@ def check_bad_words(lore, directory=None):
         return None
 
     for s in lore.data["slots"]:
-        texts = [s["value"], s["values"].get("formed_as")]
+        texts = [lore.text(f"slot:{s['id']}"), s["values"].get("formed_as")]
         parts = s["values"].get("words", []) if s["kind"] == "common_name" else []
         for text in texts:
             if text is not None and spelled(text, parts) is not None:

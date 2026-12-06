@@ -241,7 +241,15 @@ class NameTests(unittest.TestCase):
             changed += a["value"] != b["value"]
             for slot in (a, b):
                 slot["value"] = slot["generation"] = None
-                for key in ("epithet", "meaning", "formed_as", "how", "words", "fallback"):
+                for key in (
+                    "epithet",
+                    "meaning",
+                    "formed_as",
+                    "how",
+                    "words",
+                    "fallback",
+                    "pattern",
+                ):
                     slot["values"].pop(key, None)
         self.assertGreater(changed, len(first["slots"]) // 2)
         for doc in (first, second):
@@ -617,9 +625,14 @@ class CommonTests(unittest.TestCase):
             self.assertEqual(len([c for c in commons if c["id"].startswith("p")]), len(places))
             for c in commons:
                 if c["values"]["how"] == "kept":
-                    self.assertEqual(c["value"], lore.records[c["roles"]["of"]]["value"])
+                    self.assertIsNone(c["value"])
+                    self.assertEqual(lore.text(f"slot:{c['id']}"), lore.text(c["roles"]["of"]))
             kept = next(c for c in commons if c["values"]["how"] == "kept")
-            kept["value"] = "Nowhere"
+            # A Common name made from a native one is rendered from it, so renaming the native
+            # name renames it too.
+            lore.records[kept["roles"]["of"]]["value"] = "Elsewhere"
+            self.assertEqual(lore.text(f"slot:{kept['id']}"), "Elsewhere")
+            kept["values"]["pattern"] = "Nowhere"
             self.assertTrue(any("not the native one" in f for f in check_lore(history, lore)))
 
     def test_a_calque_is_made_only_of_a_transparent_name(self):
@@ -636,6 +649,38 @@ class CommonTests(unittest.TestCase):
             ("the Grey Wolves", ["grey", "wolf", "plural"]),
         )
         self.assertEqual(common.deity_epithet(["father", "sky"])[0], "the Sky Father")
+        self.assertEqual(common.literal("{of} Hill"), "     Hill")
+        self.assertEqual(
+            common.fallback_qualifiers(["old", "north", "iron", "green"], ["market"], ["iron"]),
+            ["old", "market", "north", "green"],
+        )
+        slots = {
+            "slot:p1:name": {"kind": "place_name", "value": "Tzom"},
+            "slot:p1:common": {
+                "kind": "common_name",
+                "of": "slot:p1:name",
+                "value": None,
+                "pattern": "{of} Hill",
+            },
+            "slot:s1:name": {
+                "kind": "famine_name",
+                "place": 1,
+                "value": None,
+                "epithet": "the Long Dry",
+                "pattern": "{epithet} of {place}",
+            },
+            "slot:s1:common": {
+                "kind": "common_name",
+                "of": "slot:s1:name",
+                "place": 1,
+                "value": None,
+                "pattern": "the Long Dry of {place}",
+            },
+        }
+        self.assertEqual(common.render(slots, "slot:s1:name"), "the Long Dry of Tzom")
+        self.assertEqual(common.render(slots, "slot:s1:common"), "the Long Dry of Tzom Hill")
+        slots["slot:p1:name"]["value"] = "Kess"
+        self.assertEqual(common.render(slots, "slot:s1:common"), "the Long Dry of Kess Hill")
 
     def test_the_checker_finds_a_planted_bad_word(self):
         history = small_history()

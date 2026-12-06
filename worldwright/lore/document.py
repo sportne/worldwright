@@ -446,9 +446,10 @@ SLOTS = {
         {"formed_in": "int", "formed_as": "str"},
     ),
     "famine_name": kind(
-        "a famine's name: its epithet and the name of its worst-hit place",
+        "a famine's name: its epithet and the name of its worst-hit place; value is null and "
+        "pattern is filled with the epithet and the place's name as the slots give it",
         {"situation": "situation", "place": "place"},
-        {"features": "[str]", "epithet": "str", "source": "str"},
+        {"features": "[str]", "epithet": "str", "source": "str", "pattern": "str"},
     ),
     "ruler_name": kind(
         "a ruler's name, in the language of its capital's people as it stood when the reign "
@@ -519,9 +520,12 @@ SLOTS["common_name"] = kind(
     "a name in Common, the trade speech rendered as English, for the native name slot it is of: "
     "a calque of a name still transparent to its holders (words gives its meanings in English "
     "order), the native name kept, a realm's kind and capital, or a native name with an English "
-    "epithet; fallback says why a calque is not the first choice of English words, or was kept",
-    {"of": "slot"},
-    {"how": "str", "words": "[str]", "fallback": "str?"},
+    "epithet; fallback says why a calque is not the first choice of English words, or why a "
+    "transparent name was half translated or kept. A calque or house has a value. Any other "
+    "Common name has a null value and a pattern: {of} is the native slot's text, {place} and "
+    "{capital} the Common name of that place",
+    {"of": "slot", "place": "place?", "capital": "place?"},
+    {"how": "str", "words": "[str]", "fallback": "str?", "pattern": "str?"},
 )
 MYTHS = {
     "parts": myth.PARTS,

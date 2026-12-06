@@ -228,6 +228,47 @@ The creator's samples are in `runs/common54/samples-{seed}.txt`. Each holds twen
 - whether "only its slots" should allow cascades and famine references;
 - whether kept native names that match real cities should be redrawn.
 
+## Design 54b
+
+The creator answered design 54's questions:
+
+1. Half-translated names are allowed.
+2. The English table is widened with words drawn from each place's own geography and history. *green* and the directions are a last resort.
+3. Common stays, even on a small network. English need only be one of the world's languages.
+4. The ripple of a redraw is allowed, but a compound name is built from ids. A famine, realm or other compound stores the place's id and is rendered from the name slots, so no renamed place is baked in. History and lore hold structured ids that are rendered into prose, not stored prose.
+5. Native names that match real places are not redrawn. Bad words still are.
+6. Lore size growth is not a concern for the prototype.
+
+As built (provider `common-en-v2`, famine names `epithets-v4`):
+
+- **Half-translated names.** A living place whose native name means a feature, other than *town*, but is no longer transparent keeps the name and adds the feature in English: *Mibourde Brook (Mibourde)*. Its head word is drawn from the feature's English words.
+- **Wider table.** Each feature has three or four English words, such as *mere* and *pool* for a lake, *holt* and *shaw* for a wood, and *stead* and *ton* for a town. A calque that collides tries every combination of words. It then tries qualifiers true of the place. The name's own facts come first, such as *old*, *high*, *copper* and *iron*. Next come English-only words from its ground and history (`EXTRA`): *upper*, *lower*, *market*, *royal*, *great*, *little* and *dry*. Last are *green* and the four directions.
+- **Rendered from ids.** A slot made from another name has a null `value` and a `pattern`. `{of}` is its native slot, and `{place}` or `{capital}` is a place by id, named in Common in a Common slot. This covers kept and half-translated Common names, Common realms, deities and famines, and the native famine name. `common.render` and the reader's `LoreFile.text` fill a pattern. The checker checks patterns and roles, and scans rendered text for bad words.
+- **Real-place matches** were never redrawn, so nothing changed for answer 5.
+
+*Result,* at this entry's commit on generator 16 histories (main merged), seeds built one at a time without timing. The scripts are `experiments/common/trial54b.py`, and the outputs are in `runs/common54b/`.
+
+| | 41 | 9001 | 9022 |
+| --- | --- | --- | --- |
+| Places calqued, half-translated, kept | 88, 296, 463 | 46, 417, 456 | 63, 423, 556 |
+| Places with English in their Common name | 45.3% | 50.4% | 46.6% |
+| Calques by synonym, by qualifier | 15, 1 (18.2%) | 8, 0 (17.4%) | 14, 0 (22.2%) |
+| Most frequent non-head word in calques | green 18.2% | green 30.4% | west 23.8% |
+| Slots in `filter.rejected` | 20 | 30 | 25 |
+| One people's place redraw: other places; other slots | 0; none | 2; none | 1; none |
+
+- Every world passed the 151 tests, ruff, `check_region` and `check_lore`, with no flagged word.
+- Builds under `PYTHONHASHSEED` 1, 42, 12345 and random gave the generator's lore bytes.
+- A people's redraw now changes no famine, realm or Common slot outside its own places. The 1–2 other places are the allowed ripple of the uniqueness set.
+- *green* and the directions still lead calques, because they translate the native names' own meanings. As fallbacks they were used once.
+
+*Where lore still stores rendered text,* as a next step:
+
+- a ruler's `value` joins its name and epithet;
+- calque and house values are their English words joined, though `words` holds the structure.
+
+Native names, `formed_as` and deity cognates are each a name's own entry in the map.
+
 ## Questions for the creator
 
 Answered: the creator accepted each recommended answer, with the bad-word addition to answers 8 and 9 ([decided](#decided-by-the-creator)).

@@ -127,8 +127,25 @@ class LoreFile:
         name."""
         slot = self.name_slot(ref) if ref is not None else None
         if slot in self.common_of:
-            return self.common_of[slot]["value"]
+            return self.text(f"slot:{self.common_of[slot]['id']}")
         return self.name(ref)
+
+    def text(self, slot):
+        """A slot's text: its value, or its pattern filled from what it names. {of} is the native
+        slot's text; {place} and {capital} are a place's Common name in a Common slot and its
+        native name otherwise."""
+        s = self.records[slot]
+        if s["value"] is not None:
+            return s["value"]
+        fields = {k: str(v) for k, v in s["values"].items() if not isinstance(v, list)}
+        for role, ref in s["roles"].items():
+            if ref is None:
+                continue
+            if role == "of":
+                fields[role] = self.text(ref)
+            elif self.parse(ref)[0] == "place":
+                fields[role] = self.common(ref) if s["kind"] == "common_name" else self.name(ref)
+        return s["values"]["pattern"].format(**fields)
 
     def display(self, ref):
         """The Common name first and the native name after it when they differ, such as
@@ -166,7 +183,7 @@ class LoreFile:
         kind, ident = self.parse(ref)
         slot = self.name_slot(ref)
         if slot is not None:
-            return self.records[slot]["value"]
+            return self.text(slot)
         if kind == "deposit":
             rows, cols = self.world["grid"]
             return f"the deposit at {ident % cols} km E, {ident // cols} km S"
@@ -385,10 +402,10 @@ class LoreFile:
             + (f"; {', '.join(p['lore']['identities'])}" if p["lore"]["identities"] else "")
         ]
         if p.get("realm") in self.records:
-            realm = self.records[p["realm"]]["value"]
+            realm = self.text(p["realm"])
             common = self.common_of.get(p["realm"])
             if common and not self.native_only:
-                realm = f"{common['value']} ({realm})"
+                realm = f"{self.text('slot:' + common['id'])} ({realm})"
             lines.append(f"  capital of the realm of {realm}")
         for section in ("situations", "entities", "customs"):
             for rid in p["lore"].get(section, []):
