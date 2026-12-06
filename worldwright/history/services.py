@@ -130,6 +130,9 @@ class ServiceHistory(History):
         for row in rows.values():
             row["service_unfilled"] = max(0.0, row["service_budget"] - row["service_purchased"])
 
+    def service_pairs(self):
+        return {pair(f["from"], f["to"]) for f in self.service_flows}
+
     def population(self, active, rows, neighbors, changes):
         self.assign_service_orders(active, rows, neighbors)
         super().population(active, rows, neighbors, changes)

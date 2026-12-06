@@ -8,7 +8,7 @@ WINDOW = 5
 # Set from seed 2129's traffic so that about 2% of land is road in year 1000, near the density
 # of Roman Britain's trunk roads; the reversion level keeps a ratio of 1 to 4.
 BUILD, DECAY = 50.0, 12.5
-GOODS = ("food", "ore", "fuel", "metal")
+GOODS = ("food", "ore", "fuel", "metal", "salt")
 
 
 def road_spans(record, size):

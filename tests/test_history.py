@@ -27,9 +27,13 @@ from worldwright.history.conflict import (
 from worldwright.history.core import (
     CLEAR_WOODLAND,
     COHORT,
+    SALT_PER_HOUSEHOLD,
+    SALT_WORKS,
+    SHORE_FOOD,
     STORE_CAP,
     WELL_COST,
     WELL_HOUSEHOLDS,
+    WILD_FOOD,
     Candidate,
     History,
     Settlement,
@@ -62,6 +66,9 @@ class TerrainStub(SimpleNamespace):
 
     stage_seeds = {}
     rng = Terrain.rng
+    wild = {}
+    salt_sources = ()
+    livelihoods = frozenset()
 
 
 class Grid:
@@ -69,6 +76,7 @@ class Grid:
 
     stage_seeds = {}
     rng = Terrain.rng
+    salt_sources = ()
 
     def __init__(self, sites, routes):
         self.seed = 7
@@ -954,6 +962,190 @@ class OreTests(unittest.TestCase):
         self.assertEqual(history.unfound, {"2"})
         self.assertEqual(history.reserves, {"1": 100.0, "2": 0.0})
         self.assertEqual(history.ledger[-1]["details"]["finder"], 7)
+
+
+class LivelihoodTests(unittest.TestCase):
+    def history(self, places, wild=None, sources=(), near=None):
+        history = History.__new__(History)
+        history.terrain = TerrainStub(
+            size=100, wild=wild or {}, salt_sources=list(sources), salt_near=near or {}
+        )
+        history.claims, history.ledger, history.year = set(), [], 10
+        history.people = places
+        return history
+
+    def test_wild_food_is_shared_among_places_and_lost_to_cleared_fields(self):
+        # Places 1 and 2 both reach woodland cell 5; place 2 alone reaches 6 and shore 7.
+        wild = {
+            1: (np.array([5]), np.array([WILD_FOOD])),
+            2: (np.array([5, 6, 107]), np.array([WILD_FOOD, WILD_FOOD, SHORE_FOOD])),
+            3: (np.zeros(0, dtype=np.int64), np.zeros(0)),
+        }
+        history = self.history({}, wild)
+        active = dict.fromkeys([1, 2, 3])
+        food = history.wild_capacity(active)
+        self.assertAlmostEqual(food[1], WILD_FOOD / 2)
+        self.assertAlmostEqual(food[2], WILD_FOOD / 2 + WILD_FOOD + SHORE_FOOD)
+        self.assertNotIn(3, food)
+        # A field on cell 7 clears woodland there but leaves the strand, keyed apart.
+        history.claims = {5, 7}
+        food = history.wild_capacity(active)
+        self.assertNotIn(1, [c for c, v in food.items() if v])
+        self.assertAlmostEqual(food[2], WILD_FOOD + SHORE_FOOD)
+
+    def salt_rows(self, places):
+        def row(labor):
+            return {
+                "labor": labor,
+                "grazing": 0.0,
+                "fishing": 0.0,
+                "hunting": 0.0,
+                "salting": 0.0,
+                "hauling": 0.0,
+                "salt": 0.0,
+                "salt_imports": 0.0,
+                "salt_exports": 0.0,
+            }
+
+        return {cell: row(labor) for cell, labor in places.items()}
+
+    def test_salt_is_made_by_the_nearest_place_of_ten_households_for_itself_first(self):
+        sites = {
+            1: Settlement(1, 0, None, 9.0, 0.0),
+            2: Settlement(2, 0, None, 100.0, 0.0),
+            3: Settlement(3, 0, None, 300.0, 0.0, fuel=10.0),
+            4: Settlement(4, 0, None, 50.0, 0.0),
+        }
+        sources = [{"cell": 50, "kind": "solar pan"}, {"cell": 60, "kind": "boiled pan"}]
+        near = {50: [(1.0, 1), (2.0, 2)], 60: [(3.0, 3)]}
+        history = self.history(sites, sources=sources, near=near)
+        rows = self.salt_rows({1: 0.0, 2: 5.0, 3: 0.5, 4: 0.0})
+        neighbors = {1: {}, 2: {3: 11.0, 4: 5.0}, 3: {2: 11.0}, 4: {2: 5.0}}
+        capacity = {(2, 3): 0.6, (2, 4): 1.0}
+        flows = defaultdict(lambda: defaultdict(float))
+        flows[3, 2]["food"] = 1.0
+        worked = history.salt_trade(sites, rows, neighbors, capacity, flows)
+        # Place 1 is too small, so place 2 works the solar pan. Place 3 boils salt for itself
+        # until its labor runs out, and buys the rest from 2, up to the link's capacity.
+        # Place 4 is nearer to 2 but traded nothing with it this decade, so it gets no salt.
+        self.assertNotIn((2, 4), flows)
+        self.assertEqual(rows[4]["salt_imports"], 0.0)
+        self.assertEqual({source: place for source, (place, _) in worked.items()}, {50: 2, 60: 3})
+        self.assertAlmostEqual(rows[2]["salt"], SALT_PER_HOUSEHOLD * 100 + 0.6)
+        self.assertAlmostEqual(rows[3]["salt"], 0.5 / 0.8)
+        self.assertAlmostEqual(sites[3].fuel, 10.0 - 0.5 / 0.8)
+        self.assertAlmostEqual(flows[2, 3]["salt"], 0.6)
+        self.assertAlmostEqual(capacity[2, 3], 0.0)
+        self.assertAlmostEqual(rows[2]["hauling"], 0.6 * 11.0 / 110)
+        self.assertGreater(rows[2]["salt"], SALT_WORKS)
+
+    def test_market_towns_pass_salt_on_only_along_links_already_used(self):
+        # Place 2 makes salt. Market town 5 trades with 2 and with 6, so salt reaches 6 in
+        # two legs. Place 7 also trades with 2 and with 8, but 7 is no market, so 8 gets none.
+        sites = {
+            2: Settlement(2, 0, None, 100.0, 0.0),
+            5: Settlement(5, 0, None, 50.0, 0.0, market=True),
+            6: Settlement(6, 0, None, 50.0, 0.0),
+            7: Settlement(7, 0, None, 50.0, 0.0),
+            8: Settlement(8, 0, None, 50.0, 0.0),
+        }
+        history = self.history(
+            sites, sources=[{"cell": 50, "kind": "solar pan"}], near={50: [(1.0, 2)]}
+        )
+        rows = self.salt_rows({2: 5.0, 5: 1.0, 6: 0.0, 7: 1.0, 8: 0.0})
+        links = {(2, 5): 22.0, (5, 6): 11.0, (2, 7): 11.0, (7, 8): 11.0}
+        neighbors = defaultdict(dict)
+        for (a, b), cost in links.items():
+            neighbors[a][b] = neighbors[b][a] = cost
+        capacity = dict.fromkeys(links, 10.0)
+        flows = defaultdict(lambda: defaultdict(float))
+        for a, b in links:
+            flows[a, b]["food"] = 1.0
+        history.salt_trade(sites, rows, neighbors, capacity, flows)
+        want = SALT_PER_HOUSEHOLD * 50
+        self.assertAlmostEqual(flows[5, 6]["salt"], want)
+        self.assertAlmostEqual(flows[2, 5]["salt"], 2 * want)
+        self.assertAlmostEqual(rows[5]["salt_imports"], 2 * want)
+        self.assertAlmostEqual(rows[5]["salt_exports"], want)
+        self.assertAlmostEqual(rows[5]["hauling"], want * 11.0 / 110)
+        self.assertAlmostEqual(rows[8]["salt_imports"], 0.0)
+        self.assertNotIn("salt", flows[7, 8])
+        self.assertEqual(set(flows), set(links))
+
+    def test_salt_makers_buy_fuel_along_used_links_and_then_food_for_their_work(self):
+        # Place 2 boils brine with no wood of its own. Place 3, linked to it by food trade,
+        # cuts and sells the fuel; place 4 has wood but no link to 2 and sells none.
+        sites = {
+            2: Settlement(2, 0, None, 100.0, 0.0),
+            3: Settlement(3, 0, None, 100.0, 0.0, fuel=10.0),
+            4: Settlement(4, 0, None, 100.0, 0.0, fuel=10.0),
+        }
+        history = self.history(
+            sites, sources=[{"cell": 50, "kind": "brine spring"}], near={50: [(1.0, 2)]}
+        )
+        rows = self.salt_rows({2: 5.0, 3: 5.0, 4: 5.0})
+        for row in rows.values():
+            row.update(
+                fuel=0.0,
+                charcoal=0.0,
+                fuel_imports=0.0,
+                fuel_exports=0.0,
+                food=110.0,
+                imports=0.0,
+                exports=0.0,
+                metalworking=0.0,
+                mining=0.0,
+            )
+        rows[3]["food"] = 200.0
+        neighbors = {2: {3: 8.0, 4: 4.0}, 3: {2: 8.0}, 4: {2: 4.0}}
+        capacity = {(2, 3): 10.0, (2, 4): 10.0}
+        flows = defaultdict(lambda: defaultdict(float))
+        flows[3, 2]["food"] = 0.1
+        history.salt_trade(sites, rows, neighbors, capacity, flows)
+        # 2 makes salt for itself and for 3, which it trades with, but not for 4.
+        made = SALT_PER_HOUSEHOLD * 200
+        self.assertAlmostEqual(rows[2]["salt"], made)
+        self.assertAlmostEqual(flows[3, 2]["fuel"], 0.6 * made)
+        self.assertAlmostEqual(sites[3].fuel, 10.0 - 0.6 * made)
+        self.assertAlmostEqual(rows[3]["charcoal"], 0.38 * 0.6 * made)
+        self.assertAlmostEqual(rows[3]["labor"], 5.0 - (0.38 + 8.0 / 80) * 0.6 * made)
+        self.assertEqual(sites[4].fuel, 10.0)
+        # The salt work, 0.6 a unit, earns food at 0.85 a unit of work from 3's surplus.
+        peers = defaultdict(dict)
+        history.salt_provisions(sites, rows, neighbors, capacity, flows, peers)
+        self.assertAlmostEqual(rows[2]["imports"], 0.85 * 0.6 * made)
+        self.assertAlmostEqual(peers[2][3], 0.85 * 0.6 * made)
+
+    def test_the_view_shows_hunting_only_when_recorded_and_salt_sources_with_their_makers(self):
+        record = tiny_record()
+        self.assertNotIn("hunting", history_view(record)["sites"][0])
+        for snapshot in record["snapshots"]:
+            for row in snapshot["sites"]:
+                row.update(hunting=2.0, salt=row["id"] == 0)
+        record["snapshots"][1]["salt"] = [[8, 0, 1.5]]
+        record["geography"]["salt_sources"] = [{"cell": 8, "kind": "salt lake"}]
+        view = history_view(record)
+        founder = view["sites"][0]
+        self.assertEqual(founder["hunting"], [2.0, 2.0])
+        self.assertEqual(founder["roles"][1] & view["role_bits"]["salt"], view["role_bits"]["salt"])
+        self.assertEqual(
+            view["deposits"][-1],
+            {"cell": 8, "mineral": "salt lake", "salt": True, "worked": [[10, 0]]},
+        )
+
+    def test_a_trial_can_switch_livelihoods_off(self):
+        from worldwright.region import livelihoods_setting
+
+        for value, expected in (
+            ("none", ()),
+            ("salt", ("salt",)),
+            ("wild, salt", ("salt", "wild")),
+        ):
+            with patch.dict("os.environ", {"WORLDWRIGHT_LIVELIHOODS": value}):
+                self.assertEqual(livelihoods_setting(), expected)
+        with patch.dict("os.environ", {"WORLDWRIGHT_LIVELIHOODS": "quarry"}):
+            with self.assertRaisesRegex(ValueError, "unknown livelihood quarry"):
+                livelihoods_setting()
 
 
 def tiny_record():
