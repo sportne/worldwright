@@ -8,7 +8,7 @@ import numpy as np
 from check_lore import check_lore
 
 from worldwright.history.rulers import compact
-from worldwright.lore import document, language, names, reader
+from worldwright.lore import document, language, myth, names, reader
 from worldwright.lore.modules import build
 from worldwright.lore.reader import LoreFile
 from worldwright.lore.sift import TOLD_IN, World, seeded
@@ -374,6 +374,105 @@ class NameTests(unittest.TestCase):
         self.assertGreater(good["score"], 0.6)
         self.assertLess(bad["score"], 0.3)
         self.assertEqual(bad["distinct"], 0.0)
+
+
+def small_layers():
+    """Land for small_history: grassland with a lake, a river and a hill 1 km high near the
+    first hearths, and the sea far to the south."""
+    shape = (100, 100)
+    y, x = np.mgrid[0:100, 0:100]
+    elevation = (100 + 1000 * np.exp(-((y - 10) ** 2 + (x - 10) ** 2) / 20.0)).astype("float32")
+    ocean = y >= 90
+    lake = np.full(shape, -1, dtype="int32")
+    lake[5:7, 5:7] = 0
+    flow = np.zeros(shape, dtype="int32")
+    flow[0:40, 20] = 200
+    biome = np.ones(shape, dtype="uint8")
+    biome[ocean | (lake >= 0)] = 255
+    return {
+        "elevation_m": elevation,
+        "ocean": ocean,
+        "lake_id": lake,
+        "contributing_km2": flow,
+        "temperature_c": np.full(shape, 10.0),
+        "moisture_ratio": np.full(shape, 1.0),
+        "biome_id": biome,
+    }
+
+
+def saved_with_layers(history, folder):
+    folder = Path(folder)
+    np.savez(folder / "layers.npz", **small_layers())
+    path = folder / document.FILE
+    document.save(path, document.regional_lore(history, HEADER, folder / "layers.npz"))
+    return path
+
+
+class MythTests(unittest.TestCase):
+    def test_every_people_holds_myths_anchored_in_its_land(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved_with_layers(history, folder))
+            self.assertEqual(lore.problems, [])
+            self.assertEqual(check_lore(history, lore), [])
+        self.assertEqual(len(lore.myths), 2 * len(history["peoples"]))
+        creation = lore.myths["k0:creation"]
+        self.assertGreaterEqual(sum(e["anchor"] is not None for e in creation["episodes"]), 3)
+        self.assertTrue(all(e["status"] == "belief" for e in creation["episodes"]))
+        holy = [n for n in lore.data["entities"] if n["module"] == "myth"]
+        self.assertTrue(holy and all(lore.vocabulary["entities"][n["kind"]]["holy"] for n in holy))
+
+    def test_a_daughter_inherits_cognate_gods_and_tells_its_flight(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved_with_layers(history, folder))
+        daughter, parent = lore.myths["k2:origin"], lore.myths["k0:origin"]
+        self.assertEqual((daughter["parent"], daughter["born"]), ("myth:k0:origin", 20))
+        flight = next(e for e in daughter["episodes"] if e["motif"] == "flight")
+        self.assertEqual(flight["values"], {"fled_from": "place:3", "year": 20})
+        self.assertIn("add_flight", [c["change"] for c in daughter["changes"]])
+        self.assertNotIn("sign", [e["motif"] for e in daughter["episodes"]])
+        self.assertIn("sign", [e["motif"] for e in parent["episodes"]])
+        slots = {s["id"]: s for s in lore.data["slots"]}
+        for d in lore.myths["k2:creation"]["deities"]:
+            slot = slots[lore.get(d["figure"])["name"].removeprefix("slot:")]
+            cognate = slots[slot["roles"]["cognate_of"].removeprefix("slot:")]
+            self.assertEqual(slot["values"]["formed_sounds"], cognate["values"]["formed_sounds"])
+
+    def test_a_founding_myth_reads_only_year_0(self):
+        history = small_history()
+        cut = copy.deepcopy(history)
+        cut["events"] = [e for e in cut["events"] if e["year"] <= 0]
+        cut["snapshots"] = [s for s in cut["snapshots"] if s["year"] <= 0]
+        cut["peoples"] = [p for p in cut["peoples"] if p.get("year", 0) <= 0]
+        full = myth.Myths(history, small_layers()).all()
+        alone = myth.Myths(cut, small_layers()).all()
+        self.assertEqual(full[:2], alone)
+
+    def test_the_checker_judges_myth_claims_and_anchors(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved_with_layers(history, folder))
+            claims = [c for c in lore.data["claims"] if c["predicate"] in myth_predicates()]
+            self.assertTrue(claims)
+            for claim in claims:
+                original = claim["status"]
+                claim["status"] = "false" if original != "false" else "true"
+                failures = check_lore(history, lore)
+                self.assertTrue(any(f.startswith(claim["id"] + " ") for f in failures), claim)
+                claim["status"] = original
+            episode = next(e for e in lore.myths["k0:creation"]["episodes"] if e["anchor"])
+            episode["anchor"]["x"] += 30
+            self.assertTrue(any("does not hold" in f for f in check_lore(history, lore)))
+
+    def test_without_layers_there_are_no_myths(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(small_history(), folder))
+        self.assertEqual(lore.myths, {})
+
+
+def myth_predicates():
+    return ("covenant_kept", "punished_for", "here_from_the_first")
 
 
 if __name__ == "__main__":
