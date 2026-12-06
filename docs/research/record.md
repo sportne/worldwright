@@ -327,7 +327,15 @@ Generation took 4–14% longer than generator 11, and history files kept their s
 
 Expectation 3's reach is judged only over distant places with a path of at most four used links through market towns, of which at least half must receive salt.
 
-RESULTS_53D
+- Control still reproduced generator 15 (regenerated from main with lore library 5) byte for byte in history, layers, rivers and lore. Both was byte-identical in parallel, in one process and under another hash seed. Checked runs found that none of 18,633, 12,622 and 8,509 salt shipments, or 0, 1,357 and 826 fuel purchases, used a new link.
+- Salt made in the 1400s rose from 5,959, 1,962 and 736 to 6,282, 4,125 and 1,250. Every kind of source was worked, 9022's springs as solar brine.
+- Of distant places with a path of at most four used links through market towns, 7 of 8 received salt on 9022 (88%), 25 of 145 on 9001 (17%) and 10 of 54 on 41 (19%). A further 171, 192 and 247 distant places had no path and received none. *Fail on two worlds.*
+- In both, households rose 1.6%, 3.6% and 3.8%. Measures outside the envelope numbered five, two and three. Epidemic deaths were 569 (below the envelope), 12,174 (above it) and 12,098. Links used a decade after 1000 were 988, 1,486 and 1,374, the food sold to salt makers adding contacts. *Fail on 9022 and 41.*
+- The median households of places on marginal sites went −10%, 0% and −30%. *Fail.*
+- The history grew 15.2%, 7.5% and 7.8%. *Fail.* One rough run each put both at about +9% on 9022 and no slower elsewhere.
+- Region and lore checks passed on all nine regions; no lore changed.
+
+*Learned:* more supply carries salt to most reachable places on the arid world but not along the long relays of the wetter ones, and feeding salt makers by trade adds contacts of its own. *Open:* the creator's choice between adopting wild food alone and dropping salt; no further salt round is planned.
 
 ## Lore
 

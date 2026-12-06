@@ -73,9 +73,11 @@ SALT_KINDS = {
     "boiled pan": (0.8, 1.0),
     "salt lake": (0.5, 0.0),
     "brine spring": (0.6, 0.6),
+    "solar brine spring": (0.6, 0.0),
 }
-# A sea pan is solar on flat coast at SOLAR_C or warmer with moisture up to SOLAR_MOISTURE, and a
-# closed lake of SALT_LAKE_KM2 or more is a salt lake where moisture is below SALT_LAKE_MOISTURE.
+# A sea pan is solar, and a brine spring is evaporated in the sun, at SOLAR_C or warmer with
+# moisture up to SOLAR_MOISTURE. A closed lake of SALT_LAKE_KM2 or more is a salt lake where
+# moisture is below SALT_LAKE_MOISTURE.
 SOLAR_C, SOLAR_MOISTURE, SALT_LAKE_KM2, SALT_LAKE_MOISTURE = 15, 1.0, 4, 0.85
 PAN_GRADE, PAN_HEIGHT = 0.02, 10
 # Brine springs: one try per BRINE_BLOCK km block, on dry ground within BRINE_HEIGHT, up to
@@ -462,7 +464,10 @@ class Terrain:
                 cells = np.argwhere(eligible[y0 : y0 + BRINE_BLOCK, x0 : x0 + BRINE_BLOCK])
                 if len(cells) and draw.random() < BRINE_CHANCE:
                     dy, dx = cells[draw.integers(len(cells))]
-                    sources.setdefault(int((y0 + dy) * self.width + x0 + dx), "brine spring")
+                    y, x = y0 + dy, x0 + dx
+                    solar = t[y, x] >= SOLAR_C and m[y, x] <= SOLAR_MOISTURE
+                    kind = "solar brine spring" if solar else "brine spring"
+                    sources.setdefault(int(y * self.width + x), kind)
         self.salt_sources = [{"cell": c, "kind": k} for c, k in sorted(sources.items())]
         # Candidate sites within SALT_REACH km on the same landmass, nearest first.
         land, _ = ndi.label(~ocean, CARD)
@@ -1229,6 +1234,83 @@ class History:
         """Pairs of places joined by services bought this decade."""
         return set()
 
+    def buy_fuel(self, maker, wanted, active, rows, linked):
+        """Buy up to wanted fuel for a salt maker from the nearest places with fuel joined to it
+        by a link already used this decade, cut and hauled at the charcoal burners' rate."""
+        neighbors, capacity, flows = self.salt_trade_state
+        site = active[maker]
+        for seller in sorted(linked[maker], key=lambda b: (neighbors[maker][b], b)):
+            if wanted <= MIN_SHIPMENT:
+                break
+            effort = 0.38 + neighbors[maker][seller] / 80
+            got = min(
+                wanted,
+                active[seller].fuel,
+                rows[seller]["labor"] / effort,
+                capacity[pair(maker, seller)],
+            )
+            if got <= MIN_SHIPMENT:
+                continue
+            self.send(flows, "fuel", seller, maker, got)
+            capacity[pair(maker, seller)] -= got
+            active[seller].fuel -= got
+            site.fuel += got
+            wanted -= got
+            seller_row = rows[seller]
+            seller_row["labor"] -= effort * got
+            seller_row["fuel"] += got
+            seller_row["charcoal"] += 0.38 * got
+            seller_row["hauling"] += (effort - 0.38) * got
+            seller_row["fuel_exports"] += got
+            rows[maker]["fuel_imports"] += got
+
+    def salt_provisions(self, active, rows, neighbors, capacity, flows, peers):
+        """A second round of food trade, for salt makers' work at the specialists' rate."""
+        extra = {}
+        for b, row in rows.items():
+            if row["salting"] <= 0:
+                continue
+            professional = row["metalworking"] + row["mining"] + row["charcoal"] + row["salting"]
+            short = (
+                active[b].households * 1.10
+                + 0.85 * professional
+                - row["food"]
+                - 0.20 * active[b].stocks
+                - row["imports"]
+            )
+            extra[b] = min(0.85 * row["salting"], max(0.0, short))
+        available = {
+            a: max(0.0, row["food"] - active[a].households * 1.10 - row["exports"])
+            for a, row in rows.items()
+        }
+        orders = []
+        for buyer, wanted in extra.items():
+            if wanted < MIN_SHIPMENT:
+                continue
+            for seller, price in neighbors[buyer].items():
+                if available[seller] >= MIN_SHIPMENT:
+                    goods = flows.get((buyer, seller), {})
+                    barter = goods.get("metal", 0.0) + goods.get("salt", 0.0)
+                    orders.append((price - min(19.0, 5 * barter), seller, buyer))
+        orders.sort()
+        for _, seller, buyer in orders:
+            if extra[buyer] <= MIN_SHIPMENT or available[seller] <= MIN_SHIPMENT:
+                continue
+            row = rows[seller]
+            labor = 0.019 + neighbors[seller][buyer] / 650
+            amount = min(
+                extra[buyer], available[seller], capacity[pair(seller, buyer)], row["labor"] / labor
+            )
+            if self.send(flows, "food", seller, buyer, amount):
+                row["exports"] += amount
+                rows[buyer]["imports"] += amount
+                row["labor"] -= labor * amount
+                row["hauling"] += labor * amount
+                available[seller] -= amount
+                extra[buyer] -= amount
+                capacity[pair(seller, buyer)] -= amount
+                peers[buyer][seller] = peers[buyer].get(seller, 0.0) + amount
+
     def salt_paths(self, maker, linked, markets, neighbors):
         """The cheapest path of at most SALT_LEGS links already used this decade from a
         salt maker to each place, stopping between maker and buyer only at market towns."""
@@ -1277,6 +1359,7 @@ class History:
             linked[a].add(b)
             linked[b].add(a)
         markets = {c for c, site in active.items() if site.market and not site.abandoned}
+        self.salt_trade_state = neighbors, capacity, flows
         orders = [(0, 0.0, (maker,)) for maker in makers]
         for maker in makers:
             for cost, path in self.salt_paths(maker, linked, markets, neighbors).values():
@@ -1291,12 +1374,14 @@ class History:
             haul = legs[0][2] if legs else 0.0
             for _, work, fuel, source in makers[maker]:
                 amount = min(demand[buyer], row["labor"] / (work + haul))
-                if fuel:
-                    amount = min(amount, site.fuel / fuel)
                 for a, b, per in legs:
                     amount = min(amount, capacity[pair(a, b)])
                     if a != maker and per > 0:
                         amount = min(amount, rows[a]["labor"] / per)
+                if fuel:
+                    if site.fuel < fuel * amount:
+                        self.buy_fuel(maker, fuel * amount - site.fuel, active, rows, linked)
+                    amount = min(amount, site.fuel / fuel)
                 if amount <= MIN_SHIPMENT:
                     continue
                 row["labor"] -= (work + haul) * amount
@@ -1426,7 +1511,9 @@ class History:
     def population(self, active, rows, neighbors, changes):
         # Salt is made and sold once the decade's food is traded and its services booked.
         if self.terrain.salt_sources:
-            self.salt_worked = self.salt_trade(active, rows, neighbors, *self.decade_trade)
+            capacity, flows, peers = self.decade_trade
+            self.salt_worked = self.salt_trade(active, rows, neighbors, capacity, flows)
+            self.salt_provisions(active, rows, neighbors, capacity, flows, peers)
         capacity = {}
         arrivals = defaultdict(list)
         # Households a site can house this decade: fewer while flooded, and at most
@@ -1798,7 +1885,7 @@ class History:
             mines = self.industry(active, rows, neighbors, capacity, flows, extracted)
             peers = self.provisions_trade(active, rows, neighbors, capacity, flows)
             changes = self.expand_fields(active, rows)
-            self.decade_trade = capacity, flows
+            self.decade_trade = capacity, flows, peers
             self.population(active, rows, neighbors, changes)
             for deposit, quantity in extracted.items():
                 if self.reserves[deposit] < 0.15 and self.reserves[deposit] + quantity >= 0.15:

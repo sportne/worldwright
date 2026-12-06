@@ -1072,6 +1072,50 @@ class LivelihoodTests(unittest.TestCase):
         self.assertNotIn("salt", flows[7, 8])
         self.assertEqual(set(flows), set(links))
 
+    def test_salt_makers_buy_fuel_along_used_links_and_then_food_for_their_work(self):
+        # Place 2 boils brine with no wood of its own. Place 3, linked to it by food trade,
+        # cuts and sells the fuel; place 4 has wood but no link to 2 and sells none.
+        sites = {
+            2: Settlement(2, 0, None, 100.0, 0.0),
+            3: Settlement(3, 0, None, 100.0, 0.0, fuel=10.0),
+            4: Settlement(4, 0, None, 100.0, 0.0, fuel=10.0),
+        }
+        history = self.history(
+            sites, sources=[{"cell": 50, "kind": "brine spring"}], near={50: [(1.0, 2)]}
+        )
+        rows = self.salt_rows({2: 5.0, 3: 5.0, 4: 5.0})
+        for row in rows.values():
+            row.update(
+                fuel=0.0,
+                charcoal=0.0,
+                fuel_imports=0.0,
+                fuel_exports=0.0,
+                food=110.0,
+                imports=0.0,
+                exports=0.0,
+                metalworking=0.0,
+                mining=0.0,
+            )
+        rows[3]["food"] = 200.0
+        neighbors = {2: {3: 8.0, 4: 4.0}, 3: {2: 8.0}, 4: {2: 4.0}}
+        capacity = {(2, 3): 10.0, (2, 4): 10.0}
+        flows = defaultdict(lambda: defaultdict(float))
+        flows[3, 2]["food"] = 0.1
+        history.salt_trade(sites, rows, neighbors, capacity, flows)
+        # 2 makes salt for itself and for 3, which it trades with, but not for 4.
+        made = SALT_PER_HOUSEHOLD * 200
+        self.assertAlmostEqual(rows[2]["salt"], made)
+        self.assertAlmostEqual(flows[3, 2]["fuel"], 0.6 * made)
+        self.assertAlmostEqual(sites[3].fuel, 10.0 - 0.6 * made)
+        self.assertAlmostEqual(rows[3]["charcoal"], 0.38 * 0.6 * made)
+        self.assertAlmostEqual(rows[3]["labor"], 5.0 - (0.38 + 8.0 / 80) * 0.6 * made)
+        self.assertEqual(sites[4].fuel, 10.0)
+        # The salt work, 0.6 a unit, earns food at 0.85 a unit of work from 3's surplus.
+        peers = defaultdict(dict)
+        history.salt_provisions(sites, rows, neighbors, capacity, flows, peers)
+        self.assertAlmostEqual(rows[2]["imports"], 0.85 * 0.6 * made)
+        self.assertAlmostEqual(peers[2][3], 0.85 * 0.6 * made)
+
     def test_the_view_shows_hunting_only_when_recorded_and_salt_sources_with_their_makers(self):
         record = tiny_record()
         self.assertNotIn("hunting", history_view(record)["sites"][0])
