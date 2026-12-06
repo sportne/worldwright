@@ -1,7 +1,8 @@
 import unittest
 from types import SimpleNamespace
 
-from worldwright.history.core import RNG_CHANNELS, Terrain, rng
+from worldwright.history.rules import RNG_CHANNELS
+from worldwright.history.terrain import Terrain, rng
 from worldwright.region import STAGES, check_stage_seeds
 
 

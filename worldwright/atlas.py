@@ -107,11 +107,8 @@ def lore_names(region):
     return names
 
 
-def render(region):
-    manifest = json.loads((region / "world.json").read_text(encoding="utf-8"))
-    if manifest["schema_version"] != 5:
-        raise ValueError("Render reads schema 5 regions. Older regions keep their saved atlas.")
-    graph = json.loads((region / "rivers.json").read_text(encoding="utf-8"))
+def map_layers(region, manifest, graph):
+    """Encode the saved geography for the offline atlas, including optional geology layers."""
     with np.load(region / "layers.npz", allow_pickle=False) as layers:
         land = ~layers["ocean"]
         lake_ids = layers["lake_id"]
@@ -152,7 +149,7 @@ def render(region):
     divide = np.zeros(land.shape, dtype=bool)
     divide[1:] |= major[1:] & major[:-1] & (basin[1:] != basin[:-1])
     divide[:, 1:] |= major[:, 1:] & major[:, :-1] & (basin[:, 1:] != basin[:, :-1])
-    data = {
+    return {
         "seed": manifest["seed"],
         "width": raw.shape[1],
         "height": raw.shape[0],
@@ -167,10 +164,20 @@ def render(region):
         "geology": geology,
         "lakeCells": pack(lake_ids, "<i4"),
         "lakeImage": overlay(lake_ids >= 0, (39, 131, 157, 255)),
-        "living": history_view(load_history(region / "history.json.gz")),
-        "names": lore_names(region),
     }
+
+
+def render(region):
+    manifest = json.loads((region / "world.json").read_text(encoding="utf-8"))
+    if manifest["schema_version"] != 5:
+        raise ValueError("Render reads schema 5 regions. Older regions keep their saved atlas.")
+    graph = json.loads((region / "rivers.json").read_text(encoding="utf-8"))
+    data = map_layers(region, manifest, graph)
+    data["living"] = history_view(load_history(region / "history.json.gz"))
+    data["names"] = lore_names(region)
     template = Path(__file__).with_name("atlas.html").read_text(encoding="utf-8")
+    map_ui = Path(__file__).with_name("atlas-map.js").read_text(encoding="utf-8")
+    template = template.replace("/*MAP_UI*/\n", map_ui)
     history_ui = Path(__file__).with_name("atlas-history.js").read_text(encoding="utf-8")
     template = template.replace("/*SETTLEMENT_UI*/", history_ui)
     payload = json.dumps(data, separators=(",", ":")).replace("<", r"\u003c")

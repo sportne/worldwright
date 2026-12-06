@@ -21,6 +21,15 @@ python -m unittest discover -s tests -v
 
 Use `python -m ruff format .` to apply formatting and `python -m ruff check --fix .` to apply safe lint fixes.
 
+## Where the code lives
+
+| Area | Entry points |
+| --- | --- |
+| Region generation | [Region pipeline](worldwright/region.py) runs relief, water, climate, geology, history and lore from one seed. |
+| Settlement simulation | [Terrain](worldwright/history/terrain.py) supplies sites, resources and travel. [History](worldwright/history/core.py) advances decades, [trade](worldwright/history/trade.py) clears orders, and [rules](worldwright/history/rules.py) holds the shared parameters. |
+| Lore | [Authored modules](worldwright/lore/modules.py) interpret the history. The [writer](worldwright/lore/document.py) uses the [vocabulary](worldwright/lore/vocabulary.py) to save typed references. The [reader](worldwright/lore/reader.py) uses only the Python standard library. |
+| Offline atlas | The [renderer](worldwright/atlas.py) embeds the saved region, [map controls](worldwright/atlas-map.js) and [history controls](worldwright/atlas-history.js) in one HTML file. |
+
 ## Project documents
 
 - [Project objectives](docs/project-brief.md) and [open questions](docs/open-questions.md)

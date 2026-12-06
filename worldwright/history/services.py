@@ -2,7 +2,9 @@
 
 from collections import defaultdict
 
-from .core import MIN_SHIPMENT, History, pair, route_id
+from ..travel import pair, route_id
+from .core import History
+from .rules import MIN_SHIPMENT
 
 ROUTINE_RATE = 0.54
 SPECIALIST_RATE = 0.17

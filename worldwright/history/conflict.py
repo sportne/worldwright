@@ -25,8 +25,9 @@ raid is a feud. The trials behind these rules are summarised in docs/research/re
 
 import numpy as np
 
-from .core import COHORT, WELL_COST, covers_setup
+from .core import covers_setup
 from .peoples import MARRIAGE_COST, PeopleHistory
+from .rules import COHORT, WELL_COST
 
 RAID_CHANCE = 0.10
 # A harvest multiplier below this doubles the chance of a raid.

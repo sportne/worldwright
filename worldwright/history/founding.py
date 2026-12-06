@@ -15,15 +15,9 @@ The seed 9022 trial behind this rule is summarised in docs/research/record.md.
 import numpy as np
 from scipy import ndimage as ndi
 
-from .core import (
-    COHORT,
-    FOUNDING_INTERVAL,
-    MIN_DISTANCE,
-    STORE_CAP,
-    TOWN_HOUSEHOLDS,
-    covers_setup,
-    pair,
-)
+from ..travel import pair
+from .core import covers_setup
+from .rules import COHORT, FOUNDING_INTERVAL, MIN_DISTANCE, STORE_CAP, TOWN_HOUSEHOLDS
 from .services import ServiceHistory
 
 NEAR_LIMIT = 57

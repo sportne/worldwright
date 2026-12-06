@@ -173,3 +173,11 @@ def itinerary(start, end, parents, cross, cell_count, node_ids=None):
         path.append(cb)
     assert len(transfers) in (0, 2)
     return {"path": path, "boat": boat, "transfers": transfers, "crossings": crossings}
+
+
+def pair(a, b):
+    return min(a, b), max(a, b)
+
+
+def route_id(key):
+    return f"{key[0]}-{key[1]}"

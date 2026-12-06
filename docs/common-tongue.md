@@ -1,6 +1,6 @@
 # Common tongue rendered as English · design notes
 
-The creator decided that the shared tongue of a world is rendered as English, following the convention by which Tolkien wrote the Common Speech, Westron, as English. This note turns that decision into a proposal. The creator accepted the recommended answer to each of its [questions](#questions-for-the-creator) and added a filter for bad words in every language ([decided](#decided-by-the-creator)). Design 54 is frozen [below](#design-54-frozen); nothing is implemented yet.
+The creator decided that the shared tongue of a world is rendered as English, following the convention by which Tolkien wrote the Common Speech, Westron, as English. This note turns that decision into a proposal. The creator accepted the recommended answer to each of its [questions](#questions-for-the-creator) and added a filter for bad words in every language ([decided](#decided-by-the-creator)). Lore library 6 implements Common names and the multilingual word filter. The [frozen trial](#design-54-frozen) records the original expectations. [Design 54b](#design-54b) describes the current provider and its results.
 
 ## Decided by the creator
 

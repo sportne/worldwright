@@ -11,7 +11,7 @@ import scipy
 from . import geology
 from .climate import climate_settings, rain_factor, regional_climate, wetlands
 from .history import load_history, regional_history, save_history, searches
-from .history.core import LIVELIHOODS, RNG_CHANNELS
+from .history.rules import LIVELIHOODS, RNG_CHANNELS
 from .hydrology import drainage
 from .lore import document as lore_file
 from .mapgen import relief
@@ -109,7 +109,7 @@ def _generate(seed, dest, stage_seeds=None, geology_trial=None):
     lap("water")
     wet = ocean | (water["lake_id"] >= 0)
     temperature, moisture, biome = regional_climate(climate, terrain, precipitation, wet)
-    cover = {
+    geography = {
         "elevation_m": terrain,
         "water": wet,
         "ocean": ocean,
@@ -118,8 +118,9 @@ def _generate(seed, dest, stage_seeds=None, geology_trial=None):
         "moisture_ratio": moisture,
         "biome_id": biome,
     }
-    fields = settlement_fields(cover, graph)
+    fields = settlement_fields(geography, graph)
     biome = wetlands(fields, graph, conditioned.astype(float))
+    geography["biome_id"] = biome
     lap("climate")
     rock = geology.bedrock(stage_seeds.get("geology", seed), terrain)
     exposure = geology.surface_exposure(fields, graph)
@@ -143,15 +144,6 @@ def _generate(seed, dest, stage_seeds=None, geology_trial=None):
         basin=basin,
     )
     lap("layers")
-    geography = {
-        "elevation_m": terrain,
-        "water": wet,
-        "ocean": ocean,
-        "lake_id": water["lake_id"],
-        "temperature_c": temperature,
-        "moisture_ratio": moisture,
-        "biome_id": biome,
-    }
     # The settlement history reads the same in-memory layers that were just saved.
     # Keep the previous control available for reproducing the geology trials.
     economy = None if geology_trial == "legacy" else geology_trial or "quarry"

@@ -11,9 +11,9 @@ from pathlib import Path
 import numpy as np
 from check_lore import check as check_lore_file
 
-from worldwright.history.core import RNG_CHANNELS, SALT_KINDS, SALT_REACH
 from worldwright.history.polities import RULER_DEATH
 from worldwright.history.rulers import recorded
+from worldwright.history.rules import RNG_CHANNELS, SALT_KINDS, SALT_REACH
 
 
 def check_ordinary(world, graph, layers):

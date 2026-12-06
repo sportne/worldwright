@@ -3,10 +3,10 @@
 from collections import defaultdict
 from math import isclose
 
-from .core import WELL_HOUSEHOLDS
 from .founding import NEAR_LIMIT
 from .roads import GOODS, road_edge_spans
 from .rulers import recorded
+from .rules import WELL_HOUSEHOLDS
 
 STAGES = [
     {"name": "hamlet", "min_households": 0},

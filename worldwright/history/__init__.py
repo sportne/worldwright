@@ -1,16 +1,17 @@
-"""Thousand-year settlement histories for a generated region."""
+"""Decadal settlement histories for a generated region."""
 
 import gzip
 import json
 
 from .conflict import ConflictHistory
-from .core import LIVELIHOODS, Terrain
 from .disease import DiseaseHistory
 from .founding import ChoiceHistory, charge
 from .peoples import PeopleHistory
 from .polities import PolityHistory
 from .roads import road_edge_spans, road_spans
+from .rules import LIVELIHOODS
 from .services import ServiceHistory
+from .terrain import Terrain
 from .view import history_view
 
 __all__ = [

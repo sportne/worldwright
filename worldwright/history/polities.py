@@ -38,9 +38,9 @@ vassal seat, which keeps the house it had before it was taken: a restored line.
 import math
 from collections import Counter, defaultdict
 
-from .core import TOWN_HOUSEHOLDS
 from .disease import DiseaseHistory
 from .rulers import compact, expand
+from .rules import TOWN_HOUSEHOLDS
 
 THETA, SPAN = 0.2, 6
 # Win probability is power to ALPHA; attack and secession weigh costs DELTA by BETA.

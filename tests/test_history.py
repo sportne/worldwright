@@ -24,22 +24,7 @@ from worldwright.history.conflict import (
     PARTY_SHARE,
     ConflictHistory,
 )
-from worldwright.history.core import (
-    CLEAR_WOODLAND,
-    COHORT,
-    SALT_PER_HOUSEHOLD,
-    SALT_WORKS,
-    SHORE_FOOD,
-    STORE_CAP,
-    WELL_COST,
-    WELL_HOUSEHOLDS,
-    WILD_FOOD,
-    Candidate,
-    History,
-    Settlement,
-    Terrain,
-    rng,
-)
+from worldwright.history.core import History, Settlement
 from worldwright.history.disease import DiseaseHistory
 from worldwright.history.founding import (
     DRAW_PASS,
@@ -57,6 +42,18 @@ from worldwright.history.peoples import (
 )
 from worldwright.history.polities import PolityHistory
 from worldwright.history.rulers import compact, expand
+from worldwright.history.rules import (
+    CLEAR_WOODLAND,
+    COHORT,
+    SALT_PER_HOUSEHOLD,
+    SALT_WORKS,
+    SHORE_FOOD,
+    STORE_CAP,
+    WELL_COST,
+    WELL_HOUSEHOLDS,
+    WILD_FOOD,
+)
+from worldwright.history.terrain import Candidate, Terrain, rng
 
 WIDTH = 100
 
@@ -656,7 +653,7 @@ class ConflictTests(unittest.TestCase):
         self.assertEqual(history.grievances, {10: {0: [500, 1, 0.0]}})
         history.year = 510
         # 0.17 neither settles (0.15) nor fails the revenge draw (0.2), and the raid succeeds.
-        with patch("worldwright.history.core.rng", return_value=Draw(0.17)):
+        with patch("worldwright.history.terrain.rng", return_value=Draw(0.17)):
             history.feuds()
         revenge = history.ledger[-1]
         self.assertEqual((revenge["site"], revenge["details"]["raider"]), (0, 10))
@@ -668,7 +665,7 @@ class ConflictTests(unittest.TestCase):
         history = self.history([100, 40], [0, 1])
         history.raid(0, 10, Draw(0.0))
         history.year = 510
-        with patch("worldwright.history.core.rng", return_value=Draw(0.1)):
+        with patch("worldwright.history.terrain.rng", return_value=Draw(0.1)):
             history.feuds()
         settled = history.ledger[-1]
         self.assertEqual((settled["type"], settled["site"]), ("feud_settled", 10))
@@ -760,7 +757,8 @@ class PolityTests(unittest.TestCase):
         # The rising is attempted (0.0) and the overlord does not prevail (0.99).
         draws = iter([0.0, 0.99])
         with patch(
-            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: next(draws))
+            "worldwright.history.terrain.rng",
+            return_value=SimpleNamespace(random=lambda: next(draws)),
         ):
             history.secessions()
         rising, reign = history.ledger[-1], history.reigns[-1]
@@ -783,7 +781,7 @@ class PolityTests(unittest.TestCase):
         history.rebuild(capital)
         first = history.crown(capital, "founded")
         with patch(
-            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: 0.0)
+            "worldwright.history.terrain.rng", return_value=SimpleNamespace(random=lambda: 0.0)
         ):
             history.successions()
         crisis = history.ledger[-1]
@@ -798,7 +796,7 @@ class PolityTests(unittest.TestCase):
         history.make(0, [0, 50])
         history.rebuild(0)
         with patch(
-            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: 0.99)
+            "worldwright.history.terrain.rng", return_value=SimpleNamespace(random=lambda: 0.99)
         ):
             history.successions()
         back = history.reigns[-1]
@@ -958,7 +956,7 @@ class OreTests(unittest.TestCase):
             8: SimpleNamespace(abandoned=False, households=9.0),
         }
         history.terrain.ore_access = {7: {"1": 4.0}, 8: {"2": 1.0}}
-        with patch("worldwright.history.core.rng", lambda *keys: Draw(0.0)):
+        with patch("worldwright.history.terrain.rng", lambda *keys: Draw(0.0)):
             history.ore_changes()
         self.assertEqual(history.unfound, {"2"})
         self.assertEqual(history.reserves, {"1": 100.0, "2": 0.0})

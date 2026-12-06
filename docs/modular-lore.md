@@ -1,6 +1,6 @@
 # Modular lore · design notes
 
-Milestone 3 in the [project brief](project-brief.md) calls for compatible identities, shared histories and attributed accounts. This note records what the creator has decided, what prior work offers, and a proposed model. The model is a proposal for review. Prototypes tried its first layers on saved histories, and the generator writes their lore beside every history; see [Lore](research/record.md#lore) in the record.
+The regional atlas saves structured lore beside every history. This note preserves the original design for identities, shared histories and attributed accounts. Library 6 includes political memory, mythology rooted in the land and Common names. Supernatural variants and optional model providers remain proposals. [Research record](research/record.md#lore) · [Mythology](mythology.md) · [Common tongue](common-tongue.md)
 
 ## Decided by the creator
 

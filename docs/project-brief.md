@@ -28,15 +28,15 @@ Later placement should draw on those fields. A fishery needs access to suitable 
 
 ## From places to lore
 
-The next inhabited-world experiments start a history from the landscape, resources and an initial population. Over time the history should determine where settlements form, which grow into towns or cities, which lose people, and what abandoned sites remain to explore. Local productivity, migration, investment, trade and occasional shocks should be able to alter those outcomes. The duration of a history, its economic rules and the criteria for a town or city remain experimental.
+The regional atlas starts a history from the landscape, resources and an initial population. Over time the history should determine where settlements form, which grow into towns or cities, which lose people, and what abandoned sites remain to explore. Local productivity, migration, investment, trade and occasional shocks should be able to alter those outcomes. The duration of a history, its economic rules and the criteria for a town or city remain experimental.
 
 A reusable settlement layout might host a refugee community, a former mining village, or a declining religious center. Select identities and events by their requirements, bind them to existing people and places, and record their consequences. A shared founder or disputed crossing can connect several locations. Preserve an event separately from a chronicle, rumor, or belief about it, including who makes the claim when known.
 
-Begin future lore work with curated, prepackaged modules and structured compatibility rules. Development-time AI assistance can produce material for human review. Optional local model generation could later supply occasional names and inscriptions or, at higher settings, larger histories. It would receive relevant facts, satisfy the same requirements, fall back to the library, and save the accepted result. Its setting should have no effect on mountains and rivers.
+The regional atlas generates lore with curated modules and structured compatibility rules. Development-time AI assistance can produce material for human review. Optional local model generation could later supply occasional names and inscriptions or, at higher settings, larger histories. It would receive relevant facts, satisfy the same requirements, fall back to the library, and save the accepted result. Its setting should have no effect on mountains and rivers.
 
 ## Working hypotheses and sequence
 
-Python is the expected starting language. Native kernels, another language's generator, a raster, a mesh, and a mixture of representations are all candidates. Extent, land fraction, ruggedness, and climate are potential physical controls. Civilization density, historical change, and supernatural prevalence belong to later experiments. Keep a parameter only if its effect is legible across seeds.
+The offline generator is implemented in Python. Native kernels, another language's generator, a raster, a mesh, and a mixture of representations are all candidates. Extent, land fraction, ruggedness, and climate are potential physical controls. Civilization density, historical change, and supernatural prevalence belong to later experiments. Keep a parameter only if its effect is legible across seeds.
 
 | Milestone | Intended outcome |
 | --- | --- |
@@ -46,4 +46,4 @@ Python is the expected starting language. Native kernels, another language's gen
 | 3 — Modular lore | Compatible identities, shared histories, and attributed accounts |
 | 4 — 3D realization | A downstream compiler realizes selected world data as explorable terrain |
 
-The sequence is provisional. Interactive editing, feature locking, selective regeneration, more extensive historical simulation, multiple spaces, and optional local models remain future possibilities. The offline regional atlas includes relief, ordinary water, annual climate, biomes and a 1,500-year settlement history. See the [research record](research/record.md) for what has been tried and decided.
+The sequence is provisional. Interactive editing, feature locking, selective regeneration, more extensive historical simulation, multiple spaces, and optional local models remain future possibilities. The offline regional atlas includes relief, ordinary water, annual climate, biomes, bedrock, a 1,500-year settlement history and lore derived from the saved world. See the [research record](research/record.md) for what has been tried and decided.

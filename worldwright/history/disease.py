@@ -17,8 +17,8 @@ from collections import defaultdict
 import numpy as np
 from scipy import ndimage as ndi
 
+from ..travel import pair
 from .conflict import ConflictHistory
-from .core import pair
 
 CONTAGION = 0.4
 # Fen fever: each decade a place this close to marsh or swamp loses this share of households.
