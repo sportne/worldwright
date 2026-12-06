@@ -342,3 +342,15 @@ None used a new link.
 - accepting that distant places live without traded salt.
 
 Each changes a rule the creator has set, so this report recommends none and leaves the choice to the creator.
+
+## Design 53d: salt supply
+
+The creator approved a round on salt supply, design 53d. Designs 53, 53b and 53c stay as recorded. Design 53d keeps everything else from design 53c: market towns, salt only along links already used that decade, no link opened for salt, and no link exempt from disease. The rule, its numbers and the expectations below were set and committed before the rerun.
+
+**The rule.** Each decade, after food trade and service booking, as in design 53c:
+
+1. *Solar brine.* A brine spring whose cell is at 15 °C or more with moisture 1.0 or less, the solar pan's test, is evaporated in the sun: 0.6 work and no fuel a unit. Its kind is recorded as `solar brine spring`. Other brine springs keep 0.6 work and 0.6 fuel. On these seeds, all 13 springs on 9022 pass the test, 2 of 12 on 9001 and none of 13 on 41.
+2. *Bought fuel.* A salt maker short of its own fuel for a boiled pan or brine spring buys fuel through the existing fuel market. The seller is a place with fuel joined to the maker by a link already used that decade, nearest first. The seller cuts and hauls the fuel at the charcoal burners' rate, 0.38 + link cost ÷ 80 work a unit. The fuel comes from the seller's own woodland stock and shares the link's capacity. It is recorded as a fuel flow, the seller's charcoal and hauling work, and the maker's fuel imports. The salt step still runs after the metal step, so workshops buy fuel first and salt makers compete for what is left, as a later workshop would. A maker's own fuel still costs no work beyond the salt's own.
+3. *Food for salt makers.* Right after the salt step, salt makers buy food for their salt work in a second round of food trade. A maker asks for food at the specialists' 0.85 per unit of salt work, beyond what its own food and the first round already cover. Sellers offer only what they have left after the first round. Prices, the hauling work of 0.019 + link cost ÷ 650 a unit, link capacity, and the metal barter discount, now extended to salt, all work as in the first round. Like any food sale, this round may use any link. These purchases count toward a place's food suppliers.
+
+**Expectations.** Design 53's six, judged the same way against the same generator 15 envelope and budgets, with two changes. First, expectation 3's reach is judged only over places more than 30 km from every source that, in the decade to 1500, had a path of at most four used links to a salt maker through market towns. At least half of those must receive salt. Places with no such path are accepted as going without traded salt and are reported separately. Second, every kind of source a world has should be worked, now including 9022's brine springs as solar brine. If salt still falls short, the creator will choose between adopting wild food alone and dropping salt; no further round is planned.

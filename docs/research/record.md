@@ -320,6 +320,15 @@ Generation took 4–14% longer than generator 11, and history files kept their s
 
 *Learned:* salt that may only follow existing trade stays local because the trade it follows is local: inland clusters do not touch the coast through market towns, and works short of spare work and fuel cannot supply what paths exist. *Open:* the creator's call on more salt supply (food for salt makers, fuel bought along links, or solar brine), on relays that do not need market towns, or on leaving distant places without traded salt.
 
+**Salt supply (design 53d).** The creator approved a round on salt supply, keeping design 53c's market towns and used links. Three changes, set and committed before the rerun ([livelihoods](../livelihoods.md#design-53d-salt-supply)):
+- A brine spring that passes the solar pan's test (15 °C or more, moisture 1.0 or less) is sun-evaporated as a `solar brine spring`, at 0.6 work and no fuel a unit; all 13 springs on 9022 pass, 2 of 12 on 9001 and none on 41.
+- Salt makers buy fuel through the existing fuel market, along used links, nearest first, at 0.38 + link cost ÷ 80 work a unit to the seller, after the workshops.
+- Salt makers buy food for their salt work, at 0.85 a unit of work, in a second round of food trade right after the salt step, with the barter discount extended to salt.
+
+Expectation 3's reach is judged only over distant places with a path of at most four used links through market towns, of which at least half must receive salt.
+
+RESULTS_53D
+
 ## Lore
 
 **First lore increment.** The model in the [modular lore notes](../modular-lore.md) was tried on the saved version 11 histories of the temperate and tropical climates on seeds 3170, 40411 and 71853 (design 41), with no supernatural, told in 1500. Authored patterns sifted four situations: refuge origins, feud chains of two or more raids, former mining villages, and declining towns that had reached 125 households. Twelve modules added up to two consequences each: entities such as a treaty stone, old workings, a carried hearthstone or a trail of flight; customs such as a flight day, an oath to marry within the hills, a blood price or an enmity; and figures with name slots. Each raid that drove a place out got a claim from the raiders and one from the refugees, marked true, false or unsupported from the events.
