@@ -1,6 +1,18 @@
 # Common tongue rendered as English · design notes
 
-The creator decided that the shared tongue of a world is rendered as English, following the convention by which Tolkien wrote the Common Speech, Westron, as English. This note turns that decision into a proposal for review. Nothing here is implemented, and nothing below is a requirement until the creator answers the [questions](#questions-for-the-creator).
+The creator decided that the shared tongue of a world is rendered as English, following the convention by which Tolkien wrote the Common Speech, Westron, as English. This note turns that decision into a proposal. The creator accepted the recommended answer to each of its [questions](#questions-for-the-creator) and added a filter for bad words in every language ([decided](#decided-by-the-creator)). Design 54 is frozen [below](#design-54-frozen); nothing is implemented yet.
+
+## Decided by the creator
+
+- **Common in the world:** the trade speech of the largest trade network, grown from the tongue of the people holding most of its households, rendered as English. A world with no real network keeps Common as a convention of the telling only.
+- **Names first given a Common form:** places, houses, realms by kind and capital, deity epithets and famine values. Peoples and personal names stay native. Rivers, lakes and peaks wait for place-lore.
+- **How a name is built:** a calque only while the name is transparent to its holders. Opaque and foreign names are kept native, and settlements get no invented English bynames. Descriptive compounds are reserved for unnamed features. Partial calques wait; the trial counts them.
+- **English:** plain modern words, one to three per meaning from a table the creator reviews, closed compounds for settlements and open ones for features.
+- **Reader:** the Common form first and the native form in parentheses when they differ, the native form alone when kept, and a flag for native only.
+- **Speakers:** a speaker names its own people's places natively, others' in Common if its people is on the network, else by the holder's native name. Claims stay by id.
+- **Clashes:** checked at trial time against GeoNames places of 100,000 people or more and a short authored brand list, kept outside the repository. Only exact matches fail.
+- **Bad words, in every language:** part of the clash check. Common's English names and every generated native name are checked against offensive and vulgar words in English and the major real languages, and a native name that matches is redrawn ([bad words](#bad-words)). This replaces the earlier recommendation to leave offensive words for a later change. Harmless accidental English, such as the sky god Rain, is still kept.
+- **Where it lives:** library 6, appended after library 5, with a new `common_name` slot kind and a `common` section in `worldwright-lore/1`.
 
 ## What is here today
 
@@ -77,44 +89,78 @@ Examples are illustrative; only *Rain* is from a generated world.
 - **Swapping.** Redrawing a native name re-derives its Common slot, as a redrawn deity name re-derives its cognates. Redrawing a Common slot's English words changes only that slot.
 - **Determinism.** One new seeded stream, keyed `common`, for the choice among English words. Everything else is a rule over the saved history and native slots. Iteration is over sorted ids, so `PYTHONHASHSEED` cannot change bytes.
 
+## Bad words
+
+The creator asked that bad words be handled in every language: a Common name, or a generated native name, that happens to spell an offensive or vulgar word in English or a major real language is caught.
+
+### Prior work
+
+| Source | What it solves | What Worldwright can use | Still needs an experiment |
+| --- | --- | --- | --- |
+| LDNOOBW, Shutterstock's "List of Dirty, Naughty, Obscene, and Otherwise Bad Words" ([repo](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words), CC BY 4.0) | One plain-text file of words per language, 28 languages and Klingon, about 30 KB in all. Widely used to filter generated text. The last commit, `5faf2ba` of 2020-07-13, is the version proposed. The README says it is no longer maintained. | The word source, kept in the repository with its license and attribution, so the filter runs offline. | How many of its entries are in Latin letters, since names are spelled in Latin letters only. |
+| LDNOOBW V2 ([dataset](https://huggingface.co/datasets/PeterGraebner/LDNOOBW_V2), revision `c6f1e76`) | An extension to about 75 languages, with leetspeak variants and a list of words questionable across languages. | Not used. It declares CC0, but it extends the CC BY original, so its declaration does not clear the original's attribution. Its added languages could be read later, with their own sources checked. | None for now. |
+| HurtLex ([repo](https://github.com/valeriobasile/hurtlex); [paper](https://aclanthology.org/P19-2051/)) | A lexicon of hurtful words in over 50 languages, translated from an Italian lexicon, in conservative and inclusive levels. | Not used. Its words are mostly ordinary words with a hurtful sense, which would flag innocent names, and its license was not confirmed in this review. | None for now. |
+| The Scunthorpe problem ([overview](https://en.wikipedia.org/wiki/Scunthorpe_problem)) | A filter that matches substrings blocks innocent words that contain a listed one. AOL's 1996 filter blocked the town of Scunthorpe. | Match short entries only as whole words. | How often long entries hit innocent names. |
+| Filter modes: CleanSpeak's embeddable and exact matches, and ProfanityDetector's allow list ([repo](https://github.com/aaron-bond/ProfanityDetector), MIT); secondary, from a search summary | One rule is not right for every entry. Some match only as written, others also inside longer words, and an allow list clears known innocent words. | A per-length rule, and an allow list that starts empty. | None for now. |
+
+### Design
+
+- **The list.** LDNOOBW's language files at commit `5faf2ba` go in `worldwright/lore/badwords/`, unchanged, with its license and a notice that gives the source, the commit and what Worldwright uses. The filter's version is the commit and the hash of the files read. GeoNames and the brand list stay trial-time checks outside the repository.
+- **Which entries count.** Each entry is lowercased and its accents removed. An entry that is then only the letters a–z is used. Entries with spaces or digits, or in other scripts, cannot match a name spelled in Latin letters, and are counted but not used. The build reports the used entries per language, so the record shows which major languages the filter covers. A language written in another script, such as Russian, Chinese or Hindi, is covered only as far as its file holds romanized entries.
+- **What counts as a match.** A name is lowercased, its accents removed, and split into words at spaces and hyphens. A Common compound is also split into its English parts.
+  - An entry of three letters or fewer matches only a whole word or a whole part.
+  - An entry of four letters or more also matches inside a word. In a generated name an innocent containment costs only a redraw, so the long-entry rule errs toward catching. In Common names it can catch an innocent English word, the Scunthorpe problem, so an allow list, empty at first and reviewed by the creator, clears known innocent Common words.
+- **What is checked.** Every native form a reader shows: each name's value in the told year and its `formed_as`, for places, peoples, figures, rulers, houses, realms and deities, and every daughter's cognate of a deity. Every Common form. A language's dictionary words are not names and are only reported.
+- **Native names that match are redrawn.** A name draw already rejects a name that is taken or reads badly and tries again from the same seeded generator. A flagged name is rejected the same way, so the redraw is deterministic and changes only that slot. A redrawn name can take a value a later slot of the same uniqueness set would have drawn, which then draws again too. A deity's founding draw also rejects a name if the cognate any descendant people would say is flagged, since a cognate cannot be redrawn on its own.
+- **Common forms that match** take the next English word for the same meaning, then a qualifier, and otherwise keep the native name.
+- **Recording the change.** A `filter` section in the lore file gives the list, its commit, the hash of the files read, the used entries per language and the ids of the slots whose draw rejected a flagged name, with how many it rejected. It never stores the words themselves. Slots that changed only because a redrawn name took their earlier value are found by comparing with the baseline, and the record lists them with the trial. The validator scans every name and Common form and fails on any match.
+
 ## Risks and how each is checked
 
 | Risk | Check |
 | --- | --- |
 | Bland, repetitive English: 11 heads and 13 qualifiers give few combinations, and *Oldtown* could fill a map | The uniqueness rule, the synonym table, and readouts of fallbacks, the most frequent English words and the top ten Common names per world |
 | Clashes with well-known real places or brands (*Newcastle*, *Redwood*, *Ironwood*) | At trial time, compare every Common name with GeoNames places of 100,000 people or more and a short authored list of brands. An exact match fails, and matches with smaller places are reported. Most English-looking names match some small real place, which the convention accepts, as with Tolkien's *Bywater*. The data stays outside the repository. |
-| Native names that spell English words by chance (*Rain*) | Accepted by the creator. Reported with a dictionary check, so a reader can tell *Rain* the god from rain. Offensive English words would need a rejection list in the name draw, which would change existing names, so that is a separate change for approval. |
+| Native names that spell English words by chance (*Rain*) | Kept, as the creator decided. Reported with a dictionary check, so a reader can tell *Rain* the god from rain. |
+| Names that spell an offensive or vulgar word in English or another major language | The [bad-word filter](#bad-words) redraws native names and skips Common forms that match. Expectation 10 checks that none survives. |
 | Common hides the generated languages | The reader shows both forms, and opaque names stay native. The readout reports the calque share. |
 | English register clashes with native forms in one line | The creator reads samples from each world. |
 | The network rule picks a minor people, or swings between seeds | Readout of the network's share of living households and of the people each of the three candidate rules picks. |
 | Lore bytes change | Expectation 1 below. |
 
-## Trial, frozen with this proposal
+## Design 54, frozen
 
-Frozen before any Common name exists, and subject to the creator's answers. The coordinator assigns the design number when it runs. If approved, library 6 implements the first increment in `worldwright/lore/`: the `common` section and Common slots for places, houses, realms, deity epithets and famine values. Seeds 9022 (arid), 9001 (tropical) and 41 (cold), told in 1500 with supernatural none. The baseline is the lore library on main when the trial runs, regenerated and recorded with its commit. Thresholds marked *guess* rest on no measurement.
+Frozen on the creator's answers, before any Common name or filter exists. Library 6 implements the first increment in `worldwright/lore/`: the `common` section and Common slots for places, houses, realms, deity epithets and famine values, and the bad-word filter with its `filter` section. Seeds 41 (cold), 9001 (tropical) and 9022 (arid), told in 1500 with supernatural none, built one at a time. The baseline is library 5 on main at `fdeba10` (design 52d), regenerated on that commit. Thresholds marked *guess* rest on no measurement.
 
-1. **Nothing else changes.** `history.json.gz`, `layers.npz` and `rivers.json` are byte-identical to the baseline. The lore with the `common` section, Common slots and their vocabulary removed equals the baseline's apart from the library version.
+1. **Nothing else changes.** `history.json.gz`, `layers.npz` and `rivers.json` are byte-identical to the baseline. The lore with the `common` and `filter` sections, Common slots and their vocabulary removed equals the baseline's, apart from the library version and the native slots the filter changed: those listed in `filter` and those whose earlier value a redrawn name took.
 2. **Common comes from the history.** Rebuilt from the saved history and native slots alone, the source people, year, network and every Common form match the file, and the validator passes. Flipping one calque to a wrong word, and one kept name to a calque, is caught.
 3. **Names split as intended.** Every place, house, realm, deity and famine has a Common slot. On each world, calques are 15–60% of place names (*guess*), and no opaque name is calqued.
 4. **Variety.** Common names are unique within each world. Fallbacks take at most 10% of calques (*guess*), and no English word other than a head appears in more than 15% of calques (*guess*).
 5. **No serious clash.** No Common name exactly matches a GeoNames place of 100,000 people or more, or an entry on the brand list.
 6. **A real network.** On each world the network holds at least half the living households (*guess*), so Common is spoken, not only a convention.
-7. **Cheap and repeatable.** Lore grows by at most 10% compressed (*guess*). Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, give identical bytes. Build time is reported roughly and blocks nothing.
+7. **Repeatable and small.** Lore grows by at most 10% compressed (*guess*). Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, give identical bytes. Timing is not measured.
 8. **Swappable.** Redrawing every native place name of one people changes only its name and Common slots. Redrawing the Common words of every place changes only Common slots. The validator passes on both.
+9. **Few names redrawn.** On each world the filter redraws at most 1% of native name slots (*guess*), and the names that change in total, cascades included, are at most twice the redrawn ones. The sky god Rain on 9022 is not redrawn.
+10. **No flagged word survives.** A scan of every native name, `formed_as`, deity cognate and Common form on each world with the filter finds none. Planting a flagged word in one place name, one deity name and one Common name is caught by the validator.
 
 Reported as failure readouts even if every expectation holds:
 
 1. the share of names calqued, kept and partial-calquable, by kind;
 2. the ten most common Common names and English words on each world;
 3. Common names matching smaller real places;
-4. native names that are English words, and any that are offensive;
-5. the speakers in each world that would say a place's native name rather than its Common name;
-6. the source people chosen by the network rule, by most places founded and by most living households, where they differ;
-7. calques that read badly, from the creator's reading.
+4. native names that are English words;
+5. names redrawn, by kind and by the length of the matching entry, and which languages' entries matched;
+6. used entries per language, and the languages with no usable entry;
+7. dictionary words that the filter would flag;
+8. the speakers in each world that would say a place's native name rather than its Common name;
+9. the source people chosen by the network rule, by most places founded and by most living households, where they differ;
+10. calques that read badly, from the creator's reading.
 
 Then the creator reads, from each world, twenty places in the reader's two-form display, one house, one realm, one famine and one pantheon.
 
 ## Questions for the creator
+
+Answered: the creator accepted each recommended answer, with the bad-word addition to answers 8 and 9 ([decided](#decided-by-the-creator)).
 
 1. **What is Common in the world?** *Recommended:* the trade speech of the largest trade network, grown from the tongue of the people holding most of its households, rendered as English. A world with no real network keeps Common as a convention of the telling only. The alternatives are a founding people's tongue that spread, or the convention alone everywhere.
 2. **Which names take a Common form first?** *Recommended:* places, houses, realms by kind and capital, deity epithets and famine values. Peoples and personal names stay native. Rivers, lakes and peaks wait for place-lore.
