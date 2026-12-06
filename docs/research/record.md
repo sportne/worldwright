@@ -629,6 +629,33 @@ Hashes, history then lore: 9022 `fa05fca8568280ff`, `7147449406e19915`; 9001 `a6
 
 Names are left as they are; regenerating English-word names is the creator's call.
 
+The rule was committed as `c22bd07` before the run; the results are on the code of this entry's commit, with design 52b's scripts and baseline, in `runs/trial52c/`. Seeds were generated one at a time.
+
+Every region passed `tests/check_region.py` and `tests/check_lore.py`. History, layers and rivers were byte-identical to the baseline, and library 5 minus myths still equals library 4. Myths built from truncated histories matched. Lore files were 145, 145 and 111 KB (+14.1%, +16.3% and +8.9%). Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, gave the generator's bytes on every world. Timing was skipped, because the machine was still loaded: 29 Python processes were running.
+
+Hashes, history then lore: 9022 `fa05fca8568280ff`, `d32046c8b167a225`; 9001 `a6aacf65c7d1df4d`, `07afb792a132c8f3`; 41 `78e89f351e2bbbd1`, `f54d2f7dd36fc60b`.
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Beginnings remembered from an earlier homeland | 0 | 7 (5 earth diver, 2 first body) | 0 |
+| Sea motifs told of a homeland without sea | 0 | 0 | 0 |
+| Peoples telling a broken covenant; blaming a lapsed duty | 2; 0 | 8; 1 | 5; 0 |
+| Founding peoples drawing *always was*; expected at weight 0.5 | 0; 0.62 | 0; 0.65 | 0; 0.64 |
+| Founding peoples drawing *over the sea*; expected at weight 0.5 | 0; 0.54 | 0; 0.40 | 0; 0 (no sea homeland) |
+| Founding journeys: always here, down the river, over the mountains | 1, 4, 0 | 4, 1, 0 | 2, 2, 1 |
+| `here_from_the_first` true, false | 4, 1 | 4, 2 | 4, 0 |
+| Distinct beginnings; peoples with a climate motif | 3; 2 | 3; 4 | 3; 4 |
+| Mean Jaccard: siblings, strangers, gap | 0.93, 0.41, 0.52 | 0.92, 0.23, 0.69 | 0.79, 0.28, 0.51 |
+| Holy places; cells held holy by two or more peoples | 91; 10 | 103; 20 | 30; 1 |
+
+- *The sea failure stays fixed.* No sea motif is told of a land without sea. With even draws, fewer parents hold a beginning their daughters' refuges lack, so only 7 daughters remember one.
+- *Neither small-weight motif was drawn.* Across the 15 founding peoples the weights give an expected 1.9 draws of *always was* and 0.9 of *over the sea*. Drawing none has a chance of roughly 15% and 40%. The weight was not changed after the run.
+- *Even beginnings favour the motif every homeland can take.* *Parted parents*, which needs nothing, leads 6 of the 15 founding myths, exactly design 52's limit of six. *Earth diver* leads 4, within its limit of five. Climate motifs still show on every world (2, 4 and 4).
+- *Blame is rare and rests on the people's own history.* The only `punished_for` is Vengbilshe's on 9001: the great plague of 790 broke its covenant, and its hearth had taken a lord before. It is unsupported. Lijiri's design 52b blame, which rested on a remembered holy place, is gone. 9022 and 41 have none, so design 52's "at least one per world" does not hold, as recorded above.
+- *Names are unchanged.* Rain on 9022, Nis and Fes on 9001, and pantheons with gods sharing their first three letters: five pairs on 9022, such as Wabmi and Wabyi, and three on 41.
+
+*Learned:* small fixed weights keep rare myths rare, and on these three worlds rare means absent. Even draws let the unconditioned *parted parents* lead more myths than any motif of the land. Blame told only from a people's own record is rare but sound. *For the creator, as already put:* whether to widen what counts as a lapsed duty, and whether to regenerate English-word names. New: whether even beginning draws, which reach design 52's limit for one motif, should stay.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:
