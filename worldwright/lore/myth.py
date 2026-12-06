@@ -908,17 +908,64 @@ def judge_covenant(w, people, hearth, born, promise, land):
     return True, [], None
 
 
+# Design 52d: the ways the people's own record shows a duty lapsed, in the order checked.
+LAPSES = {
+    "abandoned": "the first hearth was abandoned",
+    "dwindled": "the first hearth fell below half its households",
+    "place_abandoned": "a place of the people was abandoned",
+    "hearth_ruled": "the first hearth was in another's polity",
+    "homeland_ruled": "a place of the people in its homeland was ruled by a capital not its own",
+    "place_ruled": "a place of the people was ruled by a capital not its own",
+    "holy_unkept": "no place of the people kept its holy place",
+}
+
+
 def duty_lapsed(w, people, hearth, born, duty, year, holy_cell):
-    """Whether the people had failed its duty at a census from born up to before year."""
+    """How the people had failed its duty at a census from born up to before year, by its own
+    record, or None."""
     years = [y for y in sorted(w.rows[hearth]) if born <= y < year]
+    rows = w.rows[hearth]
+    if duty == "keep_holy_place":
+        if holy_cell is not None and any(not keeps(w, people, holy_cell, y) for y in years):
+            return "holy_unkept"
+        return None
     if duty == "keep_hearth":
-        return any(w.rows[hearth][y]["abandoned"] for y in years)
-    if duty == "take_no_lord":
-        return any(w.rows[hearth][y].get("polity", hearth) != hearth for y in years)
-    if holy_cell is None:
-        return False
-    census = max(born, year - 10)
-    return not keeps(w, people, holy_cell, census)
+        if any(rows[y]["abandoned"] for y in years):
+            return "abandoned"
+        peak = 0.0
+        for y in years:
+            peak = max(peak, rows[y]["households"])
+            if rows[y]["households"] < peak / 2:
+                return "dwindled"
+        held = set()
+        for y in years:
+            now = set()
+            for p, by_year in w.rows.items():
+                r = by_year.get(y)
+                if r is None:
+                    continue
+                if r["abandoned"] and p in held:
+                    return "place_abandoned"
+                if not r["abandoned"] and w.people(p, y) == people:
+                    now.add(p)
+            held = now
+        return None
+    if any(rows[y].get("polity", hearth) != hearth for y in years):
+        return "hearth_ruled"
+    hy, hx = divmod(w.sites[hearth]["cell"], w.width)
+    for near in (True, False):
+        for y in years:
+            for p, by_year in w.rows.items():
+                r = by_year.get(y)
+                if r is None or r["abandoned"] or w.people(p, y) != people:
+                    continue
+                py, px = divmod(w.sites[p]["cell"], w.width)
+                if near and np.hypot(py - hy, px - hx) > HOMELAND_KM:
+                    continue
+                capital = r.get("polity", p)
+                if capital != p and w.people(capital, y) != people:
+                    return "homeland_ruled" if near else "place_ruled"
+    return None
 
 
 def keeps(w, people, cell, year):
@@ -1112,12 +1159,14 @@ def tell(lore, layers, generation_of=None):
         # Design 52b: the people blames the breaking on its lapsed duty only where the record
         # shows the duty lapsed; the gods' part in it stays unsupported.
         # Design 52c: a holy place remembered in an earlier homeland is not the people's to keep.
-        if not kept and duty_lapsed(w, k, hearth, m["born"], cov["duty"], year, own_holy):
+        # Design 52d: a lapse is anything in the people's own record the duty speaks to.
+        lapse = None if kept else duty_lapsed(w, k, hearth, m["born"], cov["duty"], year, own_holy)
+        if lapse is not None:
             lore.claim(
                 {"people": k},
                 sid,
                 basis,
-                {"predicate": "punished_for", **about, "year": year},
+                {"predicate": "punished_for", **about, "year": year, "lapse": lapse},
                 "unsupported",
                 year,
             )

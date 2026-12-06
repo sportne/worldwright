@@ -229,6 +229,8 @@ Design 52d widens a lapse to anything in the people's own record that the duty s
 - **Take no lord:** the hearth was in another polity (`hearth_ruled`, as before), or a place of the people within its 25 km homeland, or then anywhere, was in a polity whose capital was not of the people (`homeland_ruled`, `place_ruled`).
 - **Keep the holy place:** no living place of the people lay within 10 km of its own creation place at any census since the myth's year (`holy_unkept`), not only the last one. A holy place remembered in an earlier homeland still gives nothing to keep.
 
+The claim records its `lapse`, and `tests/check_lore.py` re-derives it. On the trial worlds, 2, 3 and 4 of 2, 8 and 5 broken covenants are blamed, as predicted before the run ([record](research/record.md#lore)).
+
 ## As built
 
 Library 5 (`worldwright/lore/myth.py`) implements the minimum first increment on the creator's answers. Where the proposal left room, or where the build departs from it, it does as follows. Design 52's and design 52b's results are in the [record](research/record.md#lore).

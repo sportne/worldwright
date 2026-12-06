@@ -500,6 +500,42 @@ class MythTests(unittest.TestCase):
         draws = [myth.pick_evenly(myth.seeded(1, "test", i), names) for i in range(3000)]
         self.assertAlmostEqual(draws.count("always_was") / len(draws), 1 / 3, delta=0.03)
 
+    def test_a_duty_lapses_only_by_the_peoples_own_record(self):
+        class Record:
+            width = 100
+            sites = {1: {"cell": 101}, 2: {"cell": 110}, 3: {"cell": 9000}, 9: {"cell": 9900}}
+
+            def __init__(self, rows):
+                self.rows = rows
+
+            def people(self, place, year):
+                r = self.rows[place].get(year)
+                return None if r is None else r["who"]
+
+        def row(households=10, abandoned=False, polity=None, who=0):
+            return {"households": households, "abandoned": abandoned, "polity": polity, "who": who}
+
+        def lapse(rows, duty):
+            return myth.duty_lapsed(Record(rows), 0, 1, 0, duty, 30, None)
+
+        hearth = {0: row(polity=1), 10: row(20, polity=1), 20: row(30, polity=1)}
+        self.assertIsNone(lapse({1: hearth}, "keep_hearth"))
+        self.assertIsNone(lapse({1: hearth}, "take_no_lord"))
+        dwindled = hearth | {20: row(9, polity=1)}
+        self.assertEqual(lapse({1: dwindled}, "keep_hearth"), "dwindled")
+        village = {0: row(polity=3), 10: row(abandoned=True, polity=3)}
+        self.assertEqual(lapse({1: hearth, 3: village}, "keep_hearth"), "place_abandoned")
+        # A place of another people emptying is not this people's lapse.
+        theirs = {y: r | {"who": 1} for y, r in village.items()}
+        self.assertIsNone(lapse({1: hearth, 3: theirs}, "keep_hearth"))
+        ruled = {0: row(polity=9), 10: row(polity=9)}
+        foreign = {0: row(polity=9, who=1), 10: row(polity=9, who=1)}
+        self.assertEqual(lapse({1: hearth, 3: ruled, 9: foreign}, "take_no_lord"), "place_ruled")
+        self.assertEqual(lapse({1: hearth, 2: ruled, 9: foreign}, "take_no_lord"), "homeland_ruled")
+        # Ruled from one of the people's own capitals is no lord.
+        own = {y: r | {"who": 0} for y, r in foreign.items()}
+        self.assertIsNone(lapse({1: hearth, 3: ruled, 9: own}, "take_no_lord"))
+
     def test_blame_is_told_only_where_the_duty_lapsed(self):
         history = small_history()
         with tempfile.TemporaryDirectory() as folder:
