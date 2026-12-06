@@ -1,6 +1,6 @@
-# More livelihoods · design proposal
+# More livelihoods · design proposal and trial
 
-The creator asked whether the world should have more livelihoods. Today every place lives by farming, herding or fishing, and some also mine, burn charcoal, work metal, haul goods or serve their neighbours. This note surveys prior work, measures what generator 15's histories offer, evaluates six candidates and proposes a first increment of two livelihoods, with a frozen trial, design 53. It is a proposal: no code has been written, and every rule and number under [Proposal](#proposal) is untested.
+The creator asked whether the world should have more livelihoods. Today every place lives by farming, herding or fishing, and some also mine, burn charcoal, work metal, haul goods or serve their neighbours. This note surveys prior work, measures what generator 15's histories offer, evaluates six candidates and proposes a first increment of two livelihoods, with a frozen trial, design 53. The creator approved it with every recommended answer (see [Decided by the creator](#decided-by-the-creator)), and design 53 was frozen before any code was written. Every rule and number under [Proposal](#proposal) is untested until the trial reports.
 
 ## Prior work
 
@@ -116,9 +116,25 @@ They reach the gaps the measurements show, need one new seeded draw between them
 6. **Should the island question wait for this trial?** *Recommended:* yes. The measurements suggest these livelihoods will help small arid islands only through shore gathering, since mainland coasts there make salt as cheaply, and cold islands little at all. If design 53 leaves arid and cold islands small, open question 2's own draw, such as groups seeking distance from conflict, is the next step.
 7. **May generator 16 change every history?** *Recommended:* yes, as generators 9, 11 and 13 did, with generator 15's histories kept as the baseline and the noise envelope used to tell intended changes from regressions.
 
-## Design 53, to freeze on approval
+## Decided by the creator
 
-A draft, frozen once the creator approves and before any result is seen. Generator 16 adds the rules above behind two switches; generator 15 at 9e1e01e is the baseline, on seeds 9022 (arid), 9001 (tropical) and 41 (cold) with default settings. Four variants run on each seed: **control** (both off), **wild**, **salt** and **both**. The noise envelope runs generator 15 with `--stage-seed founding=K` for K = 1–4, giving five draws with the default. "Small islands" are landmasses under 1,000 km²; "hamlets" are places under 13 households; measures are taken in 1500.
+The creator approved the proposal with the recommended answers to all seven questions:
+
+1. **Hunting and gathering and salt-making come first,** in generator `worldwright-regional/16`, trialled separately and together, each adopted on its own result.
+2. **Wild food does not count** when settlers choose a site or when founders are drawn, so every candidate site and founder stays as it is.
+3. **Northern range stays in grazing.**
+4. **A place without salt loses nothing** in this first trial.
+5. **Inland salt comes from closed lakes on dry ground and from seeded brine springs.**
+6. **The island question waits** for design 53's result.
+7. **Generator 16 may change every history,** with generator 15's histories as the baseline and the noise envelope telling intended changes from regressions.
+
+## Next steps
+
+The creator set the order of what follows, each step with a trial of its own and none built now: a layer of good stone and then quarrying, which reuses the salt step; then crafts as labels on service work that change no outcome; then pilgrimage, once myths and sacred places exist ([mythology](mythology.md)).
+
+## Design 53, frozen
+
+Frozen on 2026-12-06, after the creator's approval and before any code was written or result seen. Generator 16 adds the rules above behind two switches; generator 15 at bb355c0, whose history and layers are those of 9e1e01e, is the baseline, on seeds 9022 (arid), 9001 (tropical) and 41 (cold) with default settings. Four variants run on each seed: **control** (both off), **wild**, **salt** and **both**. The noise envelope runs generator 15 with `--stage-seed founding=K` for K = 1–4, giving five draws with the default. "Small islands" are landmasses under 1,000 km²; "hamlets" are places under 13 households; the kinds of salt source are solar sea pans, boiled sea pans, salt lakes and brine springs; a place "receives salt" in a decade if it makes salt or is the destination of a route carrying salt; measures are taken in 1500. The eight envelope measures are counted as in `tests/benchmark.py`: living places, kingdoms and empires, the largest polity, raids, wars, households lost to epidemics, mines and workshops. Timing compares both with generator 15 in at least two interleaved runs per seed.
 
 1. **Nothing else moves.** Control reproduces generator 15's `history.json.gz`, `layers.npz`, `rivers.json` and lore byte for byte apart from the generator name and history digest. In every variant, layers, rivers, candidate sites, founders, deposits and the hazard schedule equal generator 15's.
 2. **Wild food reaches the margins, not the core.** In wild, hunting and gathering gives 0.5–4% of all food on 9001 and 41 and under 1% on 9022, at least 5% of the median hamlet's food on 9001 and 41, and is the main food of no place of 35 households or more.
