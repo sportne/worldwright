@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from ..history.rulers import recorded
+from . import myth
 from .modules import ALWAYS, LIBRARY, MODULES, PROVIDERS, SETTINGS, build
 from .names import MEANINGS
 from .sift import TOLD_IN
@@ -34,6 +35,7 @@ REFERENCES = {
     "custom": {"in": "lore", "table": "customs", "key": "id", "id": "str"},
     "claim": {"in": "lore", "table": "claims", "key": "id", "id": "str"},
     "slot": {"in": "lore", "table": "slots", "key": "id", "id": "str"},
+    "myth": {"in": "lore", "table": "myths", "key": "id", "id": "str"},
 }
 
 # Vocabulary. Roles map to a reference kind: "place", "place?" (may be empty) or "[place]" (a list).
@@ -41,12 +43,14 @@ REFERENCES = {
 # in links. Glosses are authored text with {role} and {value} placeholders.
 
 
-def kind(gloss, roles=None, values=None, links=None, holy=False):
+def kind(gloss, roles=None, values=None, links=None, holy=False, judged=None):
     out = {"gloss": gloss, "roles": roles or {}, "values": values or {}}
     if links is not None:
         out["links"] = links
     if holy:
         out["holy"] = True
+    if judged is not None:
+        out["judged"] = judged
     return out
 
 
@@ -466,6 +470,79 @@ SLOTS = {
         {"meaning": "[str?]"},
     ),
 }
+# Library 5: myths held from year 0 (docs/mythology.md). Their kinds follow library 4's.
+SITUATIONS["people_myths"] = kind(
+    "the myths of {people}, whose first hearth is {hearth}, told by a living people, carried "
+    "only by a living daughter people, or lost",
+    {"people": "people", "hearth": "place", "parent": "people?"},
+    {"born": "int", "told": "str"},
+    {"myths": "[myth]", "deities": "[figure]"},
+)
+HOLY_ROLES = {"people": "people", "deity": "figure?", "myth": "myth"}
+HOLY_VALUES = {"feature": "str", "x": "int", "y": "int", "kept": "bool"}
+for _kind, _gloss in myth.HOLY.items():
+    ENTITIES[_kind] = kind(
+        _gloss + "; kept while a living place of its people lies within 10 km",
+        HOLY_ROLES,
+        HOLY_VALUES,
+        holy=True,
+    )
+MYTH_CLAIM = {"people": "people", "place": "place"}
+COVENANT = {"promise": "str", "duty": "str"}
+CLAIMS |= {
+    "covenant_kept": kind(
+        "{people}'s covenant held from {since}: {promise}",
+        MYTH_CLAIM,
+        COVENANT | {"since": "int"},
+        judged="history",
+    ),
+    "punished_for": kind(
+        "{people}'s covenant broke in {year} because it did not keep its duty: {duty}",
+        MYTH_CLAIM,
+        COVENANT | {"year": "int", "lapse": "str"},
+        judged="history",
+    ),
+    "here_from_the_first": kind(
+        "{people} has lived at {place} since the beginning", MYTH_CLAIM, judged="history"
+    ),
+}
+FIGURES["deity"] = kind("a deity of its people's myths, whose spheres the myths record")
+SLOTS["deity_name"] = kind(
+    "a deity's name, formed in formed_in from its first people's language then, as the sounds "
+    "formed_sounds, and changed with each people's language since; a daughter people's deity is "
+    "cognate_of its parent's",
+    {"people": "people", "cognate_of": "slot?"},
+    {"meaning": "[str]", "formed_in": "int", "formed_as": "str", "formed_sounds": "str"},
+)
+MYTHS = {
+    "parts": myth.PARTS,
+    "motifs": myth.MOTIFS,
+    "changes": myth.CHANGES,
+    "promises": myth.PROMISES,
+    "duties": myth.DUTIES,
+    "lapses": myth.LAPSES,
+    "spheres": sorted(myth.SPHERE_WORDS),
+    "told": {
+        "living": "its people lives in told_in",
+        "carried": "its people is gone but a daughter people that inherited it lives",
+        "lost": "no people that holds it, or a daughter of it, lives",
+    },
+    "status": {
+        "belief": "an episode before year 0, which the history cannot judge: belief only",
+        "told": "an episode at the founding, which the history records",
+    },
+    "thresholds": {
+        "homeland_km": myth.HOMELAND_KM,
+        "near_km": myth.NEAR_KM,
+        "kept_km": myth.KEPT_KM,
+        "high_m": myth.HIGH_M,
+        "cold_c": myth.COLD_C,
+        "dry_moisture": myth.DRY,
+        "wet_moisture": myth.WET,
+        "cover_share": myth.COVER,
+        "marsh_share": myth.MARSH,
+    },
+}
 FIELDS = {
     "claims": {
         "speaker": "the living place that tells the claim, or once it is gone the living people "
@@ -493,6 +570,19 @@ FIELDS = {
         "from a people, with the year it took its form and the event that gave it",
     },
 }
+FIELDS["myths"] = {
+    "kind": "creation or origin",
+    "born": "the year the myth's people arose: 0 for a founding people",
+    "parent": "the myth it was inherited from, as it stood in born",
+    "hearth": "the people's first hearth: its founding site or refuge",
+    "told": "living, carried or lost",
+    "changes": "dated transformations from the parent myth; episode counts the parent's episodes",
+    "episodes": "in order: part, motif, time (before year 0, or the founding), status, the deity, "
+    "the anchor's feature and cell (with the people whose homeland it is, for a beginning a "
+    "daughter remembers from an earlier homeland), the holy place it hallowed, and values",
+    "deities": "on the creation myth: each deity's figure, spheres, whether chief, and fate "
+    "(god, spirit, or cast_out)",
+}
 VOCABULARY = {
     "fields": FIELDS,
     "situations": SITUATIONS,
@@ -502,7 +592,10 @@ VOCABULARY = {
     "claims": CLAIMS,
     "slots": SLOTS,
     "words": MEANINGS,
-    "modules": {m[0]: {"situation": m[1], "group": m[2]} for m in MODULES} | ALWAYS,
+    "modules": {m[0]: {"situation": m[1], "group": m[2]} for m in MODULES}
+    | ALWAYS
+    | {"myth": {"situation": "people_myths", "group": "myth"}},
+    "myths": MYTHS,
 }
 VALUE_TYPES = {"int": (int,), "float": (float, int), "str": (str,), "bool": (bool,)}
 
@@ -786,6 +879,7 @@ def document(history, header, lore_record):
         }
         for h in lore_record.get("houses", [])
     ]
+    myths = [encode_myth(m) for m in lore_record.get("myths", [])]
     out |= {
         "places": place_rows,
         "peoples": people_rows,
@@ -799,8 +893,37 @@ def document(history, header, lore_record):
         "claims": claims,
         "slots": slots,
         "applied": applied,
+        "myths": myths,
     }
     return out
+
+
+def encode_myth(m):
+    def ref(kind, value):
+        return None if value is None else f"{kind}:{value}"
+
+    where = m["id"]
+    for e in m["episodes"]:
+        if e["motif"] not in myth.MOTIFS:
+            raise ValueError(f"{where}: unknown motif {e['motif']}")
+    return {
+        "id": m["id"],
+        "people": encode_ref("people", m["people"], where),
+        "kind": m["kind"],
+        "born": m["born"],
+        "parent": ref("myth", m["parent"]),
+        "hearth": encode_ref("place", m["hearth"], where),
+        "told": m["told"],
+        "changes": [
+            {k: (ref("figure", v) if k == "deity" else v) for k, v in c.items()}
+            for c in m["changes"]
+        ],
+        "episodes": [
+            e | {"deity": ref("figure", e["deity"]), "entity": ref("entity", e["entity"])}
+            for e in m["episodes"]
+        ],
+        "deities": [d | {"figure": ref("figure", d["figure"])} for d in m["deities"]],
+    }
 
 
 def all_refs(item):

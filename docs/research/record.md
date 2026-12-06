@@ -537,6 +537,215 @@ Samples for the creator, from the lore files:
 
 *Learned:* keeping the house through an empty decade restores lines without recording a realmless ruler; most crisis-emptied seats regain subordinates under the same house.
 
+**Mythology before year 0 (design 52).** The creator approved the [mythology proposal](../mythology.md) with the recommended answers to its nine questions. Lore library 5 ([as built](../mythology.md#as-built)) gives every people a creation myth and an origin myth, read from the land around its first hearth at year 0. It adds deities as figures, holy places as entities and three claim predicates. Generator 15 is unchanged.
+
+The trial follows design 52 as frozen, run on the code of this entry's commit (on `bb355c0`), with seeds 9022 (arid), 9001 (tropical) and 41 (cold) told in 1500 with supernatural none. The environment was Python 3.12.10, NumPy 2.2.6, SciPy 1.15.3 and Windows 11. The baseline was generator 15 with library 4, regenerated at `9e1e01e` into `runs/mythology/`; the trial output is in `runs/trial52/`. Every region passed `tests/check_region.py`.
+
+The scripts are `experiments/mythology/trial52.py` (expectations 1–6 and 8, the readouts) and `timing.py` (expectation 7). Readings fixed before the first run where the frozen text leaves room:
+
+- "A founding myth" in expectations 3 and 4 means a founding people's creation and origin myths together, as expectation 4's "the five founding myths" does. Expectation 3 is also reported per single myth.
+- "Water motifs lead" means a beginning of *earth diver*, the beginning every homeland could take.
+- Expectation 5 compares pairs of daughters of one parent with every pair of peoples whose founding ancestors differ, using each people's creation and origin motifs together.
+
+1. *Geography and history untouched: held.* `history.json.gz`, `layers.npz` and `rivers.json` were byte-identical to the baseline on all three seeds. Library 5's lore, with the myths section, deity figures, holy entities, myth claims, deity slots and their vocabulary removed, equalled library 4's apart from the library version.
+2. *Myths read only their own time: held.* Every founding people's myths built from the history truncated at year 0, and every daughter's built from the history truncated at its birth year, equalled those built from the whole history. Deity names formed with fresh languages matched the file.
+3. *Every people has myths anchored in its land: failed.* The failure is in the sea clause.
+   - All 33, 47 and 11 peoples have both myths.
+   - Founding peoples have 4–7 anchored episodes each, at least 3 on every world. Per single myth, 2, 2 and 2 of the 10 myths per world hold fewer than 3; one myth on 9022 holds 1.
+   - The validator confirmed every anchor's requirement at its cell.
+   - No founding myth carries a sea motif without the sea, and none appears on 41. But 3 daughter peoples on 9022 and 5 on 9001 keep their parent's beginning, *raised from the salt waters*, though their refuges miss the sea and their flights do not reach it. A beginning with no like feature at the refuge is unmoored (kept without a place) rather than dropped, so the expectation's wording catches it. Whether an inherited memory of the sea is wrong is for the creator; the rule was not tuned.
+4. *The land shows, and myths differ: held.*
+   - Distinct beginnings among the five founding peoples: 4, 4 and 3.
+   - Founding peoples with a motif of their world's climate: 2 (sun or drought), 4 (rain or forest) and 4 (ice or winter).
+   - Across the 15 founding peoples, no beginning leads more than 3: *raised from the salt waters* 3, *first tree* 3, and *first body*, *parted parents*, *earth diver* and *thawed from ice* 2 each, *baked by the sun* 1.
+   - *Earth diver* leads 2. Counting *raised from the salt waters* as water too, 5 lead, still within the limit.
+5. *Inheritance is legible: held.* Every daughter keeps at least one cognate deity whose name the validator re-forms, and every daughter has at least one dated transformation. Mean Jaccard of motifs:
+
+   | | 9022 | 9001 | 41 |
+   | --- | --- | --- | --- |
+   | Daughters of one parent | 0.93 (184 pairs) | 0.92 (196 pairs) | 0.79 (7 pairs) |
+   | Different founding families | 0.34 | 0.21 | 0.26 |
+   | Gap | 0.59 | 0.71 | 0.53 |
+6. *Belief stays belief: held.* The validator found no failure, and flipping one claim of each new predicate was caught on every world. Across the 15 founding peoples, all living in 1500, `covenant_kept` was true for 4 (all on 9022) and false for 11. Each world has at least one `punished_for` claim: 2, 8 and 5.
+7. *Cheap and repeatable: held.* Lore grew from 127, 125 and 102 KB to 144, 145 and 110 KB (+13.7%, +16.3% and +8.7%). Building lore took 5.25 → 5.71 s, 6.32 → 6.88 s and 4.43 → 4.56 s, as medians of two interleaved runs in separate processes (+0.46, +0.55 and +0.13 s). Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, gave the generator's bytes on every world.
+8. *Names are swappable: held.* Redrawing every deity of founding people 0 (4, 4 and 3 deities, with 3, 7 and 2 daughter peoples) changed only `slots`: 16, 32 and 9 values, the daughters' cognates included. The validator passed.
+
+Hashes (SHA-256, first 16 hex digits), history then lore: 9022 `fa05fca8568280ff`, `3d351ed015b5e9f7`; 9001 `a6aacf65c7d1df4d`, `c093fbf0aef3f8a6`; 41 `78e89f351e2bbbd1`, `dd7861af6086f40a`.
+
+Failure readouts:
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Holy places, forgotten | 89, 70 | 99, 80 | 27, 17 |
+| Cells held holy by two or more peoples | 10 | 17 | 1 |
+| Daughters with no anchored episode besides the flight | 0 of 28 | 2 of 42 | 0 of 6 |
+| Covenants told broken: by the great plague, by anything else | 0, 2 | 1, 7 | 4, 1 |
+| `punished_for` with a false premise | 2 of 2 | 7 of 8 | 5 of 5 |
+| Myths living, lost | 8, 25 | 8, 39 | 5, 6 |
+| Daughter peoples that only ever held one place | 24 of 28 | 41 of 42 | 6 of 6 |
+
+- *Water-led myths:* 2 of 15 by *earth diver*, 5 of 15 with the salt waters.
+- *Interpretations whose premise is false:* 14 of 15. A people almost never let its duty lapse before the disaster, so `punished_for` says, falsely, that it did. Only Vengbilshe on 9001 (took a lord before 790) is unsupported.
+- *Motifs never drawn on any world:* *always was* (no requirements, so always outweighed by salient motifs) and *over the sea*, so no `landing` exists. *Over the mountains* and *animal ancestor* were drawn on one world each, *down the river* on two. *Invert* never applied, because no daughter fled a raid by its parent's people. No myth is `carried`, because every founding people lives in 1500 and every lost myth is a daughter's.
+- *Names that read badly:*
+  - Rain, a sky god of Zairoun on 9022, is an English word.
+  - Wabmi and Wabyi share one pantheon on 9022.
+  - Nis and Fes on 9001 are very short.
+- *Daughters' myths barely differ from their parents' in motifs.* Transformations move or drop anchors, and only shaping episodes are ever dropped. That is why siblings score 0.79–0.93. Beginnings and people episodes with no like feature are kept unmoored: the salt-waters failure above, and the mountain-bones beginning of Yirfir on 9001, whose refuge has no high ground.
+- *Claim text is terse:* the reader prints duty keys ("keep hearth") rather than glosses, and changes without the episode they touched.
+
+Samples for the creator, from `python -m worldwright.lore.reader LORE --myths` and the claims:
+
+- **9022.** Truviyilou (living, founding):
+  - Creation: the world was made from the body of Kovifo, the mountains its bones (at the peak 150 km E, 140 km S, a holy place). Jithone stood on the peak to hold up the sky, the grass is Doufu's hair, and the lake is Tefo's footprint.
+  - Origin: the first people climbed out of a cleft in the mountain, then came down from beyond the mountains by the pass, and a fish showed them the first hearth. Tefo filled the waters with fish, and Kovifo promised that hunger would never come while the people kept the holy place.
+  - Its daughter Thrufeberei (710, living) moved the peak, lake and emergence to its refuge, promoted Jithone to chief and replaced the journey with "Jithone led the people out of Zaklo to a new hearth". Kovifo is now Hovifo and Tefo Thefo.
+  - Interpretation: Thrufeberei says it has lived at Plinou since the beginning [false]. Jorop says its covenant broke in 1110 because it did not keep its first hearth inhabited [false: the hearth was never abandoned before].
+- **9001.** Yirte (living, founding):
+  - Creation: the world was made from the body of Nis. Nidhir holds up the sky on the peak, Eyzidhir's rain weeps for the dead, and the marsh is land Fes left unfinished.
+  - Origin: the first people rose out of the lake, called up by Fes, a deer showed them the hearth, and Nis gave grain.
+  - Its daughter Yirfir (890, living) lost the peak and marsh, which its refuge lacks, so Nidhir faded to a spirit, and the rain god, now Heyzidhir, became chief.
+  - Interpretation: Vengbilshe says its covenant, that the great sickness would pass it by, broke in 790 because it took a lord [unsupported].
+- **41.** Fezoun (living, founding):
+  - Creation: sky and earth lay joined until Feltei pushed them apart. The marsh is land Moulming left unfinished, the lake its footprint, the river its path to the sea.
+  - Origin: the people rose out of the lake and were always here. Feltei promised that the great sickness would pass the first hearth by while the people took no lord.
+  - Its daughter Felimche (790, lost) re-anchored marsh, lake and river at its refuge, and made Moulming chief. No daughter on the cold world lives in 1500.
+  - Interpretation: Fezoun says the plague of 710 broke its covenant because it took a lord [false: Mendeim was in no other polity before 710].
+
+*Learned:* myths read from year-0 land are anchored, varied by climate and repeatable, and leave history untouched at a cost of about 15% of the lore file and half a second. Covenants judged by the record are mostly broken, and interpretations of the breaking mostly false. Daughters re-anchor well but keep motifs their refuge cannot support. *For the creator to decide:*
+
+- whether a daughter should drop or recast an inherited beginning, such as the salt waters, that its refuge cannot support, which is expectation 3's failure;
+- whether `punished_for` should be told only when its premise is at least arguable;
+- whether *always was* and arrivals over the sea need weights of their own;
+- whether library 5 is adopted as tried.
+
+*Note on fix 3:* both motifs already had nonzero weights in design 52. Over the 15 founding peoples, *always was* had an expected 1.4 draws, and *over the sea* an expected 1.6, possible only at the 5 sea homelands, none of them on 41. Drawing neither was chance: about a 23% and a 15% chance respectively.
+
+**Mythology, design 52b (a follow-up, not a frozen trial).** The creator approved three fixes after design 52 ([after design 52](../mythology.md#after-design-52)):
+
+1. A daughter tells an inherited beginning its refuge cannot support as a memory of the homeland it was first told in, anchored there (`remember`).
+2. `punished_for` is told only where the record shows the duty lapsed, and is then unsupported.
+3. *The world always was* weighs 2 instead of 1, and journeys are drawn by salience instead of evenly.
+
+Both weighting rules were fixed before the rerun. Design 52's record above stands.
+
+The run follows design 52's, on the code of this entry's commit, with the same scripts, environment and baseline. Readouts for fix 3 and names were added to `trial52.py`, and the outputs are in `runs/trial52b/`. Regions were generated one at a time, because three in parallel ran out of memory beside another session's runs.
+
+Every region passed `tests/check_region.py` and `tests/check_lore.py`. History, layers and rivers were byte-identical to the baseline, and library 5 minus myths still equals library 4. Myths built from truncated histories matched. Lore files were 144, 145 and 110 KB (+13.6%, +16.3% and +8.6%). Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, gave the generator's bytes on every world.
+
+Hashes, history then lore: 9022 `fa05fca8568280ff`, `7147449406e19915`; 9001 `a6aacf65c7d1df4d`, `05618cf8892b879c`; 41 `78e89f351e2bbbd1`, `3f37db8b311859ea`.
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Beginnings remembered from an earlier homeland | 4 (3 salt waters, 1 sun-baked) | 11 (5 salt waters, 4 earth diver, 2 first body) | 0 |
+| Sea motifs told of a homeland without sea | 0 | 0 | 0 |
+| Peoples telling a broken covenant; blaming a lapsed duty | 2; 0 | 8; 2 | 5; 0 |
+| Founding peoples drawing *always was* | 1 | 0 | 1 |
+| Founding peoples drawing *over the sea* | 3 | 1 | 0 (no sea homeland) |
+| Founding peoples drawing *always here* (design 52) | 0 (3) | 3 (3) | 2 (5) |
+| `here_from_the_first` true, false | 4, 1 | 4, 2 | 4, 0 |
+| Mean Jaccard: siblings, strangers, gap | 0.93, 0.34, 0.59 | 0.92, 0.21, 0.71 | 0.79, 0.24, 0.55 |
+| Holy places; cells held holy by two or more peoples | 92; 12 | 104; 20 | 30; 1 |
+| Lore build, medians of two interleaved runs | 9.89 → 11.76 s | 10.18 → 10.28 s | 5.82 → 5.99 s |
+
+- *Fix 1 holds.* The design 52 expectation 3 failure is gone: no sea motif is told of a land without sea. 15 daughters now hold a holy place in an ancestor's homeland, which is why shared holy cells rose. Unanchored people and gift episodes in daughters are still kept without a place, as before; fix 1 covers beginnings only.
+- *Fix 2 leaves few claims.* Only 2 of 15 broken covenants are blamed. 9022 and 41 have no `punished_for` claim, so design 52's expectation 6 clause "at least one per world" would now fail on both. One of the two blames on 9001 is Lijiri's: its holy place is now the remembered shore in Likleysho's old homeland, which no place of Lijiri's keeps, so fixes 1 and 2 together make its duty lapse.
+- *Fix 3 overshoots for journeys.* Drawn by salience, an arrival over the sea weighs 8 or 4 where the sea is rare, and *always here* weighs 1. So on 9022, 3 of 5 founding peoples arrive over the sea and none is always here. *Always was* is drawn twice across the 15. The rule was not retuned after the run.
+- *Names are unchanged by the fixes.* Rain is still a sky god on 9022, the only deity name that spells an English word from the language's glossary. Nis and Fes on 9001 are the only names of three letters or fewer. Six pairs of gods in one pantheon share their first three letters: Wabmi and Wabyi and their cognates in four more pantheons on 9022, and Taigorme and Taire on 41.
+- *Timing is unresolved.* The machine was loaded, and library 4 alone took 9.9 s on 9022 against 5.25 s in design 52. The +1.87 s there is within the spread of single runs (9.3–12.5 s), so this run cannot say whether the 1 s budget still holds. The fixes add no measurable work.
+
+*Learned:* remembering an unsupported beginning keeps daughters faithful to their land and their past, and removes design 52's failure. Telling blame only where it is arguable leaves it rare, because peoples seldom let their duty lapse before a disaster. Weighting journeys by salience makes arrivals common rather than occasional. *For the creator to decide:*
+
+- whether to accept that most worlds have no `punished_for`, or to widen what counts as a lapsed duty;
+- whether journeys should keep salience weights or return to even draws with a fixed small weight for arrivals over the sea;
+- whether to regenerate names like Rain that spell an English word.
+
+**Mythology, design 52c (a correction of 52b within the approved fixes).** Design 52b's record above stands. Two corrections, with the rule fixed and committed before the rerun:
+
+1. *Fix 3, as approved, means small weights.* Beginnings and journeys are drawn evenly among eligible motifs, without salience. *The world always was* and *over the sea* each take a fixed weight of 0.5, against 1 for every other motif. *Over the sea* stays unavailable where a homeland has no sea. People episodes keep their salience weights.
+2. *Blame rests on the people's own history.* The duty to keep the holy place reads only a creation place in the people's own homeland. A beginning remembered in an earlier homeland (fix 1) gives no holy place to keep. A people with none cannot be blamed for neglecting one. What counts as a lapsed duty is not widened. Design 52's expectation 6 clause, "at least one `punished_for` claim on every world", no longer holds under fix 2, and design 52b showed it failing on 9022 and 41.
+
+Names are left as they are; regenerating English-word names is the creator's call.
+
+The rule was committed as `c22bd07` before the run; the results are on the code of this entry's commit, with design 52b's scripts and baseline, in `runs/trial52c/`. Seeds were generated one at a time.
+
+Every region passed `tests/check_region.py` and `tests/check_lore.py`. History, layers and rivers were byte-identical to the baseline, and library 5 minus myths still equals library 4. Myths built from truncated histories matched. Lore files were 145, 145 and 111 KB (+14.1%, +16.3% and +8.9%). Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, gave the generator's bytes on every world. Timing was skipped, because the machine was still loaded: 29 Python processes were running.
+
+Hashes, history then lore: 9022 `fa05fca8568280ff`, `d32046c8b167a225`; 9001 `a6aacf65c7d1df4d`, `07afb792a132c8f3`; 41 `78e89f351e2bbbd1`, `f54d2f7dd36fc60b`.
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Beginnings remembered from an earlier homeland | 0 | 7 (5 earth diver, 2 first body) | 0 |
+| Sea motifs told of a homeland without sea | 0 | 0 | 0 |
+| Peoples telling a broken covenant; blaming a lapsed duty | 2; 0 | 8; 1 | 5; 0 |
+| Founding peoples drawing *always was*; expected at weight 0.5 | 0; 0.62 | 0; 0.65 | 0; 0.64 |
+| Founding peoples drawing *over the sea*; expected at weight 0.5 | 0; 0.54 | 0; 0.40 | 0; 0 (no sea homeland) |
+| Founding journeys: always here, down the river, over the mountains | 1, 4, 0 | 4, 1, 0 | 2, 2, 1 |
+| `here_from_the_first` true, false | 4, 1 | 4, 2 | 4, 0 |
+| Distinct beginnings; peoples with a climate motif | 3; 2 | 3; 4 | 3; 4 |
+| Mean Jaccard: siblings, strangers, gap | 0.93, 0.41, 0.52 | 0.92, 0.23, 0.69 | 0.79, 0.28, 0.51 |
+| Holy places; cells held holy by two or more peoples | 91; 10 | 103; 20 | 30; 1 |
+
+- *The sea failure stays fixed.* No sea motif is told of a land without sea. With even draws, fewer parents hold a beginning their daughters' refuges lack, so only 7 daughters remember one.
+- *Neither small-weight motif was drawn.* Across the 15 founding peoples the weights give an expected 1.9 draws of *always was* and 0.9 of *over the sea*. Drawing none has a chance of roughly 15% and 40%. The weight was not changed after the run.
+- *Even beginnings favour the motif every homeland can take.* *Parted parents*, which needs nothing, leads 6 of the 15 founding myths, exactly design 52's limit of six. *Earth diver* leads 4, within its limit of five. Climate motifs still show on every world (2, 4 and 4).
+- *Blame is rare and rests on the people's own history.* The only `punished_for` is Vengbilshe's on 9001: the great plague of 790 broke its covenant, and its hearth had taken a lord before. It is unsupported. Lijiri's design 52b blame, which rested on a remembered holy place, is gone. 9022 and 41 have none, so design 52's "at least one per world" does not hold, as recorded above.
+- *Names are unchanged.* Rain on 9022, Nis and Fes on 9001, and pantheons with gods sharing their first three letters: five pairs on 9022, such as Wabmi and Wabyi, and three on 41.
+
+*Learned:* small fixed weights keep rare myths rare, and on these three worlds rare means absent. Even draws let the unconditioned *parted parents* lead more myths than any motif of the land. Blame told only from a people's own record is rare but sound. *For the creator, as already put:* whether to widen what counts as a lapsed duty, and whether to regenerate English-word names. New: whether even beginning draws, which reach design 52's limit for one motif, should stay.
+
+**Mythology, design 52d (widened lapses; rule and expected numbers fixed before the run).** The creator answered the questions after design 52c ([after design 52c](../mythology.md#after-design-52c)):
+
+- widen what counts as a lapsed duty, still from the people's own history and arguable;
+- *parted parents* leading 6 of 15 founding myths is fine;
+- names will follow a "Common" convention in a separate proposal.
+
+Design 52c's record above stands.
+
+*The first rule widened nothing.* It was fixed before any code, and checked by an independent dry run (`experiments/mythology/predict52d.py`) on the saved histories, which 52d does not change. It read only the hearth and its homeland:
+
+- *keep the hearth:* the hearth abandoned, or its households below half their peak;
+- *take no lord:* the hearth, or a place of the people within 25 km, under a capital not of the people;
+- *keep the holy place:* the people's own creation place unkept at any census.
+
+It predicted the same single blame as 52c. Per covenant, the hearths grew at almost every census until the disaster, no homeland place came under a foreign capital, and most covenants broke early: 8 of 15 in the plagues of 710 and 790 or before 650. (The note committed before the run said 9; the count is 8.)
+
+*The second rule, fixed after that dry run and before any code,* adds a place of the people anywhere: abandoned, for the hearth duty (`place_abandoned`), or under a capital not of the people, for the lord duty (`place_ruled`). Its rules are in [after design 52c](../mythology.md#after-design-52c). Because it was chosen after seeing the first rule fail on these worlds, these three seeds do not test it independently.
+
+*Expected before the run,* from the dry run:
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Broken covenants | 2 | 8 | 5 |
+| `punished_for` told, all unsupported | 2 | 3 | 4 |
+| By lapse | `place_abandoned` 2 | `hearth_ruled` 1, `place_ruled` 2 | `place_ruled` 3, `place_abandoned` 1 |
+
+Every told claim rests on a dated census of the people's own places, and none on a remembered holy place. Everything else should equal design 52c's output, apart from the added claims, their slots and ids, and the vocabulary.
+
+*Result: as expected.* The run is on the code of this entry's commit, in `runs/trial52d/`, with seeds generated one at a time and no timing, at the creator's direction.
+
+- `punished_for` was told 2, 3 and 4 times, by exactly the predicted lapses. Every claim's premise is supported by the people's own record, and every claim is unsupported, since the gods' part is belief.
+- 8 of the 9 rest on the widened clauses (`place_abandoned` 3, `place_ruled` 5); only Vengbilshe's (`hearth_ruled`) would have been told before. Most of them concern the plague of 710 on 41 and of 790 and earlier on 9001, where the people had lost a village or let one be ruled from a foreign capital in the centuries before.
+- 6 of 15 broken covenants are still not blamed: 5 on 9001 and 1 on 41.
+- Apart from the new claims, their ids and slots and the vocabulary, the lore equals design 52c's.
+
+Checks:
+
+- Every region passed `tests/check_region.py` and `tests/check_lore.py`.
+- History, layers and rivers were byte-identical to the baseline.
+- Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, gave the generator's bytes on every world.
+- Flipping a `punished_for` status, or replacing its `lapse` with another, was caught on every world.
+- Lore files were 145, 145 and 111 KB.
+
+Hashes, history then lore: 9022 `fa05fca8568280ff`, `9d2708621bb04926`; 9001 `a6aacf65c7d1df4d`, `1b5c2c373bd48295`; 41 `78e89f351e2bbbd1`, `5076d8ed986f2b27`.
+
+Samples:
+
+- Jorop on 9022 says its covenant broke in the famine of 1110 because it did not keep its first hearth inhabited. The record shows a place of the Jorop abandoned before then.
+- Fezoun on 41 blames the plague of 710 on taking a lord: a place of the Fezoun was ruled from another people's capital before 710.
+
+*Learned:* hearths and homelands almost never fail before an early disaster, so arguable blame needs the people's other places. With them, 9 of 15 broken covenants are blamed, every one by a dated record, and the validator re-derives each claim's lapse.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:
