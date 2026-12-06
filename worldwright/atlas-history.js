@@ -98,7 +98,7 @@ function roles(site, i) {
   const list=[];
   const main=mainLivelihood(site,i);
   if(main)list.push(livelihoods[main][0]);
-  for(const role of ["market","town","city","mine","workshop","salt"])if(has(site,i,role))list.push(role==="town"||role==="city"?role+" food hub":role==="salt"?"salt works":role);
+  for(const role of ["market","town","city","mine","workshop","salt","quarry"])if(has(site,i,role))list.push(role==="town"||role==="city"?role+" food hub":role==="salt"?"salt works":role);
   return list;
 }
 
@@ -133,6 +133,7 @@ function siteInfo(site) {
     info.push("",countLabel(Math.round(h*10)/10,"household")+" in "+year+(before===null?"":" · "+(before>=0?"+":"")+before.toFixed(1)+" in the last decade"));
     info.push("Local food this decade · "+foods().map(good=>livelihoods[good][0]+" "+site[good][i].toFixed(1)).join(" · "));
     info.push("Food imports "+site.imports[i].toFixed(1)+" · exports "+site.exports[i].toFixed(1)+" · stores "+site.stocks[i].toFixed(1));
+    if(site.querns_used?.[i])info.push("Querns used this decade: "+site.querns_used[i]+".");
     if(site.identity?.[i])info.push("Identifies as "+sharesText(site.identity[i])+" · descends from "+sharesText(site.descent[i]));
     const capital=site.polity?.[i];
     const polity=capital!=null?politiesAt(i).byCapital[capital]:null;
@@ -168,19 +169,25 @@ function routeInfo(i) {
   const info=[mode+" between places "+route.a+" and "+route.b, "Base travel cost · "+route.cost.toFixed(1)+" units"];
   if(route.crossings.length)info.push(countLabel(route.crossings.length,"river crossing"));
   info.push(living.active_routes[yearIndex()].includes(i)?"Carried goods this decade.":"Not used this decade.");
+  for(const [year,buyer,amount] of living.quern_shipments?.[i] ?? []){
+    if(year===years[yearIndex()])info.push(amount+" querns delivered to "+placeName(buyer)+".");
+  }
   return info.join("\n");
 }
 
 function depositInfo(dep) {
   const year=years[yearIndex()];
-  const info=[dep.mineral+(dep.salt?"":" deposit")+" · "+coords(dep.cell).join(", ")+" km"];
+  const info=[dep.mineral+(dep.salt||dep.quern?"":" deposit")+" · "+coords(dep.cell).join(", ")+" km"];
+  if(dep.trace)info.push("Mapped copper trace through "+countLabel(dep.trace.length,"cell")+".");
   if(dep.found<=year)info.push("Found in year "+dep.found+" by prospectors from "+placeName(dep.finder)+".");
   if(dep.deep<=year)info.push("Deep workings opened in year "+dep.deep+" at half the original yield.");
   const last=dep.worked?.findLast(([worked])=>worked<=year);
   if(last){
     const [worked,place]=last;
     info.push(worked===year?"Worked this decade from "+placeName(place)+".":"Last worked in year "+worked+" from "+placeName(place)+".");
+    if(dep.quern)info.push("Querns produced that decade: "+last[2]+".");
   }
+  else if(dep.quern)info.push("Potential quern stone. No recorded working by this year.");
   return info.join("\n");
 }
 
@@ -241,7 +248,7 @@ function villageMarker(site, i){
     svgMark(group,"path",{d:"M-1.2 -1.2L1.2 1.2M-1.2 1.2L1.2 -1.2",stroke:"#6b6458","stroke-width":.7});
   }else{
     const radius=stageRadius(stageIndex(site.households[i]));
-    if(["market","mine","workshop","salt"].some(role=>has(site,i,role))){
+    if(["market","mine","workshop","salt","quarry"].some(role=>has(site,i,role))){
       svgMark(group,"circle",{r:radius+1.4,fill:"#eab04e",stroke:"#4c341f","stroke-width":.6});
     }
     const main=mainLivelihood(site,i);
@@ -353,13 +360,14 @@ function showHistory(){
   if($("roads").checked)drawRoads(road);
   if(shown)for(const s of [...visible].sort((a,b)=>a.households[i]-b.households[i]))villageMarker(s,i);
   if($("minerals").checked){
-    const group=optionGroup("Mineral occurrences and salt sources");
+    const group=optionGroup("Mineral and stone sources");
     for(const dep of living.deposits){
       if(dep.found>year)continue;
       const [cx,cy]=coords(dep.cell);
-      const fill=dep.salt?"#f4f1e8":dep.mineral==="copper"?"#bc6035":"#4d5261";
+      const fill=dep.quern?"#796235":dep.salt?"#f4f1e8":dep.mineral==="copper"?"#bc6035":"#4d5261";
+      if(dep.trace?.length>1)svgMark($("occurrences"),"path",{d:line({cells:dep.trace}),fill:"none",stroke:fill,"stroke-width":1.3,"data-feature":depositKey(dep)});
       const mark=svgMark($("occurrences"),"rect",{"data-feature":depositKey(dep),x:cx-1.8,y:cy-1.8,width:3.6,height:3.6,fill,stroke:"#444b44","stroke-width":.55,cursor:"pointer"});
-      svgMark(mark,"title",{}).textContent=dep.mineral+(dep.salt?"":" deposit");
+      svgMark(mark,"title",{}).textContent=dep.mineral+(dep.salt||dep.quern?"":" deposit");
       group.append(new Option(dep.mineral+" · "+cx+", "+cy,depositKey(dep)));
     }
   }

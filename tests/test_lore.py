@@ -9,7 +9,7 @@ from check_lore import check_bad_words, check_lore
 
 from worldwright.history.rulers import compact
 from worldwright.lore import common, document, language, myth, names, offensive, reader
-from worldwright.lore.modules import build
+from worldwright.lore.modules import FEATURE_NAMES, GENERIC_NAMES, ORDINALS, build
 from worldwright.lore.reader import LoreFile
 from worldwright.lore.sift import TOLD_IN, World, seeded
 
@@ -576,6 +576,13 @@ def traded_history():
 
 
 class CommonTests(unittest.TestCase):
+    def test_all_authored_famine_epithets_pass_the_common_name_filter(self):
+        bad = offensive.default()
+        for name in [*FEATURE_NAMES, *GENERIC_NAMES]:
+            for ordinal in ["", *ORDINALS]:
+                with self.subTest(name=name, ordinal=ordinal):
+                    self.assertIsNone(bad.match(name.replace("the ", f"the {ordinal} ", 1) + " of"))
+
     def test_short_entries_match_whole_words_and_long_ones_inside_words(self):
         bad = offensive.Filter({"xx": ["Ab", "zort", "Fëlk", "two words", "日本"]})
         self.assertEqual((bad.used, bad.skipped), ({"xx": 3}, {"xx": 2}))

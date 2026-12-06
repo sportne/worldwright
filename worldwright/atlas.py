@@ -31,15 +31,22 @@ def pack(array, dtype):
     return base64.b64encode(array.astype(dtype).tobytes()).decode("ascii")
 
 
+def categorical_map(codes, colors):
+    palette = np.zeros((256, 3), dtype=np.uint8)
+    palette[: len(colors)] = [ImageColor.getrgb(color) for color in colors]
+    return palette[codes]
+
+
+def map_image(rgb, wet, ocean):
+    rgb[wet] = (52, 119, 154)
+    rgb[ocean] = (155, 194, 205)
+    return png(Image.fromarray(rgb))
+
+
 def climate_maps(settings, codes, ocean, temperature, moisture):
     wet = codes == settings["water_code"]
     families = settings["families"]
     biomes = settings["biomes"]
-
-    def categorical(colors):
-        palette = np.zeros((256, 3), dtype=np.uint8)
-        palette[: len(colors)] = [ImageColor.getrgb(color) for color in colors]
-        return palette[codes]
 
     def continuous(field, stops):
         colors = np.array([ImageColor.getrgb(color) for _, color in stops])
@@ -63,15 +70,12 @@ def climate_maps(settings, codes, ocean, temperature, moisture):
         ],
     }
     layers = {
-        "detailed": categorical([b["color"] for b in biomes]),
-        "grouped": categorical([families[b["family"]]["color"] for b in biomes]),
+        "detailed": categorical_map(codes, [b["color"] for b in biomes]),
+        "grouped": categorical_map(codes, [families[b["family"]]["color"] for b in biomes]),
         "temperature": continuous(temperature, scales["temperature"]),
         "moisture": continuous(moisture, scales["moisture"]),
     }
-    for rgb in layers.values():
-        rgb[wet] = (52, 119, 154)
-        rgb[ocean] = (155, 194, 205)
-    return {key: png(Image.fromarray(rgb)) for key, rgb in layers.items()}, scales
+    return {key: map_image(rgb, wet, ocean) for key, rgb in layers.items()}, scales
 
 
 def lore_names(region):
@@ -116,6 +120,19 @@ def render(region):
             layers[k] for k in ("biome_id", "temperature_c", "moisture_ratio")
         )
         images, scales = climate_maps(settings, codes, ~land, temperature, moisture)
+        geology = {}
+        if "geology" in manifest:
+            wet = layers["water"]
+            for key in ("bedrock", "exposure"):
+                field = layers[key + "_id"]
+                legend = manifest["geology"][key]
+                rgb = categorical_map(field, [item["color"] for item in legend])
+                images[key] = map_image(rgb, wet, ~land)
+                geology[key] = {
+                    "codes": pack(field, "u1"),
+                    "legend": legend,
+                    "present": np.unique(field[~wet]).tolist(),
+                }
         climate = {
             "settings": settings,
             "images": images,
@@ -147,6 +164,7 @@ def render(region):
         "elevation": pack(elev, "<f4"),
         "fill": pack(fill, "<f4"),
         "climate": climate,
+        "geology": geology,
         "lakeCells": pack(lake_ids, "<i4"),
         "lakeImage": overlay(lake_ids >= 0, (39, 131, 157, 255)),
         "living": history_view(load_history(region / "history.json.gz")),

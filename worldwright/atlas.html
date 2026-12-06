@@ -29,7 +29,7 @@
 <div id="yearControl"><input id="year" type="range" min="0" max="1500" step="10" style="width:100%"><div class="actions"><button id="yearBack" aria-label="Previous decade">◀</button><button id="yearPlay">Play</button><button id="yearNext" aria-label="Next decade">▶</button></div></div><p id="historySummary" class="caption"></p>
 <label><input id="inhabited" type="checkbox" checked> <span id="inhabitedLabel">Places and trade routes</span></label>
 <label><input id="roads" type="checkbox" checked> Roads</label>
-<label><input id="minerals" type="checkbox"> Mineral deposits and salt</label>
+<label><input id="minerals" type="checkbox"> Mineral and stone sources</label>
 <div class="climateKey historyKey" id="travelLegend"></div>
 <div id="placeColourRow" hidden><label for="placeColour">Colour places by</label><select id="placeColour"><option value="livelihood">Main livelihood</option><option value="people">People they identify with</option><option value="polity">Polity</option></select></div>
 <div class="climateKey" id="roleLegend"></div><small>Gold ring for a market, mine, workshop or salt works · grey cross for an abandoned site</small>
@@ -84,6 +84,13 @@ if(data.lakeImage){
 }
 const climate=data.climate;
 const climateFields=climate && Object.fromEntries(["biome","temperature","moisture","rain"].map(k=>[k,numbers(climate[k])]));
+const geologyFields={};
+for(const [key,title] of [["bedrock","Bedrock units"],["exposure","Bedrock exposure"]]){
+  if(data.geology?.[key]){
+    geologyFields[key]=numbers(data.geology[key].codes);
+    $("styleChoice").add(new Option(title,key));
+  }
+}
 if(climate){
   $("mapStyles").hidden=false;
   $("styleChoice").onchange=()=>{
@@ -98,7 +105,9 @@ if(climate){
     // The key lists only the biomes and families this region has.
     const present=new Set(new Uint8Array(climateFields.biome.buffer));
     const shown=biomes.filter((_,code)=>present.has(code));
-    const items=mode==="detailed"?shown:mode==="grouped"?families.filter((_,i)=>shown.some(b=>b.family===i)):
+    const geology=data.geology?.[mode];
+    const items=geology?geology.present.map(code=>geology.legend[code]):
+      mode==="detailed"?shown:mode==="grouped"?families.filter((_,i)=>shown.some(b=>b.family===i)):
       climate.scales[mode].map(([value,color])=>({label:value+(mode==="temperature"?" °C":"×"),color}));
     for(const {label,color} of [...items,{label:"Lake",color:"#34779a"},{label:"Sea",color:"#9bc2cd"}]){
       const item=document.createElement("span"),swatch=document.createElement("i");
@@ -130,6 +139,11 @@ function sample(cell) {
   if(lakeCells){
     const lake=lakes.get(lakeCells.getInt32(cell*4,true));
     if(lake)$("sample").textContent+="\nLake "+lake.cell+" · "+(lake.level_m-z).toFixed(1)+" m deep at this cell";
+  }
+  if(geologyFields.bedrock){
+    const unit=data.geology.bedrock.legend[geologyFields.bedrock.getUint8(cell)];
+    const surface=data.geology.exposure.legend[geologyFields.exposure.getUint8(cell)];
+    $("sample").textContent+="\nBedrock: "+unit.label+" · "+(surface?surface.label:"Submerged");
   }
   $("sample").style.whiteSpace="pre-line";
 }

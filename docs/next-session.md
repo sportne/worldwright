@@ -1,4 +1,8 @@
-# Next session · From history to lore
+# Next session
+
+Generator 19 includes mapped copper, quarrying and quern trade by default. The creator accepted regional variation in copper supply and adopted quarrying after the three-landscape trial. The [paired quarry trials](livelihoods.md#quarrying-with-different-founding-settlements) compare the same farming and mining economies with and without quern production across different founding settlements.
+
+## Earlier handoff · From history to lore
 
 Every region runs a 1,500-year history under generator 15. Overland scouts, woodland pioneers and well villages fill most land, and every place records the peoples it descends from and identifies with. Crowded frontier villages raid places of other peoples, seize hamlets and drive small places to flee. The households driven out found refuges on hard ground, digging a well if they cannot pay for one, and refuges there may become peoples of their own. Raided places avenge raids or settle them, and abandoned sites can be settled again after 20 years. Polities grow from chiefdoms into kingdoms and empires, and the history records the reigns and houses of their rulers. Epidemics travel with trade and people, each history has one great plague with recurrences, fen fever haunts the wetlands that line stream valleys, and heavy traffic wears roads between towns. A seed picks a temperate, arid, tropical or cold climate, each keeping a temperate edge. On the benchmark seeds a world takes about 55–70 seconds to generate, the arid one longest. [Research record](research/record.md#settlement-histories) · [Open questions](open-questions.md) · [Backlog](backlog.md)
 

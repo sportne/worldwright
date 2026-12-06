@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import json
+from collections import defaultdict
 from itertools import pairwise
 from math import isclose
 from pathlib import Path
@@ -255,6 +256,57 @@ ENDED = {
 SAVED = {"polity", "began", "start", "start_event", "house", "ended", "end", "end_event"}
 
 
+def check_geology_trial(record, layers):
+    geography = record["geography"]
+    rock = layers["bedrock_id"]
+    surface = layers["exposure_id"]
+    water = layers["water"]
+    width = rock.shape[1]
+    occupied = {d["cell"] for d in geography["deposits"] if d["mineral"] == "bog iron"}
+    for deposit in geography["deposits"]:
+        if deposit["mineral"] == "copper":
+            trace = deposit["trace"]
+            assert deposit["cell"] in trace and len(set(trace)) == len(trace)
+            assert not occupied.intersection(trace)
+            occupied.update(trace)
+            assert np.isin(rock.flat[trace], [0, 1, 2, 5]).all()
+            assert not water.flat[trace].any()
+            for a, b in pairwise(trace):
+                y, x = divmod(a, width)
+                yy, xx = divmod(b, width)
+                assert max(abs(yy - y), abs(xx - x)) == 1
+    sources = {s["cell"]: s["kind"] for s in geography.get("quarry_sources", [])}
+    hosts = {"basalt": (6,), "sandstone": (2, 5)}
+    for cell, material in sources.items():
+        assert surface.flat[cell] == 2
+        assert rock.flat[cell] in hosts[material]
+    for snap in record["snapshots"]:
+        assert ("quarries" in snap) == (geography["geology_trial"] == "quarry")
+        if "quarries" not in snap:
+            continue
+        used = {row["id"]: row.get("querns_used", 0) for row in snap["sites"]}
+        balance = defaultdict(float)
+        workings = snap["quarries"]
+        assert len({cell for cell, _, _ in workings}) == len(workings)
+        for cell, place, amount in workings:
+            assert cell in sources and place in used and amount > 0
+            y, x = divmod(cell, width)
+            yy, xx = divmod(place, width)
+            assert np.hypot(yy - y, xx - x) <= 7
+            balance[place] += amount
+        flows = {(f["from"], f["to"]): f for f in snap["routes"]}
+        for (maker, buyer), flow in flows.items():
+            if (amount := flow.get("querns", 0)) > 0:
+                assert maker in used and buyer in used
+                assert flows[buyer, maker]["food"] + 1e-8 >= amount
+                balance[maker] -= amount
+                balance[buyer] += amount
+        assert all(
+            amount >= 0 and isclose(balance[site], amount, abs_tol=1e-6)
+            for site, amount in used.items()
+        )
+
+
 def check_rulers(record, seed):
     """Check the reigns and houses of generator 15 against the events and censuses, and replay
     every recorded death against the polity stream's draw. seed is the polity stream's seed."""
@@ -355,6 +407,17 @@ def check(region):
             check_rulers(record, world.get("stage_seeds", {}).get("polity", world["seed"]))
         codes = layers["biome_id"]
         wet = layers["water"]
+        if "geology" in world:
+            rock, surface = layers["bedrock_id"], layers["exposure_id"]
+            catalogue = world["geology"]
+            assert rock.shape == surface.shape == wet.shape
+            assert rock.dtype == surface.dtype == np.uint8
+            assert (rock < len(catalogue["bedrock"])).all()
+            np.testing.assert_array_equal(surface == catalogue["submerged_code"], wet)
+            assert (surface[~wet] < len(catalogue["exposure"])).all()
+            if world.get("geology_trial") or world.get("copper_model") == "granite-contact-v1":
+                assert record["geography"]["geology_trial"] == world.get("geology_trial", "copper")
+                check_geology_trial(record, layers)
         climate = world["climate"]
         np.testing.assert_array_equal(codes == climate["water_code"], wet)
         assert (codes[~wet] < len(climate["biomes"])).all()

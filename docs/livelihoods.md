@@ -132,6 +132,129 @@ The creator approved the proposal with the recommended answers to all seven ques
 
 The creator set the order of what follows, each step with a trial of its own and none built now: a layer of good stone and then quarrying, which reuses the salt step; then crafts as labels on service work that change no outcome; then pilgrimage, once myths and sacred places exist ([mythology](mythology.md)).
 
+### Regional geology before quarrying (proposal)
+
+The stone trial could begin with a regional bedrock map. Today `mineral_deposits` in `worldwright/resources.py` draws a temporary copper host field and uses wet, low-gradient ground near fresh water for bog iron. Only the occurrences pass on to the history. A saved geological unit could describe the ground at a place even when nobody finds ore or works stone there.
+
+The [British Geological Survey](https://www.bgs.ac.uk/datasets/bgs-geology/) maps bedrock and superficial deposits separately. That distinction would let the atlas follow one formation beneath a valley while marking where river sediment covers it. [TerraFirmaCraft's field guide](https://terrafirmacraft.github.io/Field-Guide/en_us/the_world/ores_and_minerals.html) describes sparse ore veins with different host rocks. Worldwright could use a formation to influence the chance of an occurrence and leave discovery and working to the history. Both are references for the design only.
+
+One possible first experiment is to draw seeded formations on the existing 1 km grid and compare bedrock, likely exposure and relief on the three livelihood trial regions. Trace a unit across a ridge and valley, inspect whether its boundaries simply repeat elevation or biome bands, and compare how far farming places lie from exposed stone suitable for querns. Keep examples where a whole district lacks a nearby source. This would test the geography before changing mine locations or adding quarry work. Whether geology should also shape relief is a separate design decision.
+
+### Fixed-terrain geology trial, 2026-12-06
+
+**Question.** Can one regional bedrock map describe rock across ridges and river valleys and produce meaningful gaps in access to quern stone? This exploratory run used the saved design 53d regions with both livelihoods, including their real year-1500 farming sites. The geology was drawn without seeing those sites. All cutoffs below are modelling assumptions.
+
+| Year 1500 | Arid 9022 | Tropical 9001 | Cold 41 |
+| --- | ---: | ---: | ---: |
+| Occupied places producing crops | 674 | 704 | 248 |
+| Exposed basalt, km² of candidate cells | 6,530 | 2,474 | 6,331 |
+| Farming places within 10 km of a candidate | 87 | 87 | 12 |
+| Farming places over 30 km away with a source on their landmass | 457 | 499 | 211 |
+| Farming places on a landmass with no candidate | 27 | 40 | 0 |
+| Median km among farming places with a same-landmass source | 55.0 | 73.7 | 70.5 |
+| Same median after redrawing geology only | 16.2 | 31.4 | 190.4 |
+
+**Reading the maps.** Each region has at least one 12 km east–west section where the same unit crosses exposed valley sides and a covered river cell. The selected examples maximize the smaller of the two flank rises, so they illustrate continuity rather than its frequency. Cold 41's upper sandstone descends from 963 m on the west to 394 m at the channel and rises to 766 m on the east. Across all land contacts between different units, the two adjacent cells have the same biome on 94.5%, 89.5% and 85.2% of edges and fall in the same 100 m elevation band on 63.1%, 70.1% and 58.9%. Unit boundaries can cross the older map patterns. Whether rock type helps explain the shape of a ridge remains open.
+
+**A district worth keeping.** On cold 41, the 32 × 32 km square starting at column 320, row 448 contains 13 farming places. Every one lies over 30 km from the nearest exposed basalt on its landmass. The arid and tropical worlds have comparable squares with 10 and 11 farms. Distances are straight lines between cell centres on four-connected dry landmasses. They are lower bounds for land travel and exclude boat access. A candidate cell represents possible local outcrop at 1 km resolution.
+
+**What failed or remains uncertain.** The basalt rule produces large, smooth-edged patches. The farm distances depend heavily on where a patch lands relative to farms. The alternate draw on cold 41 more than doubles the median distance while every farm and valley stays fixed. This small sample gives no basis for interpreting the results as climate differences or setting a quarry's trade radius. The model treats all exposed basalt alike, omits other possible quern stones and assigns channel cells to the cover class even where a stream might cut bedrock. A follow-up could compare a second suitable material and a range of actual outcrops within each unit before using these distances in trade. Adoption of a geology stage and any influence on relief are open.
+
+**How to repeat.** The code checkout was `ce0e861`. Inputs were the three default `d53d/both/<seed>` regions from the trial recorded at `6691bda`. The sampler reads `world.json`, `layers.npz`, `rivers.json` and `history.json.gz`. The output JSON includes their individual SHA-256 digests and the sampler digest. The experiment ran on Windows 11, Python 3.12.10, NumPy 2.2.6, SciPy 1.15.3 and Pillow 11.3.0. From the repository root, with its environment active and the original worktree present:
+
+```powershell
+python experiments/geology/trial.py .claude/worktrees/livelihoods-design-dd5fc0/runs/d53d/both runs/geology-fixed-1
+python experiments/geology/figures.py runs/geology-fixed-1
+```
+
+- **Rock.** Draw four standard-normal grids with NumPy's default RNG seeded by `SeedSequence([seed, 5501])`. Sample them by cubic spline at 105, 145, 55 and 72 km spacing respectively. With a two-node margin at the origin, coordinates are the row or column index divided by spacing plus two. Each grid dimension is the integer part of the maximum sampled coordinate plus four. For fields A, B, C and D in that order, use level = 620 B + 130 C + 0.24 × elevation in metres + 120. Below zero choose gneiss for A < 0 or granite otherwise. From zero upward, intervals divided at 210, 370 and 550 represent lower sandstone, limestone, mudstone and upper sandstone. D > 0.95 overrides any unit with basalt. Repeat with seed + 1 while holding every input fixed.
+- **Surface.** Compute the maximum height difference to a dry cardinal neighbour in metres and height above a Gaussian-smoothed local land mean (sigma 4 km, excluding water). Land channel cells are covered, as are cells within 3 km of the channel network at or below the local mean with neighbour difference ≤45 m. Remaining land is likely exposed where the neighbour difference is ≥60 m or the height above the local mean is ≥30 m. Other land has undetermined exposure.
+- **Measurements.** Select occupied census places with positive crop output in year 1500. Count exposed basalt as the sole candidate stone. Find the nearest candidate on the same landmass for each farming place. For the district example, use fixed 32 km squares from the northwest origin and select the square with the most farms all beyond 30 km, counting farms without a source as beyond reach.
+- **Outputs.** The working scripts are in `experiments/geology/`. The local run directory holds `regional-comparison.png`, `valley-profiles.png`, three raster archives, three farm-distance CSVs and `results.json`. An independent invocation reproduced all nine files byte for byte.
+
+### Copper and quarry trials on the saved geology
+
+Before running the histories, the comparison is set to three arms on the same 9022, 9001 and 41 maps: the existing economy, mapped copper alone, and mapped copper with quarrying. Wild food and salt use the standard generator settings in all three. The map experiment also compares three geology draws on each fixed landscape. It counts farming places within 10 km of a workable basalt source and within that distance of either basalt or sandstone. An outcrop still needs to contain suitable stone. Excavated querns include both lava and sandstone. [Beckford worked-stone report](https://historicengland.org.uk/research/results/reports/3512/REPORTONWORKEDSTONEFROMBECKFORDWORCESTERSHIRE)
+
+For the copper trial, use short mineralized traces near granite contacts with gneiss or sandstone. The workings and reserves belong to one occurrence per trace. This is one hypothetical copper setting. The shape and host constraints follow the separation illustrated by [TerraFirmaCraft](https://terrafirmacraft.github.io/Documentation/1.21.x/worldgen/features/veins/) and [Luanti](https://github.com/luanti-org/luanti/blob/master/src/mapgen/mg_ore.cpp). Compare occurrence counts, sites within reach, mines, metal output where recorded, and the continuity of the traces across host boundaries. Bog iron is the control.
+
+For the quarry trial, use exposed basalt and sandstone with a sparse workable outcrop draw. A settlement within 7 km on the same landmass can work one. Farms want replacement querns each decade. Makers fill local demand first, then trade with farms over existing direct links with spare carrying capacity. Buyers send food back to the quarry. Count sources, works, local consumption, shipments, buyers, households and epidemic deaths. Record failures where mines, quarries or customers are sparse. All costs, quantities and thresholds are experimental.
+
+#### Trial settings and results
+
+Generator 17 saves seven bedrock units and the exposure estimate in every region. The production rasters reproduced the earlier experiment cell for cell on all three seeds. The control's previous layers, rivers and compressed histories matched generator 16. Lore content also matched library 6 after accounting for the new generator label and layer-file digest.
+
+For the copper arm, visible anchors require exposed ground. Hidden anchors can lie beneath cover. Each 16 km tile with eligible cells gets a 0.48 chance per draw of an anchor within 8 km of both granite and surrounding gneiss or sandstone. A short trace follows one of four grid directions, stopping at unsupported rock, water, a channel, another occurrence or the map edge. The anchor carries the deposit's stock, discovery and workings. A line in the atlas represents its regional extent. The older sampler supplies the control bog-iron occurrences, including their original stock and yields.
+
+For the quarry arm, each 8 km tile containing likely exposed basalt or sandstone has a 0.35 chance of one workable outcrop. Assign it to the nearest occupied place of at least 10 households within 7 km on the same landmass. If a maker has several outcrops it uses the closest. A place producing crops orders 0.25 quern units per field per decade. Cutting one costs 0.6 units of work plus distance to the outcrop divided by 20. Deliveries cost the maker route cost divided by 90 per unit. Each imported quern costs one unit of surplus food, above a reserve of 1.10 times the buyer's households, plus the ordinary food hauling cost. The exchange reserves capacity for both cargoes. Demand left unfilled carries no yield penalty.
+
+| Measure | Arid 9022 | Tropical 9001 | Cold 41 |
+| --- | ---: | ---: | ---: |
+| Copper occurrences, control → mapped | 138 → 137 | 160 → 84 | 190 → 81 |
+| Mapped traces crossing a rock boundary | 24 | 15 | 21 |
+| Control year-1500 places within 15 travel units of any copper anchor, control → mapped | 306 → 225 | 272 → 99 | 280 → 108 |
+| Copper deposits worked at any date, control → mapped | 41 → 42 | 133 → 63 | 138 → 57 |
+| Total metal shipped, control → mapped (rounded units) | 53 → 43 | 7,412 → 3,641 | 14,469 → 5,802 |
+| Workable quern sources / ever worked / worked in 1500 | 141 / 78 / 64 | 179 / 104 / 72 | 311 / 38 / 15 |
+| Querns used locally / shipped over 1,500 years (rounded units) | 12,308 / 5,831 | 29,127 / 13,755 | 4,166 / 2,273 |
+| Distinct importing places / importers in 1500 | 207 / 31 | 311 / 32 | 89 / 11 |
+| Mean travelled km per shipped quern / longest shipment km | 16.4 / 126.1 | 24.4 / 149.8 | 34.0 / 127.1 |
+| Year-1500 households, copper → copper with quarries | 105,759 → 108,258 | 161,419 → 160,968 | 58,663 → 58,489 |
+| Epidemic household deaths, control / copper / copper with quarries | 569 / 1,764 / 1,669 | 12,174 / 5,449 / 6,993 | 12,098 / 3,160 / 3,587 |
+
+With farms and terrain held fixed, three bedrock draws per region used the world seed, seed + 1 and seed + 2. Counts of farms within 10 km of a workable basalt outcrop were 62/169/63, 61/100/37 and 7/13/55 respectively. Including the workable sandstone outcrops raised the counts to 176/350/324, 252/264/194 and 56/54/124. Each pair of counts uses the same outcrop draw. A source across water is excluded even when closer.
+
+**Reading.** The host rule preserves iron and produces continuous copper traces across rock contacts. It substantially reduces access to copper and metal shipments on two worlds. The counts alone would miss the arid world's loss of access. Adding sandstone gives more farms a local source on all nine maps. Quarry work and direct barter both emerge, but 273 of 311 cold-world outcrops go unworked throughout the history. The tropical quarry run has 1,544 more epidemic household deaths than its paired copper run. One history per arm does not establish a typical disease effect. Both economic rules remain available for opt-in trials. Quantifying ordinary variation across founder draws would be useful before adopting either.
+
+**Repeat.** Base revision `ce0e861` with the generator 17 changes, default livelihoods, Python 3.12.10, NumPy 2.2.6 and SciPy 1.15.3 on Windows 11. Run `python -m worldwright generate --seed SEED --output DEST --no-open` for each seed and arm, adding `--geology-trial copper` or `--geology-trial quarry` for the experimental economies. The nine runs used two history workers. The control outputs are in `runs/geology-atlas-v17/SEED`, the others in `runs/geology-v17-trials/ARM/SEED`. The comparison script `experiments/geology/compare_trials.py` writes `runs/geology-v17-trials/results.json`. The saved-region checker verifies copper trace continuity, host rock, quarry locations, reciprocal food payments and the production, delivery and consumption balance at each place in every census.
+
+On seed 41, repeating the quarry run with one worker and `PYTHONHASHSEED=17` reproduced all six saved files byte for byte, including the offline atlas. A separate standard generation with `--stage-seed geology=42` changed only `bedrock_id` among the saved rasters and reproduced the control's rivers and compressed history.
+
+#### Quarrying with different founding settlements
+
+The creator accepted regional variation in copper supply and a paired follow-up on quarrying. Generator 18 uses the mapped copper economy by default and keeps quarrying opt-in. The `legacy` geology trial setting replays generator 17's original control.
+
+For each of the arid (9022), tropical (9001) and cold (41) regions, compare ordinary generation with `--geology-trial quarry` while giving both arms `--stage-seed founders=K` for K = 1, 2 and 3. The `founders` draw determines the five starting sites. All other stages retain the regional seed. Keep the earlier default-founder pair as a fourth observation and report its results separately from the new draws. Primary checks are whether quarrying repeatedly increases epidemic household deaths within pairs, how large those changes are relative to differences between starting configurations, and whether quarries still produce and trade. Report plague separately, and check copper working and metal shipments in the ordinary economy. These are descriptive comparisons across three fixed landscapes.
+
+**Results.** Each entry in the four founder columns gives the difference in household deaths over 1,500 years when quarries are enabled. Positive values mean more deaths. The last column shows the lowest and highest totals with quarrying off across all four starts.
+
+| Landscape and cause | Original founders | Draw 1 | Draw 2 | Draw 3 | Range with quarries off |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Arid 9022, epidemic | −95 | +79 | +937 | +1,414 | 833–1,764 |
+| Tropical 9001, epidemic | +1,544 | −1,890 | −791 | −754 | 5,449–14,098 |
+| Cold 41, epidemic | +427 | −3,551 | +1,486 | −820 | 3,160–7,484 |
+| Arid 9022, great plague | +868 | −506 | +67 | +224 | 36–2,731 |
+| Tropical 9001, great plague | +1,049 | −38 | +411 | −1,918 | 16,439–23,719 |
+| Cold 41, great plague | +633 | +999 | +1,572 | −119 | 4,471–5,819 |
+
+Epidemic deaths rose in four of the nine new pairs and fell in five. On the tropical landscape all three repeats reversed the original increase. On the arid landscape all three repeats showed an increase. Draws 2 and 3 reached 2,429 and 2,650 deaths, above the highest of its four controls. All four arid quarry economies ended with more households (+0.6% to +2.4%). All four cold quarry economies ended with fewer (−0.3% to −4.3%). A single landscape per climate leaves open whether the arid result occurs elsewhere. After reviewing these results, the creator chose to enable quarrying by default. Generator 19 uses the tested quarry economy for ordinary generation. Select `--geology-trial copper` to repeat the copper-only control.
+
+| Across the four starting configurations | Arid 9022 | Tropical 9001 | Cold 41 |
+| --- | ---: | ---: | ---: |
+| Distinct places that imported querns in 1,500 years | 207–244 | 260–311 | 67–89 |
+| Quern units shipped, rounded | 4,832–5,896 | 9,360–13,755 | 2,273–3,648 |
+| Active quarries in 1500 | 63–67 | 72–81 | 13–17 |
+| Copper deposits worked at any date, quarrying off | 35–49 | 62–65 | 53–59 |
+| Metal workshops in 1500, quarrying off | 5–7 | 106–109 | 187–197 |
+| Metal units shipped, quarrying off, rounded | 0–43 | 1,287–3,641 | 3,641–7,343 |
+
+All twelve quarry histories produced and traded querns. Copper mining and metal workshops persisted in every control. Arid draws 2 and 3 recorded zero metal shipped with quarrying off. Each of the 18 new regions passed the region and lore checks, including reciprocal food payments and quern balances. Within each pair the starting settlements, layers, rivers, deposits, salt sources and scheduled shocks matched. Across draws only the founding settlements differed among those checked inputs. The individual results are saved locally in `runs/quarry-founders-v18/comparison.csv`.
+
+**Why the two arid starts shipped no finished metal.** Across 1,500 years, workshops made 23,154 and 25,041 units in founder draws 2 and 3 respectively, and their own settlements consumed all of it. Miners shipped 19,024 and 22,220 units of ore to workshops. Every producing workshop had a trading neighbour, and its own order cost less to serve. Local demand still exceeded deliveries by at least one minimum batch in 760 of 1,046 and 740 of 1,221 producing workshop-decades.
+
+The diagnostic replays used the generator 18 revision and environment below. Before each decade's industry step, run the same market on a copy of its starting state with one change. Discard the copy and advance the real history under the ordinary rules. Both real histories reproduced the saved compressed files byte for byte. Raising every positive ore reserve to one million units yielded zero finished-metal exports in both draws. Giving every active settlement one million units of fuel, with the ordinary charcoal work cost, yielded 8,776 and 3,745 units of finished-metal exports. With ordinary inputs, moving local orders behind every neighbouring buyer's order instead yielded 24,414 and 25,678. These totals sum isolated decade replays. They show that reachable fuel constrained production and that workshops could serve outside demand when given priority. They do not predict how the settlements would develop under changed rules.
+
+**Repeat the founder comparison.** Use base revision `ce0e861` with the generator 18 changes, Python 3.12.10, NumPy 2.2.6 and SciPy 1.15.3 on Windows 11. Set `WORLDWRIGHT_WORKERS=1`, `OPENBLAS_NUM_THREADS=1`, `PYTHONHASHSEED=17` and `WORLDWRIGHT_LIVELIHOODS=wild,salt`. For each seed and founder draw above, run the following commands into distinct new directories.
+
+```text
+python -m worldwright generate --seed SEED --stage-seed founders=K --geology-trial copper --output CONTROL_DIR --no-open
+python -m worldwright generate --seed SEED --stage-seed founders=K --geology-trial quarry --output QUARRY_DIR --no-open
+python tests/check_region.py CONTROL_DIR
+python tests/check_region.py QUARRY_DIR
+```
+
+On seed 41 with its original founders, generator 18 reproduced the compressed history, layers and rivers byte for byte in two checks against generator 17. Ordinary generation matched the mapped-copper trial, and `--geology-trial legacy` matched the earlier control. Each lore document differed only in the generator identifier. The first arid quarry run with founder draw 1 stopped while naming a famine. The stock English epithet “the Bitter Harvests” matched the multilingual word filter. Replacing it with “the Failed Harvests” allowed the same world to finish. A regression test checks the authored famine epithets and ordinal prefixes against that filter.
+
 ## Design 53, frozen
 
 Frozen on 2026-12-06, after the creator's approval and before any code was written or result seen. Generator 16 adds the rules above behind two switches; generator 15 at bb355c0, whose history and layers are those of 9e1e01e, is the baseline, on seeds 9022 (arid), 9001 (tropical) and 41 (cold) with default settings. Four variants run on each seed: **control** (both off), **wild**, **salt** and **both**. The noise envelope runs generator 15 with `--stage-seed founding=K` for K = 1–4, giving five draws with the default. "Small islands" are landmasses under 1,000 km²; "hamlets" are places under 13 households; the kinds of salt source are solar sea pans, boiled sea pans, salt lakes and brine springs; a place "receives salt" in a decade if it makes salt or is the destination of a route carrying salt; measures are taken in 1500. The eight envelope measures are counted as in `tests/benchmark.py`: living places, kingdoms and empires, the largest polity, raids, wars, households lost to epidemics, mines and workshops. Timing compares both with generator 15 in at least two interleaved runs per seed.

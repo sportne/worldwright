@@ -8,6 +8,7 @@ import time
 import numpy as np
 import scipy
 
+from . import geology
 from .climate import climate_settings, rain_factor, regional_climate, wetlands
 from .history import load_history, regional_history, save_history, searches
 from .history.core import LIVELIHOODS, RNG_CHANNELS
@@ -18,12 +19,12 @@ from .ordinary import natural_water, ocean_mask, rainfall_grid, runoff_from_rain
 from .resources import settlement_fields
 from .rivers import ordinary_network
 
-GENERATOR = "worldwright-regional/16"
+GENERATOR = "worldwright-regional/19"
 WIDTH = 512
 CHANNEL_AREA = 128
 # Stages whose randomness can take its own seed, so an experiment can vary one while the
 # world seed holds the rest. By default every stage uses the world seed.
-STAGES = ("climate", "relief", "minerals", *RNG_CHANNELS)
+STAGES = ("climate", "relief", "geology", "minerals", *RNG_CHANNELS)
 
 
 def check_stage_seeds(stage_seeds):
@@ -50,19 +51,21 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def generate(seed, dest, stage_seeds=None):
+def generate(seed, dest, stage_seeds=None, *, geology_trial=None):
     """Generate a region into dest and return the seconds spent in each stage."""
     stage_seeds = check_stage_seeds(stage_seeds or {})
+    if geology_trial not in (None, "copper", "quarry", "legacy"):
+        raise ValueError("geology_trial must be copper, quarry, legacy or None")
     # The history's search workers start now and are ready by the time it begins.
     started = searches.start()
     try:
-        return _generate(seed, dest, stage_seeds)
+        return _generate(seed, dest, stage_seeds, geology_trial)
     finally:
         if started:
             searches.stop()
 
 
-def _generate(seed, dest, stage_seeds=None):
+def _generate(seed, dest, stage_seeds=None, geology_trial=None):
     stage_seeds = stage_seeds or {}
     livelihoods = livelihoods_setting()
     timings = {}
@@ -115,8 +118,12 @@ def _generate(seed, dest, stage_seeds=None):
         "moisture_ratio": moisture,
         "biome_id": biome,
     }
-    biome = wetlands(settlement_fields(cover, graph), graph, conditioned.astype(float))
+    fields = settlement_fields(cover, graph)
+    biome = wetlands(fields, graph, conditioned.astype(float))
     lap("climate")
+    rock = geology.bedrock(stage_seeds.get("geology", seed), terrain)
+    exposure = geology.surface_exposure(fields, graph)
+    lap("geology")
     np.savez_compressed(
         dest / "layers.npz",
         native_relief=raw,
@@ -127,6 +134,8 @@ def _generate(seed, dest, stage_seeds=None):
         precipitation_mm_year=precipitation,
         moisture_ratio=moisture,
         biome_id=biome,
+        bedrock_id=rock,
+        exposure_id=exposure,
         ocean=ocean,
         lake_id=water["lake_id"],
         receiver=receivers,
@@ -144,7 +153,14 @@ def _generate(seed, dest, stage_seeds=None):
         "biome_id": biome,
     }
     # The settlement history reads the same in-memory layers that were just saved.
-    record = regional_history(seed, geography, graph, stage_seeds, livelihoods)
+    # Keep the previous control available for reproducing the geology trials.
+    economy = None if geology_trial == "legacy" else geology_trial or "quarry"
+    history_seeds = stage_seeds
+    if economy:
+        geography.update(bedrock_id=rock, exposure_id=exposure)
+    else:
+        history_seeds = {key: value for key, value in stage_seeds.items() if key != "geology"}
+    record = regional_history(seed, geography, graph, history_seeds, livelihoods, economy)
     lap("history")
     save_history(dest / "history.json.gz", record)
     # Lore is told from the saved history, and place names from the saved layers too, so it can
@@ -168,6 +184,9 @@ def _generate(seed, dest, stage_seeds=None):
             **({"livelihoods": list(livelihoods)} if set(livelihoods) != set(LIVELIHOODS) else {}),
             "preset": "regional-512-v1",
             "climate": climate,
+            "geology": geology.settings(),
+            "copper_model": "granite-contact-v1" if economy else "legacy-v16",
+            **({"geology_trial": "quarry"} if economy == "quarry" else {}),
             "bounds_km": [0, 0, WIDTH, WIDTH],
             "shape": list(raw.shape),
             "cell_size_km": 1,

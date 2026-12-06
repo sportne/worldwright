@@ -29,6 +29,12 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     new = commands.add_parser("generate", help="generate a region and open its atlas")
     new.add_argument("--seed", required=True, type=seed_number)
+    new.add_argument(
+        "--geology-trial",
+        choices=("copper", "quarry", "legacy"),
+        help="quarry (default) includes mapped copper and querns, copper skips quarrying, "
+        "legacy replays the older copper placement without quarries",
+    )
     new.add_argument("--output", type=Path, help="new region directory (default runs/atlas/SEED)")
     new.add_argument(
         "--stage-seed",
@@ -56,7 +62,7 @@ def main():
             with tempfile.TemporaryDirectory(dir=region.parent) as scratch:
                 stage = Path(scratch) / "region"
                 stage.mkdir()
-                generate(args.seed, stage, dict(args.stage_seed))
+                generate(args.seed, stage, dict(args.stage_seed), geology_trial=args.geology_trial)
                 render(stage)
                 stage.rename(region)
         else:

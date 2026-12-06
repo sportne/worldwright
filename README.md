@@ -6,6 +6,8 @@ Generate a 512 km region from a seed and follow 1,500 years of its settlement hi
 
 After setup, run `python -m worldwright generate --seed 42` from the repository root to save the region and open its atlas.
 
+The atlas includes bedrock and exposure maps. Copper deposits follow granite contacts, so some regions have few accessible deposits. Settlements can quarry exposed basalt and sandstone for querns, the grinding stones that farms use and trade. [Geology and quarry trials](docs/livelihoods.md#copper-and-quarry-trials-on-the-saved-geology)
+
 ## Python development
 
 With the Python 3.12 virtual environment active, run these commands from the repository root. GitHub Actions runs the same checks on pushes and pull requests.

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy import ndimage as ndi
 
+from ..geology import copper_occurrences, quarry_sources
 from ..resources import (
     CARD,
     PASTURE_FOOD,
@@ -151,10 +152,15 @@ class Candidate:
 class Terrain:
     """Shared geography, founders and hazard schedule for every history of one region."""
 
-    def __init__(self, seed, layers, hydro, stage_seeds=None, livelihoods=LIVELIHOODS):
+    def __init__(
+        self, seed, layers, hydro, stage_seeds=None, livelihoods=LIVELIHOODS, geology_trial=None
+    ):
         self.seed = seed
         self.stage_seeds = dict(stage_seeds or {})
         self.livelihoods = frozenset(livelihoods)
+        self.geology_trial = geology_trial
+        if geology_trial == "quarry":
+            self.livelihoods |= {"quarry"}
         self.ocean = np.asarray(layers["ocean"], dtype=bool)
         fields = settlement_fields({name: layers[name] for name in GEOGRAPHY_LAYERS}, hydro)
         resources = food_resources(fields, hydro)
@@ -187,9 +193,14 @@ class Terrain:
         self.marginal = np.zeros(self.size, dtype=bool)
         self.marginal[[c for c, site in self.candidates.items() if site.marginal]] = True
         self.deposits = {}
-        for occurrence in mineral_deposits(
-            self.stage_seeds.get("minerals", seed), fields, resources
-        ):
+        mineral_seed = self.stage_seeds.get("minerals", seed)
+        occurrences = mineral_deposits(mineral_seed, fields, resources)
+        if geology_trial:
+            dry = ~fields["water"] & (fields["q"] == 0)
+            occurrences = copper_occurrences(
+                mineral_seed, layers["bedrock_id"], layers["exposure_id"], dry, occurrences
+            )
+        for occurrence in occurrences:
             cell = occurrence["cell"]
             if occurrence["hidden"] and cell in self.deposits:
                 continue
@@ -204,6 +215,11 @@ class Terrain:
         self.salt_sources, self.salt_near = [], {}
         if "salt" in self.livelihoods:
             self.find_salt(fields, hydro)
+        if geology_trial == "quarry":
+            self.quarry_sources = quarry_sources(
+                mineral_seed, layers["bedrock_id"], layers["exposure_id"]
+            )
+            self.quarry_near = self.nearby_sites(self.quarry_sources, ~fields["water"], 7)
         self.travel = {}
         self.routes = {}
         self.ore_access = {}
@@ -469,14 +485,19 @@ class Terrain:
                     kind = "solar brine spring" if solar else "brine spring"
                     sources.setdefault(int(y * self.width + x), kind)
         self.salt_sources = [{"cell": c, "kind": k} for c, k in sorted(sources.items())]
-        # Candidate sites within SALT_REACH km on the same landmass, nearest first.
-        land, _ = ndi.label(~ocean, CARD)
+        self.salt_near = self.nearby_sites(self.salt_sources, ~ocean, SALT_REACH)
+
+    def nearby_sites(self, sources, land_mask, radius):
+        """Candidate places within radius on the same landmass, nearest first."""
+        land, _ = ndi.label(land_mask, CARD)
         sy, sx = np.divmod(self.cells, self.width)
-        for source in self.salt_sources:
+        sites = {}
+        for source in sources:
             y, x = divmod(source["cell"], self.width)
             d = np.hypot(sy - y, sx - x)
-            near = np.flatnonzero((d <= SALT_REACH) & (land.flat[self.cells] == land[y, x]))
-            self.salt_near[source["cell"]] = sorted((float(d[i]), int(self.cells[i])) for i in near)
+            near = np.flatnonzero((d <= radius) & (land.flat[self.cells] == land[y, x]))
+            sites[source["cell"]] = sorted((float(d[i]), int(self.cells[i])) for i in near)
+        return sites
 
     def make_shocks(self, fields):
         shocks = []
@@ -642,6 +663,8 @@ class Terrain:
             "shape": [self.height, self.width],
             "founders": self.founders,
             "deposits": list(self.deposits.values()),
+            **({"geology_trial": self.geology_trial} if self.geology_trial else {}),
+            **({"quarry_sources": self.quarry_sources} if "quarry" in self.livelihoods else {}),
             "shocks": self.shocks,
             "candidate_count": len(self.candidates),
             "candidate_kinds": {
@@ -680,6 +703,7 @@ class Settlement:
     workshop: bool = False
     charcoal: bool = False
     salt: bool = False
+    quarry: bool = False
     fuel: float = 0.0
     previous_households: float = 0.0
     previous_peak: float = 0.0
@@ -705,6 +729,7 @@ class History:
         self.digging, self.well_debts = None, {}
         # Each salt source worked this decade, with the place that worked it and the salt made.
         self.salt_worked = {}
+        self.quarry_worked = {}
         self.ledger = []
         self.snapshots = []
         self.used = set()
@@ -1403,6 +1428,65 @@ class History:
                     break
         return worked
 
+    def quarry_trade(self, active, rows, neighbors, capacity, flows, peers):
+        """Cut querns to order. Local farms first, then direct buyers paying in surplus food."""
+        makers = {}
+        for source, candidates in self.terrain.quarry_near.items():
+            for distance, place in candidates:
+                if place in active and active[place].households >= 10:
+                    # A maker uses the closest outcrop it has the right to work.
+                    makers[place] = min(
+                        makers.get(place, (float("inf"), source)), (distance, source)
+                    )
+                    break
+        demand = {
+            c: 0.25 * len(site.fields) if rows[c]["crop"] > 0 else 0.0 for c, site in active.items()
+        }
+        orders = [(0.0, c, c) for c in makers]
+        links = self.service_pairs().union(pair(a, b) for a, b in flows)
+        for a, b in links:
+            if b not in neighbors[a]:
+                continue
+            for maker, buyer in ((a, b), (b, a)):
+                if maker in makers and demand[buyer] > MIN_SHIPMENT:
+                    orders.append((neighbors[a][b], maker, buyer))
+        worked = {}
+        for cost, maker, buyer in sorted(orders):
+            distance, source = makers[maker]
+            quarry, farm = rows[maker], rows[buyer]
+            cutting = 0.6 + distance / 20
+            haul = cost / 90
+            quantity = min(demand[buyer], quarry["labor"] / (cutting + haul))
+            if maker != buyer:
+                key = pair(maker, buyer)
+                surplus = (
+                    farm["food"]
+                    + farm["imports"]
+                    - farm["exports"]
+                    - 1.10 * active[buyer].households
+                )
+                food_haul = 0.019 + cost / 650
+                # One unit of food buys one quern. Both cargoes occupy the route.
+                quantity = min(quantity, surplus, capacity[key] / 2, farm["labor"] / food_haul)
+            if quantity <= MIN_SHIPMENT:
+                continue
+            if maker != buyer:
+                self.send(flows, "querns", maker, buyer, quantity)
+                self.send(flows, "food", buyer, maker, quantity)
+                capacity[key] -= 2 * quantity
+                farm["exports"] += quantity
+                quarry["imports"] += quantity
+                peers[maker][buyer] = peers[maker].get(buyer, 0.0) + quantity
+                farm["labor"] -= food_haul * quantity
+                farm["hauling"] += food_haul * quantity
+            quarry["labor"] -= (cutting + haul) * quantity
+            quarry["hauling"] += haul * quantity
+            quarry["quarry_work"] = quarry.get("quarry_work", 0.0) + cutting * quantity
+            farm["querns_used"] = farm.get("querns_used", 0.0) + quantity
+            worked[source] = maker, worked.get(source, (maker, 0.0))[1] + quantity
+            demand[buyer] -= quantity
+        return worked
+
     def provisions_trade(self, active, rows, neighbors, capacity, flows):
         peers = defaultdict(dict)
         available = {
@@ -1514,6 +1598,8 @@ class History:
             capacity, flows, peers = self.decade_trade
             self.salt_worked = self.salt_trade(active, rows, neighbors, capacity, flows)
             self.salt_provisions(active, rows, neighbors, capacity, flows, peers)
+        if "quarry" in self.terrain.livelihoods:
+            self.quarry_worked = self.quarry_trade(active, rows, neighbors, *self.decade_trade)
         capacity = {}
         arrivals = defaultdict(list)
         # Households a site can house this decade: fewer while flooded, and at most
@@ -1537,6 +1623,8 @@ class History:
             )
             if row.get("salting"):
                 row["jobs"] += row["salting"]
+            if row.get("quarry_work"):
+                row["jobs"] += row["quarry_work"]
             row["service_capacity"] = services
             row["services"] = min(row["labor"], services)
             row["labor"] -= row["services"]
@@ -1776,6 +1864,12 @@ class History:
                 "salt_works_closed",
             ),
         }
+        if "quarry" in self.terrain.livelihoods:
+            flags["quarry"] = (
+                bool(row.get("quarry_work")) and not site.abandoned,
+                "quarry_opened",
+                "quarry_closed",
+            )
         for name, (value, opened, lost) in flags.items():
             if value != getattr(site, name):
                 self.event(
@@ -1797,6 +1891,8 @@ class History:
         goods = (
             ("food", "ore", "fuel", "metal", "salt") if salt else ("food", "ore", "fuel", "metal")
         )
+        if "quarry" in self.terrain.livelihoods:
+            goods += ("querns",)
         snapshots = []
         for cell, site in sorted(self.people.items()):
             row = rows.get(cell, {})
@@ -1813,6 +1909,8 @@ class History:
                 **{key: row.get(key, 0.0) for key in CENSUS},
                 **({"hunting": row.get("hunting", 0.0)} if wild else {}),
                 **({"salt": site.salt} if salt else {}),
+                **({"quarry": True} if site.quarry else {}),
+                **({"querns_used": row["querns_used"]} if row.get("querns_used") else {}),
                 "starter_households": self.starters[cell][0] if cell in newly else 0.0,
             }
             # Rounding leaves a zero unchanged, so zeros skip it.
@@ -1830,7 +1928,7 @@ class History:
                 "id": route_id(pair(a, b)),
                 "from": a,
                 "to": b,
-                **{g: flows[a, b].get(g, 0.0) for g in goods},
+                **{g: flows[a, b].get(g, 0.0) for g in goods if g != "querns" or g in flows[a, b]},
             }
             for a, b in sorted(flows)
         ]
@@ -1840,6 +1938,16 @@ class History:
                 "sites": snapshots,
                 "routes": route_rows,
                 "mines": [[deposit, place] for deposit, place in sorted(mines.items())],
+                **(
+                    {
+                        "quarries": [
+                            [c, place, made]
+                            for c, (place, made) in sorted(self.quarry_worked.items())
+                        ]
+                    }
+                    if "quarry" in self.terrain.livelihoods
+                    else {}
+                ),
                 **(
                     {
                         "salt": [

@@ -77,6 +77,7 @@ class Grid:
     stage_seeds = {}
     rng = Terrain.rng
     salt_sources = ()
+    livelihoods = frozenset()
 
     def __init__(self, sites, routes):
         self.seed = 7

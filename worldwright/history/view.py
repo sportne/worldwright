@@ -23,6 +23,7 @@ ROLE_BITS = {
     "workshop": 16,
     "abandoned": 32,
     "salt": 64,
+    "quarry": 128,
 }
 SERIES = ("households", "crop", "grazing", "fishing", "imports", "exports", "stocks")
 # Generator 16 records food from hunting and gathering.
@@ -42,6 +43,8 @@ SITE_EVENTS = {
     "workshop_closed",
     "salt_works_opened",
     "salt_works_closed",
+    "quarry_opened",
+    "quarry_closed",
     "population_loss",
     "population_growth",
     "shock_impact",
@@ -75,6 +78,8 @@ def history_view(record):
     series = SERIES
     if any(WILD_SERIES in row for row in record["snapshots"][0]["sites"]):
         series = (*SERIES, WILD_SERIES)
+    if "quarries" in record["snapshots"][0]:
+        series = (*series, "querns_used")
     choice = record.get("founding_choice", {})
     departures = {
         (decision["year"], d["sponsor"], d["destination"]): d
@@ -158,12 +163,20 @@ def history_view(record):
         sites.append(site)
 
     active, polities = [], []
-    worked, salted = defaultdict(list), defaultdict(list)
+    quern_shipments = defaultdict(list)
+    worked, salted, quarried = defaultdict(list), defaultdict(list), defaultdict(list)
     for snapshot in record["snapshots"]:
         for deposit, miner in snapshot.get("mines", []):
             worked[deposit].append([snapshot["year"], miner])
         for source, maker, _ in snapshot.get("salt", []):
             salted[source].append([snapshot["year"], maker])
+        for source, maker, amount in snapshot.get("quarries", []):
+            quarried[source].append([snapshot["year"], maker, round(amount, 2)])
+        for flow in snapshot["routes"]:
+            if flow.get("querns"):
+                quern_shipments[trade_index[flow["id"]]].append(
+                    [snapshot["year"], flow["to"], round(flow["querns"], 2)]
+                )
         present = set()
         for row in snapshot["sites"]:
             site = sites[position[row["id"]]]
@@ -232,11 +245,21 @@ def history_view(record):
             for route in routes
         ],
         "active_routes": active,
+        **({"quern_shipments": quern_shipments} if quern_shipments else {}),
         "roads": roads,
         "road_edges": edges,
         "events": events,
         "deposits": deposits(record["events"], geography.get("deposits", []), worked)
-        + salt_sources(geography.get("salt_sources", []), salted),
+        + salt_sources(geography.get("salt_sources", []), salted)
+        + [
+            {
+                "cell": s["cell"],
+                "mineral": s["kind"] + " outcrop",
+                "quern": True,
+                "worked": quarried[s["cell"]],
+            }
+            for s in geography.get("quarry_sources", [])
+        ],
         "peoples": record["peoples"],
         "polity_kinds": POLITY_KINDS,
         "polities": polities,
@@ -263,6 +286,8 @@ def deposits(events, occurrences, worked):
         if hidden and cell not in found:
             continue
         item = {"cell": cell, "mineral": d["mineral"]}
+        if "trace" in d:
+            item["trace"] = d["trace"]
         if hidden:
             item["found"], item["finder"] = found[cell]
         if cell in deep:

@@ -48,7 +48,7 @@ FEATURE_NAMES = [
 ]
 GENERIC_NAMES = [
     "the Thin Years",
-    "the Bitter Harvests",
+    "the Failed Harvests",
     "the Empty Granaries",
     "the Withering",
     "the Years of Dust",
