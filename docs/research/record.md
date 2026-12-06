@@ -687,7 +687,7 @@ Every told claim rests on a dated census of the people's own places, and none on
 *Result: as expected.* The run is on the code of this entry's commit, in `runs/trial52d/`, with seeds generated one at a time and no timing, at the creator's direction.
 
 - `punished_for` was told 2, 3 and 4 times, by exactly the predicted lapses. Every claim's premise is supported by the people's own record, and every claim is unsupported, since the gods' part is belief.
-- 6 of the 9 rest on the widened clauses (`place_abandoned` 3, `place_ruled` 5, against the first rule's `hearth_ruled` 1). Most of them concern the plague of 710 on 41 and of 790 and earlier on 9001, where the people had lost a village or let one be ruled from a foreign capital in the centuries before.
+- 8 of the 9 rest on the widened clauses (`place_abandoned` 3, `place_ruled` 5); only Vengbilshe's (`hearth_ruled`) would have been told before. Most of them concern the plague of 710 on 41 and of 790 and earlier on 9001, where the people had lost a village or let one be ruled from a foreign capital in the centuries before.
 - 6 of 15 broken covenants are still not blamed: 5 on 9001 and 1 on 41.
 - Apart from the new claims, their ids and slots and the vocabulary, the lore equals design 52c's.
 
