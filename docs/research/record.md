@@ -708,6 +708,54 @@ Samples:
 
 *Learned:* hearths and homelands almost never fail before an early disaster, so arguable blame needs the people's other places. With them, 9 of 15 broken covenants are blamed, every one by a dated record, and the validator re-derives each claim's lapse.
 
+**Common tongue, design 54 (Common names and a filter for bad words; expectations frozen before any code).** Library 6 adds two things, frozen in [design 54](../common-tongue.md#design-54-frozen):
+
+- Common names: English calques of names still transparent to their holders in the told year, with opaque names kept native.
+- A filter that redraws any generated name spelling a word on the LDNOOBW lists, at commit `5faf2ba`, which are kept in `worldwright/lore/badwords/` under CC BY 4.0.
+
+The run used the code at commit `f1235c3`. The baseline is library 5, regenerated from a clean export of `fdeba10`. Seeds were generated one at a time, with no timing, at the creator's direction. The run used Windows 11, Python 3.12.10, NumPy 2.2.6 and SciPy 1.15.3. The script is `experiments/common/trial54.py` and the outputs are in `runs/common54/`. GeoNames `cities15000` and an authored list of 32 brands were used for the clash check, outside the repository.
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Network: places; share of living households; source people; since | 86; **18.2%**; 3; 510 | 652; 78.8%; 1; 500 | 649; 94.0%; 0; 300 |
+| Places calqued, kept (calque share; expected 15–60%) | 55, 980 (**5.3%**) | 48, 889 (**5.1%**) | 79, 757 (**9.4%**) |
+| Kept places that would take a partial calque | 413 | 355 | 315 |
+| Houses calqued, kept; realms; deity and famine epithets | 42, 18; 61; 145, 4 | 40, 7; 46; 156, 5 | 34, 12; 40; 47, 2 |
+| Calques by fallback: synonym, qualifier, kept (expected ≤ 10%) | 9, 5, 4 (**30.5%**) | 6, 9, 0 (**31.2%**) | 9, 9, 3 (**25.6%**) |
+| Most frequent non-head word (expected ≤ 15%) | **north 23.6%** | **green 37.5%** | **green 21.5%** |
+| Exact clashes with cities of 100,000 or brands | **Norman, Miri, Mito, Fuji** | none | **Fuji, Dokri, Chengde** |
+| Slots listed in `filter.rejected`; slots renamed (expected ≤ 1%) | 21; 13 (0.67%) | 36; **24 (1.45%)** | 26; **17 (1.13%)** |
+| Native slots changed in all (expected ≤ 2 × renamed) | 18 | **51** | 24 |
+| Lore, compressed (expected ≤ +10%) | 148,678 → 173,103 (**+16.4%**) | 148,509 → 173,437 (**+16.8%**) | 113,522 → 135,421 (**+19.3%**) |
+| Slots outside one people's place redraw | 1 place | 2 places, 1 famine | 1 famine |
+
+- *The filter held.* No name, `formed_as`, deity cognate or Common form on any world spells a listed word, by the validator's independent matcher. A planted word in a place, a deity and a Common name was caught each time. Rain on 9022 was kept.
+- *Two counts of redrawn names.* `filter.rejected` also lists slots that rejected a flagged candidate the baseline had already skipped as taken. Their names did not change. By the listed count, 9022 fails the 1% limit and 9001 holds the cascade limit.
+- *What else changed.* Other native slots changed only by cascade. Some took a value a redrawn name freed. Others mention a changed name, such as 17 deity cognates of one redrawn god on 9001. The frozen "nothing else changes" did not name these. History, layers, rivers and every other lore section were byte-identical to the baseline.
+- *Every clash is an old native name.* The generated names *Fuji*, *Norman* and the others are kept because they are opaque. No calque matched a large city or a brand.
+- *Calques are rare because transparency is rare.* By 1500 sound change has made most names opaque, and many places have changed hands. So the few calques lean on the qualifiers *green*, *north*, *east*, *west* and *south*, and on fallbacks.
+- *Usable lists.* Matches came from 10 languages' lists, all through entries of four letters or more. Six of the 28 lists, in other scripts, have no usable entry: Arabic, Persian, Korean, Thai, Chinese and Klingon. Each world has 4 to 11 dictionary words the filter would flag. These are reported only.
+- *Common is mostly not what speakers say.* Speakers name most calqued places natively in claims, since they are mostly the place's own people: 15 of 16, 17 of 19 and 34 of 35.
+- *Source people.* The network's source people is the one with the most living households on 41 and 9001. On 9022 it is not.
+
+Checks:
+
+- Every region passed `tests/check_region.py` and `tests/check_lore.py`.
+- Flipping a calque to a wrong word, or a kept name to a calque, was caught.
+- Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, gave identical bytes.
+- Redrawing Common's English words changed only Common slots.
+
+Hashes, history then lore: 9022 `fa05fca8568280ff`, `50309768c4c246d1`; 9001 `a6aacf65c7d1df4d`, `972918db453e8073`; 41 `78e89f351e2bbbd1`, `537be5c6fa8180e8`.
+
+Samples:
+
+- On 41: *Copperwood (Norchup)*, "wood copper", named *Narchop* in 190.
+- On 9001: *Green Southtown (Koungislo)*, a qualifier fallback.
+- On 9022: *the Kingdom of Houmu (Houmigomu)*.
+- On 41, Fezoun's sky god is *Feltei, the One of the Cloud*.
+
+*Learned:* a filter applied at the draw is deterministic and cheap. It renamed about 1% of names and left no flagged form. A Common that calques only transparent names covers 5–9% of a map in 1500 and repeats a few qualifiers. The questions for the creator are listed in [design 54 results](../common-tongue.md#design-54-results).
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:

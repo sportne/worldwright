@@ -172,6 +172,62 @@ Library 6, on generator 15 histories:
 - **Translator.** `python -m worldwright.lore.translate REGION common "text"` writes in Common's source tongue. Writing a Common place name as the target people's form is not built.
 - **Validator.** `tests/check_lore.py` reads the network, source and year again from the history. It checks that every named thing has one Common slot, that a calque comes only from a transparent name and translates its meanings with the file's words, and that kept names are native and Common place names do not repeat. It scans every name and Common form against the lists with its own matcher.
 
+## Design 54 results
+
+Run on library 6 at commit `f1235c3`, against the baseline regenerated from a clean export of `fdeba10`. Seeds were built one at a time, without timing. Environment: Windows 11, Python 3.12.10, NumPy 2.2.6, SciPy 1.15.3. The scripts are in `experiments/common/`; `trial54.py` checks every expectation and readout. The worlds, logs and samples are in `runs/common54/`. GeoNames `cities15000` and the brand list (32 authored entries) were used only there and are not in the repository. The full numbers are in the [research record](research/record.md#lore).
+
+*Result: the filter and the build hold, but Common is thinner than expected.* Five expectations failed on every world, and three failed on some.
+
+| | 41 | 9001 | 9022 |
+| --- | --- | --- | --- |
+| 1. Nothing else changes | Held, with cascades | Held, with cascades | Held, with cascades |
+| 2. Common comes from the history | Held | Held | Held |
+| 3. Calques 15–60% of places | **9.4%** | **5.1%** | **5.3%** |
+| 4. Fallbacks ≤ 10% of calques | **25.6%** | **31.2%** | **30.5%** |
+| 4. Top non-head word ≤ 15% | **green 21.5%** | **green 37.5%** | **north 23.6%** |
+| 5. No exact clash with a big city or brand | **Fuji, Dokri, Chengde** | Held | **Norman, Miri, Mito, Fuji** |
+| 6. Network ≥ 50% of households | 94.0% | 78.8% | **18.2%** |
+| 7. Lore ≤ +10% compressed | **+19.3%** | **+16.8%** | **+16.4%** |
+| 7. Identical bytes | Held | Held | Held |
+| 8. One people's redraw stays in its slots | **1 famine slot outside** | **2 places, 1 famine outside** | **1 place outside** |
+| 8. Common-words redraw stays in Common slots | Held | Held | Held |
+| 9. Names redrawn ≤ 1% | **1.13%** (17 of 1,505) | **1.45%** (24 of 1,650) | 0.67% (13 of 1,945) |
+| 9. Changed ≤ 2 × redrawn | 24 ≤ 34 | **51 > 48** | 18 ≤ 26 |
+| 9. Rain kept on 9022 | | | Held |
+| 10. No flagged word survives; plants caught | Held | Held | Held |
+
+- *1. Nothing else changes.* History, layers and rivers were byte-identical, and every other section equalled the baseline. The native slots that changed were those the filter redrew, those whose earlier value a redrawn name took, and those that mention a changed name. On 9001 the last group includes 17 deity cognates of one redrawn god. The frozen wording did not foresee that third group.
+- *3. Few names are still transparent in 1500.* Sound change since founding makes most names opaque, and many places changed hands. Between 315 and 413 kept names per world would take a partial calque (readout 1). No opaque name was calqued.
+- *4. Fallbacks and repetition.* With few transparent names, the qualifiers *green*, *east*, *west*, *north* and *south* recur. The synonym and qualifier fallbacks were used for a quarter to a third of calques. A native name was kept as a last resort 3, 0 and 4 times.
+- *5. Every clash is a kept native name.* *Fuji*, *Norman* and the rest are generated names, kept because they are opaque. They were the same before library 6. No calque matched a city of 100,000 or more, or a brand.
+- *6. 9022's network is small.* It holds 86 places and 18.2% of households, so Common is spoken there but by a minority. Its source people (3) is not the world's largest (2).
+- *8. Redrawing one people's place names reaches one to three slots outside them.* A famine is named after a place. A place of another people can take a name the redraw freed, or lose one it now draws.
+- *9. Two readings of "redrawn".* `filter.rejected` lists 26, 36 and 21 slots. Some of those rejected a flagged candidate that the baseline had already skipped as taken, so their names did not change. The slots actually renamed are 17, 24 and 13, the counts in the table. Under the listed count, 9022 fails the 1% limit (1.08%) and 9001 holds the cascade limit (51 ≤ 72). Matches were in the German, English, Hindi, Hungarian, Finnish, Czech, Polish, French, Spanish and Filipino lists, all from entries of four letters or more.
+- *10.* The checker's independent matcher found no flagged name, `formed_as`, cognate or Common form on any world. A planted word in a place name, a deity name and a Common name was caught each time.
+
+Readouts:
+
+1. Places calqued and kept: 79 and 757 on 41, 48 and 889 on 9001, 55 and 980 on 9022. Houses calqued and kept: 34 and 12, 40 and 7, 42 and 18. Every realm took its kind, and every deity and famine an epithet.
+2. Every Common name is unique. The most frequent English words are *green*, *east*, *west* and *town* on 41; *green*, *town*, *south* and *west* on 9001; *north*, *town*, *west* and *south* on 9022.
+3. Common names matching smaller real places include *Eastlake*, *Westlake*, *Greenwood*, *Eastwood*, *Southlake* and *Southsea*, and kept names such as *Terme*, *Tire* and *Pirna*. The convention accepts these.
+4. Native names that are English words: none on 41, *Life* on 9001, *Rain* (twice, a god and its cognate) on 9022.
+5. Redrawn by kind: on 41, 9 places and 17 rulers; on 9001, 11 places, 13 houses, 6 rulers, 3 realms, 2 figures and 1 deity; on 9022, 17 places, 2 rulers, 1 figure and 1 deity.
+6. Of the 28 lists, 22 have usable entries. The Arabic, Persian, Korean, Thai, Chinese and Klingon lists are in other scripts and cover nothing. Japanese has 2 usable entries and Russian 37.
+7. Dictionary words the filter would flag: 4, 11 and 5. Among them are one people's words for *gold*, *iron*, *day* and *hold*. They are reported, not changed.
+8. Of claim references to calqued places, 34 of 35, 17 of 19 and 15 of 16 are said natively, because the speaker is mostly the place's own people.
+9. The source people by network, by most places founded and by most living households: 0, 3, 0 on 41; 1, 2, 1 on 9001; 3, 2, 2 on 9022.
+10. Calques that read badly await the creator's reading. Candidates: qualifier fallbacks such as *Green Southtown* and *North Greentown*.
+
+The creator's samples are in `runs/common54/samples-{seed}.txt`. Each holds twenty places in the two-form display, one house, one realm, one famine and one pantheon, for example *Copperwood (Norchup)*, *Westknoll (Thirbir)*, *the Songs (Vaihauchir)*, *the Chiefdom of Northriver (Vroviwrai)*, and *Feltei, the One of the Cloud*.
+
+*Learned:* the filter is cheap and repeatable. It renamed about 1% of names, and no flagged form survived. Transparency in 1500 is rare, so a calque-only Common leaves most of the map native and leans on a few qualifiers. *For the creator:*
+
+- whether to add partial calques (*Tzom Hill*);
+- whether to widen the English table;
+- whether a network of 18% should still carry a spoken Common;
+- whether "only its slots" should allow cascades and famine references;
+- whether kept native names that match real cities should be redrawn.
+
 ## Questions for the creator
 
 Answered: the creator accepted each recommended answer, with the bad-word addition to answers 8 and 9 ([decided](#decided-by-the-creator)).
