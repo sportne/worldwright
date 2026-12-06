@@ -18,6 +18,7 @@ Things to look into later, in no fixed order. Each entry says what is open; what
 - **Plague and boom–bust histories.** Plague severe enough to empty a region for generations, and wider booms or prolonged declines across several connected towns.
 - **Trails into roads.** Roads are recorded from traffic but change no travel cost. Open: roads that make travel cheaper and change who trades with whom, without slowing the history by a fifth or swinging polities.
 - **Famine and changing harvests.** Harvest trouble in one place for a set time, land going out of use and coming back, and annual harvests with storage instead of decades.
+- **More livelihoods.** Places live by farming, herding and fishing, with mining, charcoal, metalwork, hauling and services beside them. Proposed: hunting and gathering on woodland and shore, and salt from coasts, salt lakes and brine springs, tried as design 53 ([livelihoods](livelihoods.md)). Quarrying and crafts later.
 - **Money, wealth and power.** What money reveals about a settlement's wealth and power, how it shapes migration and labour, and migrants arriving from outside the region.
 - **A land that keeps changing.** Sites that change over time once the land is full, why places without wells grow when wells are added, and whether a site that failed should stay empty longer than 20 years.
 
