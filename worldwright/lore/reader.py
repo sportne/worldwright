@@ -3,8 +3,9 @@
 Uses only the Python standard library and nothing else from Worldwright, so a downstream tool can
 copy this file on its own.
 
-Usage: python reader.py REGION_OR_LORE_FILE [--places N]
-prints the header, counts and a gazetteer of the N places with the most kinds of lore.
+Usage: python reader.py REGION_OR_LORE_FILE [--places N] [--languages] [--myths]
+prints the header, counts and a gazetteer of the N places with the most kinds of lore, and with
+--myths each people's myths, from library 5 on.
 """
 
 import argparse
@@ -66,6 +67,10 @@ class LoreFile:
         # Rulers and houses the lore names, from library 4 on.
         self.rulers = {r["id"]: r for r in self.data.get("rulers", [])}
         self.houses = {h["id"]: h for h in self.data.get("houses", [])}
+        # Myths, from library 5 on: each people's creation and origin myths.
+        self.myths = {m["id"]: m for m in self.data.get("myths", [])}
+        for mid, m in self.myths.items():
+            self.records[f"myth:{mid}"] = m
         self._check_and_index()
 
     # References
@@ -266,6 +271,50 @@ class LoreFile:
                 )
         return "\n".join(lines)
 
+    def episode_text(self, e):
+        """An episode's gloss with its deity and values filled in, and its anchor."""
+        text = self.vocabulary["myths"]["motifs"][e["motif"]]["gloss"]
+        words = {"deity": self.name(e["deity"]) if e["deity"] else "a god"}
+        for key, value in e["values"].items():
+            if key == "promise":
+                value = self.vocabulary["myths"]["promises"][value]
+            elif key == "duty":
+                value = self.vocabulary["myths"]["duties"][value]
+            elif isinstance(value, str) and ":" in value:
+                value = self.name(value)
+            words[key] = str(value)
+        for key, value in words.items():
+            text = text.replace("{" + key + "}", value)
+        if e["anchor"]:
+            a = e["anchor"]
+            where = f" in {self.name(a['homeland'])}'s old homeland" if "homeland" in a else ""
+            text += f" [{a['feature']}{where} at {a['x']} km E, {a['y']} km S"
+            text += ", a holy place]" if e["entity"] else "]"
+        return text + (" (belief)" if e["status"] == "belief" else "")
+
+    def myth_text(self, k):
+        """A people's creation and origin myths, its deities and what it inherited."""
+        lines = []
+        for kind in ("creation", "origin"):
+            m = self.myths.get(f"k{k}:{kind}")
+            if m is None:
+                continue
+            parent = ""
+            if m["parent"]:
+                parent = ", from " + self.name("people:" + m["parent"].split(":")[1][1:])
+            lines.append(
+                f"{self.name(m['people'])}'s {kind} myth (since {m['born']}{parent}, {m['told']}):"
+            )
+            for d in m["deities"]:
+                spheres = "/".join(d["spheres"])
+                chief = ", chief" if d["chief"] else ""
+                lines.append(f"  deity {self.name(d['figure'])}: {spheres}, {d['fate']}{chief}")
+            for e in m["episodes"]:
+                lines.append(f"  {e['part']}: {self.episode_text(e)}")
+            for c in m["changes"]:
+                lines.append(f"  change in {c['year']}: {c['change'].replace('_', ' ')}")
+        return "\n".join(lines)
+
     def place_text(self, pid):
         p = self.places[pid]
         state = "living" if p["living"] else "abandoned"
@@ -314,6 +363,7 @@ class LoreFile:
                 "peoples": len(self.peoples),
                 "rulers": len(self.rulers),
                 "houses": len(self.houses),
+                "myths": len(self.myths),
             },
             "problems": len(self.problems),
         }
@@ -324,6 +374,7 @@ def main():
     parser.add_argument("path", type=Path)
     parser.add_argument("--places", type=int, default=5)
     parser.add_argument("--languages", action="store_true", help="describe each language")
+    parser.add_argument("--myths", action="store_true", help="tell each people's myths")
     args = parser.parse_args()
     lore = LoreFile(args.path)
     print(json.dumps(lore.summary(), indent=1))
@@ -332,6 +383,9 @@ def main():
     for k in sorted(lore.peoples) if args.languages else []:
         print()
         print(lore.language_text(k))
+    for k in sorted(lore.peoples) if args.myths else []:
+        print()
+        print(lore.myth_text(k))
     for pid in lore.richest(args.places):
         print()
         print(lore.place_text(pid))

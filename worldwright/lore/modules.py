@@ -7,7 +7,7 @@ from the recorded events: true, false, or unsupported where the history cannot s
 
 from collections import Counter, defaultdict
 
-from . import names
+from . import myth, names
 from .language import people_at
 from .sift import (
     BLOW_YEARS,
@@ -24,7 +24,7 @@ from .sift import (
     situations,
 )
 
-LIBRARY = {"name": "worldwright-lore", "version": "4"}
+LIBRARY = {"name": "worldwright-lore", "version": "5"}
 SETTINGS = {"supernatural": "none", "told_in": TOLD_IN, "living_memory_years": LIVING_MEMORY}
 PROVIDERS = {
     "name": names.PROVIDER,
@@ -34,6 +34,7 @@ PROVIDERS = {
     "ruler_name": f"{names.PROVIDER}+reign-epithets-v1",
     "house_name": names.PROVIDER,
     "realm_name": names.PROVIDER,
+    "deity_name": myth.PROVIDER,
 }
 HOARD_KM, HOARD_STORES = 15, 0.3
 FEATURE_NAMES = [
@@ -1531,10 +1532,11 @@ CLAIMS_OF = {
 ALWAYS = {"ruins": {"situation": "lost_village", "group": "always"}}
 
 
-def build(record, generation=0, layers=None):
+def build(record, generation=0, layers=None, generation_of=None):
     """Lore from one saved history, as plain records referring to the history's IDs. generation
     redraws every name and nothing else. layers, the region's saved layers, lets place names
-    tell of the ground."""
+    tell of the ground and gives each people its myths, which need the land; generation_of
+    redraws chosen deity names (keyed k{people}:d{i}) with their own generation."""
     w = World(record)
     lore = Lore(w, generation, layers)
     found = situations(w)
@@ -1566,6 +1568,10 @@ def build(record, generation=0, layers=None):
     place_names = names.name_places_and_peoples(lore)
     name_famines(lore, [s for s in found if s["kind"] == "regional_famine"], place_names)
     rulers, houses, realms = name_rulers(lore, found)
+    myths = []
+    if layers is not None:
+        told, myths = myth.tell(lore, layers, generation_of)
+        found = found + told
     identities = defaultdict(list)
     for s in found:
         if s["kind"] == "refuge_origin" and w.alive(s["roles"]["refuge"]):
@@ -1587,4 +1593,5 @@ def build(record, generation=0, layers=None):
         "rulers": [w.reigns[rid] for rid in rulers],
         "houses": [w.houses[hid] for hid in houses],
         "realms": sorted(realms),
+        "myths": myths,
     }

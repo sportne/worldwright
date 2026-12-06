@@ -1,6 +1,6 @@
 # Mythology before year 0 · design proposal
 
-The creator's direction: "I do think we probably need some mythology that precedes the world start." The [modular lore notes](modular-lore.md) record the opposite decision: myth comes only from the history, as aged accounts of real events, in contrast with Dwarf Fortress, which generates a creation myth first. This note proposes how to revise that decision. It surveys prior work and measures what a saved world holds at year 0. It then proposes myths for each people in a new lore library, lists questions for the creator and freezes a first trial, design 52. Everything here is a proposal for review. No code has been written, and the samples below are observations of saved regions, not results of a myth generator.
+The creator's direction: "I do think we probably need some mythology that precedes the world start." The [modular lore notes](modular-lore.md) record the opposite decision: myth comes only from the history, as aged accounts of real events, in contrast with Dwarf Fortress, which generates a creation myth first. This note proposes how to revise that decision. It surveys prior work and measures what a saved world holds at year 0. It then proposes myths for each people in a new lore library, lists questions for the creator and freezes a first trial, design 52. The creator approved the proposal with the recommended answers to its nine questions (see [Decided by the creator](#decided-by-the-creator)). Lore library 5 implements the minimum first increment ([as built](#as-built)). Design 52 held seven of its eight expectations ([record](research/record.md#lore)). Expectation 3 failed on its sea clause: on 9022 and 9001, 3 and 5 daughter peoples whose refuges miss the sea keep their parent's *raised from the salt waters*, with no place. The creator approved three fixes ([after design 52](#after-design-52)), and design 52b applies them. Design 52c corrects two within what was approved: small fixed weights with even draws, and blame resting only on a people's own holy place. The samples in the proposal sections are observations of saved regions made before the generator existed.
 
 ## The decision under revision
 
@@ -191,6 +191,77 @@ The first increment leaves out prophecy, borrowed and merged deities, myth chang
 8. **Keep the myths of extinct peoples?** *Recommended:* yes. Record every people's myth, marked lost when no living people carries it, and keep its sacred places as forgotten holy places.
 9. **Whose myth is true under high supernatural?** *Recommended:* defer. With supernatural none nothing before year 0 is true. A later design can decide whether high supernatural adds one true cosmogony, with each people's myth a version of it, as Dwarf Fortress's prototype myth generator tells one creation per world.
 
+## Decided by the creator
+
+The creator approved the nine questions with the recommended answers:
+
+1. **The decision is revised** as in [the decision under revision](#the-decision-under-revision). Myth has a primordial frame held at year 0 and aged accounts that drift into it. Neither changes geography or history, and the old reasoning stays recorded beside the revision.
+2. **Myth lives in lore library 5,** with a `myths` section, deities as figures and sacred places as entities. Nothing new goes in the history, and generator 15 stays.
+3. **Both kinds of origin.** A people may be autochthonous or have arrived from beyond. Either way the origin is unsupported, since the record begins at year 0.
+4. **Daughters change their myths by rule,** from the refuge's land and the recorded flight, with a seeded choice where several rules fit. Changes are dated to the birth year, and a people's myths do not drift until claims age.
+5. **Deity names age with the language,** keeping the year-0 form as the old name, so daughters have cognate gods. A frozen sacred register may come later.
+6. **Myth reads only covenant-breaking disasters** for now. Prophecy and holy wells are later increments.
+7. **No shared ancestral myth** for the founding peoples now. It is to be decided together with a common ancestor for the founding languages.
+8. **Extinct peoples' myths are kept,** marked lost when no living people carries them, with their sacred places kept as forgotten holy places.
+9. **Whose myth is true under high supernatural is deferred.** With supernatural none, nothing before year 0 is true.
+
+### After design 52
+
+The creator read design 52 and approved three fixes, tried as design 52b, a follow-up rather than a frozen trial. Design 52's record and failures stand as they were.
+
+1. **A beginning the refuge cannot support is a memory.** A daughter tells an inherited beginning whose requirement fails at its refuge, or whose feature the refuge lacks, as a memory of the homeland it was first told in. It is anchored there, at its old place, or at that homeland's first hearth if it had none. It is no longer told as a claim about the present land.
+2. **Blame only where it is arguable.** `punished_for` is told only where the record supports its premise: the duty lapsed before the disaster. The gods' part stays unsupported, so every such claim is unsupported, and a covenant broken while the duty was kept is not blamed on the duty.
+3. **The rarely drawn motifs get weights of their own.** *The world always was* weighs 2, as a third-ranked fact does, instead of 1. Journeys are drawn by salience, like every other motif, instead of evenly, so an arrival over the sea weighs as much as the sea's rank. Both rules were fixed before the rerun.
+
+Design 52c corrects two of these within what was approved. Fix 3 means small weights: beginnings and journeys are drawn evenly, and *always was* and *over the sea* each weigh 0.5 against 1 for every other motif. For fix 2, the duty to keep the holy place reads only a holy place in the people's own homeland, never one remembered from an earlier homeland. Design 52's expectation that every world has a `punished_for` claim no longer holds.
+
+## As built
+
+Library 5 (`worldwright/lore/myth.py`) implements the minimum first increment on the creator's answers. Where the proposal left room, or where the build departs from it, it does as follows. Design 52's and design 52b's results are in the [record](research/record.md#lore).
+
+- **Homeland facts.** A homeland is the land within 25 km of a people's first hearth: its founding site, or its refuge for a daughter. The facts are:
+  - *sea*: ocean within the homeland;
+  - *high*: land at least 800 m above the hearth;
+  - *cold*: an annual mean below 6 °C at the hearth, or alpine ground;
+  - *dry*: a moisture ratio below 0.5;
+  - *wet*: a moisture ratio above 2.0;
+  - *marsh*: at least 15% of the land;
+  - *forest* and *grass*: at least half the land;
+  - *lake*;
+  - *river*: a reach draining 128 km² or more.
+
+  Fishing needs water within 2 km of the hearth. Salience ranks the facts by how few of the five founding homelands share them, with ties broken in the order above, and motif weights are 8, 4 and 2 for the top three facts and 1 otherwise.
+- **Catalogue.** 35 motifs in original wording: 8 beginnings, 11 shapings, 6 people, 5 journeys (the flight among them), the sign, 3 gifts and the covenant. Each declares the facts it requires, the feature it anchors, its deity's sphere, and whether it is set before year 0 or at the founding.
+- **A founding people's myths.** The creation myth is a beginning, then the shaping episodes of the three most salient facts that have one, then further anchored shapings, ending with *the first hill*, until the myth holds three anchored episodes or none is left. The origin myth is the people episode, a journey, the sign at the first hearth, a gift and the covenant. The covenant's promise (no conqueror, no hunger or no sickness) and duty (keep the first hearth, take no lord, or keep the holy place) are drawn evenly and independently. Since design 52c, beginnings and journeys are drawn evenly among eligible motifs, with *the world always was* and *over the sea* weighing 0.5 against 1; people episodes keep salience weights. (Design 52b drew journeys by salience and weighed *always was* 2.)
+- **Journeys are simpler than proposed.** An arrival from beyond anchors one feature of the homeland: the shore for *over the sea*, the highest land for *over the mountains*, and the largest river for *down the river*. It follows no least-cost path from the region's edge, and it needs no edge within reach.
+- **Deities.** Each sphere in the myth gets one deity, in order of first appearance, up to five. A further sphere joins a deity that already holds a friend of it, or else joins the chief. The chief is the deity of the beginning, or else of the first episode that has one. No catalogue motif has a death or hunger sphere, so there are no preclusion rules yet.
+- **Deity names.** A name joins a word of the deity's sphere with a title, a quality or the person affix, in the people's language at year 0. It ages with the language to 1500, and the slot keeps the year-0 spelling and sounds. Names are keyed by people, sphere and generation, and are unique among the world's founding deities. They are not checked against library 4's figure names, because those include rulers of later centuries, and checking them would break the horizon of expectation 2.
+- **Holy places.** The kinds as built are:
+  - `creation_place`: the anchor of the creation myth's beginning, or of its first anchored shaping;
+  - `emergence_place`: the anchor of the people episode;
+  - `landing` and `resting_stone`: the anchor of an arrival;
+  - `sign_place`: the first hearth.
+
+  These replace the proposed `creation_peak` and `first_water`, and the feature goes in a value. Holy places are not named yet.
+- **Daughters.** Each anchored episode moves to the like feature within 25 km of the refuge (`re_anchor`). If the refuge has no like feature, a shaping episode is forgotten (`drop`) and any other episode keeps no place (`unmoor`). Since design 52b, a beginning the refuge cannot support, by its requirement or its feature, is remembered instead (`remember`). It keeps its place in the homeland it was first told in, or that homeland's first hearth, and its anchor names that people. A granddaughter keeps the same memory. The flight replaces the journey and the sign (`add_flight`). The deity of the refuge's most salient fact becomes chief (`promote`), and a deity left with no episode fades to a spirit (`demote`). The parent's chief is recast as the one who cast the people out (`invert`) when the raider was the parent's own people, which happened on none of the trial worlds. The covenant passes on unchanged and is now made by the new chief. Inherited deity names are the parent's year-0 sounds, evolved by the daughter's sound changes from its split onwards.
+- **Told.** A myth is `living` if its people lives in 1500, `carried` if only a descendant people does, and `lost` otherwise. Only living peoples tell myth claims.
+- **Claims.** Each claim and how it is judged:
+  - `covenant_kept` is judged from the myth's year to 1500:
+    - *no conqueror* fails at the first census that finds the hearth in another polity;
+    - *no hunger* fails at the first population loss within 25 km of the hearth that is mostly deprivation;
+    - *no sickness* fails at the first plague wave that takes lives at the hearth.
+  - `punished_for` is told when the covenant broke. Its premise is that the duty lapsed at a census before the year of the breaking: the hearth abandoned, the hearth in another polity, or no living place of the people within 10 km of the creation place. Since design 52c, only a creation place in the people's own homeland counts; a remembered one gives no duty that can lapse. In design 52 the claim was false if the premise was false, and unsupported otherwise. Since design 52b it is told only where the premise holds, and it is always unsupported.
+  - `here_from_the_first` is told by a people whose journey is *always here*, or whose people episode is an emergence anchored in its homeland. It is true for a founding people and false for a daughter.
+- **Checking.** `tests/check_lore.py` loads `layers.npz` beside the lore file and verifies its digest. It then:
+  - recomputes the homeland facts and every anchor;
+  - re-forms every deity name and inherited cognate from the languages;
+  - checks a remembered beginning against the homeland it names, which must be an ancestor's, and an unanchored beginning against its own homeland;
+  - checks holy places' positions and kept status;
+  - judges the three predicates again.
+
+  A claim the vocabulary marks as belief must be unsupported. Lore built without layers has no myths.
+- **Not built:** prophecy, borrowed or merged deities, dedications of library 4's holy places, named holy places, change within a people, paths of arrival, the atlas layer, and prose.
+
 ## Design 52, frozen
 
 Frozen with this proposal, before any myth exists, and subject to the creator's answers. If approved, library 5 implements the minimum first increment in `worldwright/lore/`, on generator 15 histories of seeds 9022 (arid), 9001 (tropical) and 41 (cold), told in 1500 with supernatural none. The baseline is library 4 at 9e1e01e, whose saved files are recorded above. A threshold that rests on a measurement says so.
@@ -216,3 +287,20 @@ Reported as failure readouts even if every expectation holds:
 - daughter myths of single-hamlet peoples, which are most of them.
 
 Then the creator reads, from each world, one founding people's myths with one daughter's, and one interpretation.
+
+## From myth to religion: next steps
+
+A plan approved by the creator after design 52. It is not part of design 52, whose expectations stay as frozen. Myth is what a people believes; religion is what it does with that belief. Steps 1 and 2 can never contradict the simulated world. Step 3 is where religion starts to shape it.
+
+1. **Myth (design 52).** The gods, sacred places and promises the rest builds on.
+2. **Religion as practice, in lore only.** This step adds:
+   - rites and festivals, for a founding or a victory;
+   - taboos, such as a feared plague that goes unnamed or a sacred grove that goes uncut;
+   - keepers of sacred places;
+   - worship centres at holy places that survive. These give the [project brief](project-brief.md)'s "declining religious center" site identity something to rest on.
+
+   All of it follows from myths and recorded events, as library 4 does, and it changes no outcome.
+3. **Religion that changes the history.** This needs a new generator and its own trial:
+   - pilgrimage as a livelihood, listed among the candidates in [more livelihoods](livelihoods.md#candidates) as a link point to this work;
+   - religious disputes that change who controls land or trade ([backlog](backlog.md#settlement-history), alliances and disputes);
+   - conversion and splits when a people moves or is conquered.

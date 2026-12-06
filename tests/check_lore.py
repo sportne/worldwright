@@ -220,6 +220,8 @@ def check_lore(record, lore):
                         return True
         return False
 
+    myth_failures, myth_wants = check_myths(record, lore, rows, major, alive, living_peoples)
+    failures += myth_failures
     for c in lore.data["claims"]:
         cid, a = c["id"], plain_values(lore, c)
         predicate, p = c["predicate"], a.get("place")
@@ -401,8 +403,17 @@ def check_lore(record, lore):
             want = "true" if came else "false"
             if famine_hit(p, a["famine"]):
                 failures.append(f"{cid} haven was itself struck")
+        elif predicate in MYTH_PREDICATES:
+            want = myth_wants.get(cid)
+            if want is None:
+                failures.append(f"{cid} does not match its people's myths")
         else:
             failures.append(f"{cid}: no rule judges {predicate}")
+        # A claim the vocabulary declares as belief is never judged; nothing judged from neither
+        # the history nor the layers is ever true.
+        judged = lore.vocabulary["claims"][predicate].get("judged")
+        if judged == "belief" and c["status"] != "unsupported":
+            failures.append(f"{cid} is belief but marked {c['status']}")
         if want is not None and c["status"] != want:
             failures.append(f"{cid} {predicate} marked {c['status']}, the history says {want}")
         if c["speaker"] is None:
@@ -417,6 +428,353 @@ def check_lore(record, lore):
         if item["kind"] == "ruins" and alive(lore.parse(item["roles"]["place"])[1]):
             failures.append(f"{item['id']} ruins at a living place")
     return failures + check_names(record, lore, rows, major) + check_rulers(record, lore)
+
+
+# Myths, from library 5 on (docs/mythology.md), checked apart from worldwright.lore.myth.
+MYTH_PREDICATES = ("covenant_kept", "punished_for", "here_from_the_first")
+HOMELAND_KM, NEAR_KM, KEPT_KM = 25, 2, 10
+FAMILIES = {"grass": 0, "forest": 1, "alpine": 2, "marsh": 3}
+HOLY_KINDS = ("creation_place", "emergence_place", "landing", "resting_stone", "sign_place")
+
+
+def load_layers(lore):
+    """The region's layers beside the lore file, if the header names them and they match."""
+    spec = lore.world.get("layers")
+    path = lore.path.parent / "layers.npz"
+    if spec is None or not path.exists():
+        return None
+    if hashlib.sha256(path.read_bytes()).hexdigest() != spec["sha256"]:
+        return None
+    with np.load(path, allow_pickle=False) as saved:
+        return dict(saved)
+
+
+class Ground:
+    """What the validator recomputes of a homeland from the layers."""
+
+    def __init__(self, layers, thresholds):
+        from worldwright.climate import BIOMES
+
+        self.t = thresholds
+        self.z, self.ocean = layers["elevation_m"], layers["ocean"]
+        self.lake = layers["lake_id"] >= 0
+        self.flow = layers["contributing_km2"]
+        self.river = (self.flow >= 128) & ~self.ocean & ~self.lake
+        self.temp, self.wet = layers["temperature_c"], layers["moisture_ratio"]
+        fam = np.full(256, -1)
+        fam[: len(BIOMES)] = [b[2] for b in BIOMES]
+        self.family = fam[layers["biome_id"]]
+        self.h, self.w = self.ocean.shape
+
+    def cells(self, cell, km):
+        y, x = divmod(cell, self.w)
+        ys, xs = np.mgrid[
+            max(0, y - km) : min(self.h, y + km + 1), max(0, x - km) : min(self.w, x + km + 1)
+        ]
+        keep = (ys - y) ** 2 + (xs - x) ** 2 <= km * km
+        return ys[keep], xs[keep]
+
+    def near(self, mask, cell):
+        y, x = divmod(cell, self.w)
+        n = NEAR_KM
+        return bool(mask[max(0, y - n) : y + n + 1, max(0, x - n) : x + n + 1].any())
+
+    def facts(self, hearth):
+        ys, xs = self.cells(hearth, HOMELAND_KM)
+        y, x = divmod(hearth, self.w)
+        land = ~self.ocean[ys, xs]
+        fam = self.family[ys, xs][land]
+        z = self.z[ys, xs][land]
+        t = self.t
+        return {
+            "sea": bool(self.ocean[ys, xs].any()),
+            "high": bool(z.max() - self.z[y, x] >= t["high_m"]),
+            "cold": bool(self.temp[y, x] < t["cold_c"]) or bool((fam == FAMILIES["alpine"]).any()),
+            "dry": bool(self.wet[y, x] < t["dry_moisture"]),
+            "wet": bool(self.wet[y, x] > t["wet_moisture"]),
+            "marsh": float((fam == FAMILIES["marsh"]).mean()) >= t["marsh_share"],
+            "forest": float((fam == FAMILIES["forest"]).mean()) >= t["cover_share"],
+            "grass": float((fam == FAMILIES["grass"]).mean()) >= t["cover_share"],
+            "lake": bool(self.lake[ys, xs].any()),
+            "river": bool(self.river[ys, xs].any()),
+        }
+
+    def anchor_ok(self, feature, cell, hearth, fields):
+        """Whether an anchor's feature holds at its cell for the homeland around hearth."""
+        y, x = divmod(cell, self.w)
+        hy, hx = divmod(hearth, self.w)
+        d = float(np.hypot(y - hy, x - hx))
+        land = not self.ocean[y, x] and not self.lake[y, x]
+        if feature == "hearth":
+            return cell == hearth
+        if feature == "field":
+            return cell in fields
+        if d > HOMELAND_KM:
+            return False
+        ys, xs = self.cells(hearth, HOMELAND_KM)
+        on_land = ~self.ocean[ys, xs]
+        if feature == "peak":
+            return land and self.z[y, x] >= self.z[ys, xs][on_land].max()
+        if feature == "shore":
+            return land and self.near(self.ocean, cell)
+        if feature == "lake":
+            return land and self.near(self.lake, cell)
+        if feature == "water":
+            return (
+                land
+                and d <= NEAR_KM
+                and (self.near(self.ocean, cell) or self.near(self.lake, cell))
+            )
+        if feature == "river":
+            rivers = self.river[ys, xs]
+            return bool(self.river[y, x]) and self.flow[y, x] >= self.flow[ys, xs][rivers].max()
+        if feature == "marsh":
+            return land and self.family[y, x] == FAMILIES["marsh"]
+        return False
+
+
+def check_myths(record, lore, rows, major, alive, living):
+    """Failures in the myths, and the status each myth claim should have."""
+    failures, wants = [], {}
+    myths = lore.myths
+    if not myths:
+        return failures, wants
+    from worldwright.lore.language import Language, evolve
+
+    vocab = lore.vocabulary["myths"]
+    motifs = vocab["motifs"]
+    peoples = record["peoples"]
+    sites = {s["id"]: s for s in record["sites"]}
+    width = record["geography"]["shape"][1]
+    told_in = lore.settings["told_in"]
+    figures = {f["id"]: f for f in lore.data["figures"]}
+    entities = {e["id"]: e for e in lore.data["entities"]}
+    slots = {s["id"]: s for s in lore.data["slots"]}
+    layers = load_layers(lore)
+    ground = None if layers is None else Ground(layers, vocab["thresholds"])
+    if ground is None:
+        failures.append("myths: the layers they read are missing or differ")
+    fields = {}
+    for e in record["events"]:
+        if e["year"] > 0:
+            break
+        if e["type"] == "settlement_founded":
+            fields[e["site"]] = set(e["details"].get("field_cells", []))
+
+    def ident(ref):
+        return None if ref is None else lore.parse(ref)[1]
+
+    def ancestors(k):
+        out = []
+        while "people_fled" in peoples[k]:
+            k = peoples[k]["people_fled"]
+            out.append(k)
+        return out
+
+    def descendants(k):
+        out = {k}
+        for p in peoples:
+            if "people_fled" in p and p["people_fled"] in out:
+                out.add(p["id"])
+        return out
+
+    def keeps(k, cell, year):
+        cy, cx = divmod(cell, width)
+        for p, by_year in rows.items():
+            r = by_year.get(year)
+            if r is None or r["abandoned"] or major(p, year) != k:
+                continue
+            py, px = divmod(sites[p]["cell"], width)
+            if np.hypot(py - cy, px - cx) <= KEPT_KM:
+                return True
+        return False
+
+    covenant = {}
+    holy = {}
+    for k, src in enumerate(peoples):
+        born, hearth = src.get("year", 0), src["founder"]
+        cell = sites[hearth]["cell"]
+        facts = ground.facts(cell) if ground else None
+        live = descendants(k) & living
+        want_told = "living" if k in living else ("carried" if live else "lost")
+        for kind in ("creation", "origin"):
+            m = myths.get(f"k{k}:{kind}")
+            where = f"myth k{k}:{kind}"
+            if m is None:
+                failures.append(f"{where} is missing")
+                continue
+            parent = None if "people_fled" not in src else f"myth:k{src['people_fled']}:{kind}"
+            if (m["people"], m["born"], m["parent"], m["hearth"], m["told"]) != (
+                f"people:{k}",
+                born,
+                parent,
+                f"place:{hearth}",
+                want_told,
+            ):
+                failures.append(f"{where} does not match its people")
+            if any(c["year"] != born for c in m["changes"]):
+                failures.append(f"{where} has a change not dated to its people's birth")
+            if parent is not None and not m["changes"] and kind == "origin":
+                failures.append(f"{where} has no transformation from its parent")
+            for i, e in enumerate(m["episodes"]):
+                spec = motifs[e["motif"]]
+                if e["part"] != spec["part"] or e["part"] not in vocab["parts"][kind]:
+                    failures.append(f"{where} episode {i} is not a {kind} episode")
+                if spec["time"] == "before" and e["status"] != "belief":
+                    failures.append(f"{where} episode {i} is before year 0 but not belief")
+                if (
+                    e["deity"] is not None
+                    and figures.get(ident(e["deity"]), {}).get("role") != "deity"
+                ):
+                    failures.append(f"{where} episode {i} names no deity")
+                need = spec["requires"]
+                if e["anchor"] is None and e["part"] == "beginning" and facts is not None:
+                    if need and not any(facts.get(f) for f in need):
+                        failures.append(f"{where} episode {i} {e['motif']} needs {need}")
+                if e["anchor"] is None or ground is None:
+                    continue
+                a = e["anchor"]
+                at = a["y"] * width + a["x"]
+                # A beginning a daughter remembers holds in the earlier homeland it names.
+                home_cell, home_facts, home_site = cell, facts, hearth
+                if "homeland" in a:
+                    r = ident(a["homeland"])
+                    if e["part"] != "beginning" or r not in ancestors(k):
+                        failures.append(f"{where} episode {i} remembers no ancestor's homeland")
+                        continue
+                    home_site = peoples[r]["founder"]
+                    home_cell = sites[home_site]["cell"]
+                    home_facts = ground.facts(home_cell)
+                if not ground.anchor_ok(a["feature"], at, home_cell, fields.get(home_site, set())):
+                    failures.append(f"{where} episode {i} anchor {a['feature']} does not hold")
+                have = dict(home_facts, fishing=a["feature"] == "water")
+                if need and not any(have.get(f) for f in need):
+                    failures.append(f"{where} episode {i} {e['motif']} needs {need}")
+                if (spec["anchor"] or "").endswith("?") and not home_facts["high"]:
+                    failures.append(f"{where} episode {i} binds a peak in a homeland not high")
+                if e["entity"] is not None:
+                    n = entities.get(ident(e["entity"]))
+                    if n is None or n["kind"] not in HOLY_KINDS:
+                        failures.append(f"{where} episode {i} hallows no holy place")
+                        continue
+                    v = n["values"]
+                    if (v["x"], v["y"], n["roles"]["people"]) != (a["x"], a["y"], f"people:{k}"):
+                        failures.append(f"{n['id']} is not where its episode is")
+                    if v["kept"] != keeps(k, at, told_in):
+                        failures.append(f"{n['id']} kept is wrong")
+                    if n["kind"] == "creation_place" and "homeland" not in a:
+                        holy[k] = at
+            if kind == "origin":
+                cov = [e for e in m["episodes"] if e["motif"] == "covenant"]
+                if len(cov) != 1:
+                    failures.append(f"{where} has no single covenant")
+                else:
+                    covenant[k] = (cov[0]["values"]["promise"], cov[0]["values"]["duty"])
+            for d in m["deities"]:
+                f = figures.get(ident(d["figure"]))
+                if f is None or f["role"] != "deity" or f["people"] != f"people:{k}":
+                    failures.append(f"{where} deity {d['figure']} is not its people's")
+
+    # Deity names: formed from sounds, aged with each people's language, cognate in daughters.
+    languages = {}
+
+    def language(k):
+        if k not in languages:
+            src = peoples[k]
+            parent = language(src["people_fled"]) if "people_fled" in src else None
+            languages[k] = Language(record["seed"], k, src.get("year", 0), parent)
+        return languages[k]
+
+    founding_names = []
+    for s in slots.values():
+        if s["kind"] != "deity_name":
+            continue
+        k = ident(s["roles"]["people"])
+        lang, v = language(k), s["values"]
+        sounds = tuple(v["formed_sounds"])
+        if v["formed_as"] != lang.sounds.spell(sounds):
+            failures.append(f"{s['id']} was not formed from its sounds")
+        if s["value"] != lang.sounds.spell(evolve(lang.chain(told_in), sounds)):
+            failures.append(f"{s['id']} has not aged with its people's language")
+        cognate = s["roles"].get("cognate_of")
+        if "people_fled" in peoples[k]:
+            parent = slots.get(cognate.removeprefix("slot:")) if cognate else None
+            if parent is None or parent["values"]["formed_sounds"] != v["formed_sounds"]:
+                failures.append(f"{s['id']} is not cognate with its parent's deity")
+        else:
+            founding_names.append(s["value"].lower())
+    if len(set(founding_names)) < len(founding_names):
+        failures.append("two founding deities share a name")
+
+    # The claims myths make, judged from the history.
+    losses = defaultdict(list)
+    for e in record["events"]:
+        if e["type"] == "population_loss":
+            losses[e["year"]].append(e)
+    plague_years = sorted(w["year"] for w in record.get("disease", {}).get("plague_waves", []))
+
+    def broken(k, promise, born, hearth):
+        """The year the promise broke, else None."""
+        if promise == "no_conqueror":
+            return next(
+                (
+                    y
+                    for y in sorted(rows[hearth])
+                    if y >= born and rows[hearth][y].get("polity", hearth) != hearth
+                ),
+                None,
+            )
+        hy, hx = divmod(sites[hearth]["cell"], width)
+        for y in sorted(losses):
+            if y < born:
+                continue
+            for e in losses[y]:
+                if promise == "no_hunger" and e["details"]["deprivation_losses"] > 0.5:
+                    ey, ex = divmod(sites[e["site"]]["cell"], width)
+                    if np.hypot(ey - hy, ex - hx) <= HOMELAND_KM:
+                        return y
+                if (
+                    promise == "no_sickness"
+                    and y in plague_years
+                    and e["site"] == hearth
+                    and e["details"]["disease_losses"] > 0
+                ):
+                    return y
+        return None
+
+    def lapsed(k, duty, born, year, hearth):
+        years = [y for y in sorted(rows[hearth]) if born <= y < year]
+        if duty == "keep_hearth":
+            return any(rows[hearth][y]["abandoned"] for y in years)
+        if duty == "take_no_lord":
+            return any(rows[hearth][y].get("polity", hearth) != hearth for y in years)
+        return k in holy and not keeps(k, holy[k], max(born, year - 10))
+
+    for c in lore.data["claims"]:
+        if c["predicate"] not in MYTH_PREDICATES:
+            continue
+        a = plain_values(lore, c)
+        k, hearth = a["people"], a["place"]
+        src = peoples[k]
+        born = src.get("year", 0)
+        if c["speaker"] != f"people:{k}" or hearth != src["founder"]:
+            continue
+        if c["predicate"] == "here_from_the_first":
+            wants[c["id"]] = "true" if "people_fled" not in src else "false"
+            continue
+        if covenant.get(k) != (a["promise"], a["duty"]):
+            continue
+        year = broken(k, a["promise"], born, hearth)
+        if c["predicate"] == "covenant_kept":
+            if a["since"] == born:
+                wants[c["id"]] = "true" if year is None else "false"
+        elif year is not None and a["year"] == year:
+            # Design 52b: told only where the record shows the duty lapsed.
+            if lapsed(k, a["duty"], born, year, hearth):
+                wants[c["id"]] = "unsupported"
+            else:
+                failures.append(f"{c['id']} blames a duty the record shows was kept")
+    return failures, wants
 
 
 def reign_epithets(record):
