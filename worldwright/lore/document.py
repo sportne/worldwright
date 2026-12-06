@@ -8,10 +8,12 @@ predicate, figure role and slot kind, so a reader needs no knowledge of the libr
 import gzip
 import hashlib
 import json
+from pathlib import Path
 
 import numpy as np
 
 from .modules import ALWAYS, LIBRARY, MODULES, PROVIDERS, SETTINGS, build
+from .names import MEANINGS
 from .sift import TOLD_IN
 
 SCHEMA = "worldwright-lore/1"
@@ -275,9 +277,28 @@ FIGURES = {
     }.items()
 }
 SLOTS = {
-    "name": kind("a figure's name", {"people": "people?"}),
+    "name": kind(
+        "a figure's name, in the language of its people as the lore is told; meaning gives "
+        "each word's meaning in order",
+        {"people": "people?"},
+        {"meaning": "[str]"},
+    ),
+    "place_name": kind(
+        "a place's name, formed in formed_in from the language its founding people spoke then, "
+        "and changed with that language until aged_until, when another people held it or it was "
+        "abandoned; meaning gives each word's meaning from words, or null for a root with none",
+        {"place": "place", "people": "people?"},
+        {"meaning": "[str?]", "formed_in": "int", "formed_as": "str", "aged_until": "int"},
+    ),
+    "people_name": kind(
+        "a people's name for itself, formed in formed_in when the people arose",
+        {"people": "people"},
+        {"formed_in": "int", "formed_as": "str"},
+    ),
     "famine_name": kind(
-        "a famine's name", {"situation": "situation"}, {"features": "[str]", "source": "str"}
+        "a famine's name: its epithet and the name of its worst-hit place",
+        {"situation": "situation", "place": "place"},
+        {"features": "[str]", "epithet": "str", "source": "str"},
     ),
 }
 FIELDS = {
@@ -289,6 +310,16 @@ FIELDS = {
         "told_in": "year the claim is told",
         "living_memory": "whether the event lies within living memory of told_in",
     },
+    "places": {"name": "the place's name slot"},
+    "peoples": {
+        "name": "the people's name slot",
+        "language": "the year its language was born, the people whose language it descends "
+        "from if any, its dated sound changes, its word order, compound order, affixes, tense and "
+        "case markers (an adposition comes after its noun where postpositions is true), its "
+        "quality scores, how it writes each of the words, and for a living people a dictionary "
+        "giving each word's origin: native, inherited, replaced, coined from parts or borrowed "
+        "from a people, with the year it took its form and the event that gave it",
+    },
 }
 VOCABULARY = {
     "fields": FIELDS,
@@ -298,6 +329,7 @@ VOCABULARY = {
     "customs": CUSTOMS,
     "claims": CLAIMS,
     "slots": SLOTS,
+    "words": MEANINGS,
     "modules": {m[0]: {"situation": m[1], "group": m[2]} for m in MODULES} | ALWAYS,
 }
 VALUE_TYPES = {"int": (int,), "float": (float, int), "str": (str,), "bool": (bool,)}
@@ -372,7 +404,7 @@ def people_of(rows, place):
 
 def document(history, header, lore_record):
     """The worldwright-lore/1 document for lore built from history. header gives the world's
-    generator, seed and climate kind."""
+    generator, seed and climate kind, and the layers file the names read, if any."""
     out = {
         "schema": SCHEMA,
         "world": {
@@ -386,6 +418,7 @@ def document(history, header, lore_record):
                 "schema": history["schema"],
                 "sha256": history_digest(history),
             },
+            **({"layers": header["layers"]} if "layers" in header else {}),
         },
         "library": LIBRARY,
         "settings": SETTINGS,
@@ -519,6 +552,11 @@ def document(history, header, lore_record):
         for row in snap["sites"]:
             rows.setdefault(row["id"], {})[snap["year"]] = row
     width = history["geography"]["shape"][1]
+    named = {
+        (slot["kind"], slot.get("place", slot["people"])): key
+        for key, slot in lore_record["slots"].items()
+        if slot["kind"] in ("place_name", "people_name")
+    }
     place_rows = []
     for p in sorted(places):
         last = rows[p].get(TOLD_IN)
@@ -532,6 +570,7 @@ def document(history, header, lore_record):
                 "parent": None if sites[p]["parent"] is None else f"place:{sites[p]['parent']}",
                 "living": last is not None and not last["abandoned"],
                 "people": people_of(rows, p),
+                "name": named[("place_name", p)],
             }
         )
     people_rows = []
@@ -540,6 +579,12 @@ def document(history, header, lore_record):
         row = {"id": k, "founder": f"place:{src['founder']}"}
         if "year" in src:
             row |= {"arose": src["year"], "fled_from": f"place:{src['fled_from']}"}
+        language = lore_record["languages"][k]
+        parent = language["parent"]
+        row |= {
+            "name": named[("people_name", k)],
+            "language": language | {"parent": None if parent is None else f"people:{parent}"},
+        }
         people_rows.append(row)
     out |= {
         "places": place_rows,
@@ -579,6 +624,12 @@ def save(path, doc):
         target.write(text.encode("utf-8"))
 
 
-def regional_lore(history, header):
-    """Build the lore of a saved history and return its document."""
-    return document(history, header, build(history))
+def regional_lore(history, header, layers=None):
+    """Build the lore of a saved history and return its document. layers is the path of the
+    region's saved layers, which place names read for the ground."""
+    if layers is None:
+        return document(history, header, build(history))
+    digest = hashlib.sha256(Path(layers).read_bytes()).hexdigest()
+    header = header | {"layers": {"file": Path(layers).name, "sha256": digest}}
+    with np.load(layers, allow_pickle=False) as saved:
+        return document(history, header, build(history, layers=dict(saved)))

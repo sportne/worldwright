@@ -84,11 +84,15 @@ class LoreFile:
         return self.records.get(ref)
 
     def name(self, ref):
-        """A display name: a figure's or famine's name slot, else the kind and id."""
+        """A display name: the name slot of a place, people, figure or famine, else the kind
+        and id."""
         if ref is None:
             return "unknown"
         kind, ident = self.parse(ref)
         item = self.records.get(ref)
+        digest = {"place": self.places, "people": self.peoples}.get(kind, {}).get(ident)
+        if digest and digest.get("name") in self.records:
+            return self.records[digest["name"]]["value"]
         if kind == "slot" and item:
             return item["value"]
         if kind == "figure" and item:
@@ -209,13 +213,58 @@ class LoreFile:
             f"[{item['status']}{', in living memory' if item['living_memory'] else ''}]"
         )
 
+    def meaning(self, pid):
+        """What a place's name means, such as ' "green hill"', and the form it took when it
+        was formed if it has changed since, such as ', named Tzomtzaim in 0'."""
+        values = self.records.get(self.places[pid].get("name") or "", {}).get("values", {})
+        words = values.get("meaning") or []
+        out = ' "' + " ".join(w or "..." for w in words) + '"' if any(words) else ""
+        name = self.name(f"place:{pid}")
+        if values.get("formed_as") not in (None, name):
+            out += f", named {values['formed_as']} in {values['formed_in']}"
+        return out
+
+    def language_text(self, k):
+        """A people's language: its origin, sound changes, grammar, quality and the words its
+        history gave it."""
+        p = self.peoples[k]
+        lang = p["language"]
+        parent = f" from the language of {self.name(lang['parent'])}" if lang["parent"] else ""
+        grammar = lang["grammar"]
+        lines = [
+            f"{self.name(f'people:{k}')} (people {k}), language born {lang['born']}{parent}, "
+            f"quality {lang['quality']['score']}",
+            "  changes: " + ", ".join(f"{c} ({y})" for y, c in lang["sound_changes"]),
+            f"  grammar: {grammar['order']}, "
+            + ("modifier before head" if grammar["modifier_first"] else "head before modifier")
+            + ", "
+            + ", ".join(
+                f"{a} " + {"prefix": f"{form}-", "suffix": f"-{form}"}.get(pos, form)
+                for a, (pos, form) in grammar["affixes"].items()
+            ),
+        ]
+        for meaning, entry in lang.get("dictionary", {}).items():
+            if entry["origin"] in ("coined", "borrowed"):
+                how = (
+                    "from " + "+".join(entry["parts"])
+                    if entry["origin"] == "coined"
+                    else "from " + self.name(entry["from"])
+                )
+                lines.append(
+                    f"  {meaning}: {entry['word']}, {entry['origin']} {how} in {entry['since']}"
+                )
+        return "\n".join(lines)
+
     def place_text(self, pid):
         p = self.places[pid]
         state = "living" if p["living"] else "abandoned"
+        people = "unknown" if p["people"] is None else self.name(f"people:{p['people']}")
         lines = [
-            f"Place {pid} ({p['x']} km E, {p['y']} km S), founded {p['founded']}"
+            f"{self.name(f'place:{pid}')}{self.meaning(pid)} (place {pid}, {p['x']} km E, "
+            f"{p['y']} km S), "
+            f"founded {p['founded']}"
             + (f" from {self.name(p['parent'])}" if p["parent"] else "")
-            + f", {state}, people {p['people']}"
+            + f", {state}, people {people}"
             + (f"; {', '.join(p['lore']['identities'])}" if p["lore"]["identities"] else "")
         ]
         for section in ("situations", "entities", "customs"):
@@ -256,11 +305,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("path", type=Path)
     parser.add_argument("--places", type=int, default=5)
+    parser.add_argument("--languages", action="store_true", help="describe each language")
     args = parser.parse_args()
     lore = LoreFile(args.path)
     print(json.dumps(lore.summary(), indent=1))
     for problem in lore.problems[:20]:
         print("problem:", problem)
+    for k in sorted(lore.peoples) if args.languages else []:
+        print()
+        print(lore.language_text(k))
     for pid in lore.richest(args.places):
         print()
         print(lore.place_text(pid))

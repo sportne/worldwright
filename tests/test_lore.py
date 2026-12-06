@@ -4,11 +4,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 from check_lore import check_lore
 
-from worldwright.lore import document, reader
+from worldwright.lore import document, language, names, reader
 from worldwright.lore.modules import build
 from worldwright.lore.reader import LoreFile
+from worldwright.lore.sift import TOLD_IN, World, seeded
 
 HEADER = {"generator": "test", "seed": 7, "climate": "temperate"}
 YEARS = [0, 10, 20, 1490, 1500]
@@ -148,7 +150,9 @@ class LoreFileTests(unittest.TestCase):
         self.assertEqual(
             [c for c in lore.data["claims"] if c["situation"] == "situation:" + lineage["id"]], []
         )
-        self.assertIn("founded 10 from place 0,", lore.place_text(1))
+        mother = lore.name("place:0")
+        self.assertNotEqual(mother, "place 0")
+        self.assertIn(f"founded 10 from {mother},", lore.place_text(1))
 
     def test_the_same_history_gives_the_same_bytes(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
@@ -184,6 +188,153 @@ class LoreFileTests(unittest.TestCase):
             node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
         }
         self.assertLessEqual(modules, {"argparse", "collections", "gzip", "json", "pathlib"})
+
+
+class NameTests(unittest.TestCase):
+    def test_redrawing_names_changes_only_names(self):
+        history = small_history()
+        before = copy.deepcopy(history)
+        first = document.document(history, HEADER, build(history))
+        second = document.document(history, HEADER, build(history, generation=1))
+        self.assertEqual(history, before)
+        changed = 0
+        for a, b in zip(first["slots"], second["slots"], strict=True):
+            changed += a["value"] != b["value"]
+            for slot in (a, b):
+                slot["value"] = slot["generation"] = None
+                for key in ("epithet", "meaning", "formed_as"):
+                    slot["values"].pop(key, None)
+        self.assertGreater(changed, len(first["slots"]) // 2)
+        self.assertEqual(first, second)
+
+    def test_every_place_and_people_is_named_and_place_names_are_unique(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        self.assertEqual(set(lore.places), {s["id"] for s in history["sites"]})
+        self.assertEqual(set(lore.peoples), {0, 1, 2})
+        place_names = [s for s in lore.data["slots"] if s["kind"] == "place_name"]
+        place_names[1]["value"] = place_names[0]["value"].upper()
+        self.assertIn("two place_names are the same", check_lore(history, lore))
+
+    def test_a_place_name_tells_only_what_is_true_of_the_place(self):
+        history = small_history()
+        shape = history["geography"]["shape"]
+        layers = {
+            key: np.zeros(shape, dtype=kind)
+            for key, kind in (
+                ("elevation_m", float),
+                ("ocean", bool),
+                ("contributing_km2", float),
+                ("biome_id", np.uint8),
+                ("temperature_c", float),
+                ("moisture_ratio", float),
+            )
+        }
+        layers["lake_id"] = np.full(shape, -1)
+        layers["temperature_c"][:] = 10.0
+        layers["ocean"][2, 0] = True  # 2 km south of places 0, 1 and 2
+        layers["elevation_m"][0, 50] = 1300.0  # place 50 stands on a peak
+        facts = names.place_facts(World(history), names.ground(layers))
+        self.assertEqual(facts[50][0][0], "mountain")
+        self.assertIn("high", facts[50][1])
+        self.assertIn("sea", facts[0][0])
+        self.assertNotIn("sea", facts[4][0])
+        self.assertIn("hold", facts[4][0])  # the refuge raiders drove its people to
+        self.assertIn("old", facts[0][1])
+        self.assertIn("copper", facts[1][1])  # the known deposit lies 4 km away
+        bare = names.place_facts(World(history), None)
+        self.assertEqual(bare[50], (["town"], ["old"]))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "layers.npz"
+            np.savez_compressed(path, **layers)
+            doc = document.regional_lore(history, HEADER, path)
+        words = doc["peoples"][0]["language"]["words"]
+        for slot in doc["slots"]:
+            if slot["kind"] == "place_name":
+                self.assertLessEqual(set(slot["values"]["meaning"]) - {None}, set(names.MEANINGS))
+        self.assertEqual(set(words), set(names.MEANINGS))
+        self.assertEqual(doc["world"]["layers"]["file"], "layers.npz")
+
+    def test_one_language_has_names_for_a_crowded_world(self):
+        history = small_history()
+        history["seed"] = 15
+        drawer = names.Names(World(history))
+        taken = set()
+        for k in range(1500):
+            name = drawer.draw(
+                0,
+                lambda lang, rng, long: names.place_name(lang, rng, 0, (["town"], []), long),
+                f"p{k}",
+                0,
+                (4, 11),
+                taken,
+            )
+            taken.add(name[0].lower())
+        self.assertEqual(len(taken), 1500)
+
+    def test_a_refuge_people_speaks_a_daughter_of_the_language_it_fled_from(self):
+        tongues = language.Tongues(World(small_history()))
+        parent, daughter = tongues.of(0), tongues.of(2)
+        self.assertIs(daughter.parent, parent)
+        self.assertEqual(daughter.born, 20)
+        self.assertTrue(all(year > 20 for year, _ in daughter.changes))
+        own = daughter.changes_between(20, TOLD_IN)
+        for r in language.ROOTS:
+            self.assertEqual(daughter.word(r, 20), parent.word(r, 20))
+            self.assertEqual(daughter.word(r), language.evolve(own, parent.word(r, 20)))
+        self.assertNotEqual(own, parent.changes_between(20, TOLD_IN))
+        self.assertIsNone(tongues.of(1).parent)
+
+    def test_the_older_the_split_the_fewer_words_are_shared(self):
+        shared = {200: 0, 1200: 0}
+        for seed in range(5):
+            parent = language.Language(seed, "a", 0)
+            for born in shared:
+                daughter = language.Language(seed, f"b{born}", born, parent)
+                shared[born] += sum(daughter.word(m) == parent.word(m) for m in language.CORE_WORDS)
+        self.assertLess(shared[200], shared[1200])
+
+    def test_the_three_parts_are_drawn_apart(self):
+        sounds = language.Sounds(seeded(1, "sounds"))
+        words = language.vocabulary(seeded(1, "vocabulary"), sounds)
+        for g in range(3):
+            language.Grammar(seeded(g, "grammar"), sounds)
+            self.assertEqual(language.vocabulary(seeded(1, "vocabulary"), sounds), words)
+        grammars = {language.Grammar(seeded(g, "grammar"), sounds).modifier_first for g in range(9)}
+        self.assertEqual(grammars, {True, False})
+
+    def test_a_name_ages_with_its_language_and_then_stays(self):
+        lang = language.Language(3, "a", 0)
+        mid = lang.changes[1][0]
+        for r in language.ROOTS[:10]:
+            formed = lang.word(r, 0)
+            self.assertEqual(
+                lang.word(r), language.evolve(lang.changes_between(0, TOLD_IN), formed)
+            )
+            fossil = language.evolve(lang.changes_between(0, mid), formed)
+            self.assertEqual(fossil, lang.word(r, mid))
+
+    def test_words_from_the_history_are_dated_and_sourced(self):
+        history = small_history()
+        lore = build(history)
+        dictionary = lore["languages"][0]["dictionary"]
+        self.assertEqual(dictionary["raid"]["since"], 20)
+        self.assertEqual(dictionary["raid"]["event"], "event:e1")
+        self.assertIn(dictionary["raid"]["origin"], ("coined", "borrowed"))
+        origins = [entry["origin"] for entry in dictionary.values()]
+        self.assertLessEqual(set(origins), {"native", "replaced", "coined", "borrowed"})
+        # About 2% of words replaced a century leaves most of 15 centuries' words native.
+        self.assertGreater(origins.count("native"), len(origins) // 2)
+
+    def test_quality_rewards_distinct_words(self):
+        lang = language.Language(3, "a", 0)
+        words = {m: lang.word(m, 0) for m in language.MEANINGS}
+        good = language.quality(words, lang.sounds)
+        bad = language.quality(dict.fromkeys(words, ("t", "a", "t", "a")), lang.sounds)
+        self.assertGreater(good["score"], 0.6)
+        self.assertLess(bad["score"], 0.3)
+        self.assertEqual(bad["distinct"], 0.0)
 
 
 if __name__ == "__main__":

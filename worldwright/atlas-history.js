@@ -8,7 +8,10 @@ const peoples = living.peoples;
 const peopleColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#5c6b73","#d17aa5","#7a5c3e"];
 // A, B, ... Z, then AA, AB, ...
 const peopleLetter = k => (k>=26?String.fromCharCode(64+Math.floor(k/26)):"")+String.fromCharCode(65+k%26);
-const peopleName = k => "People "+peopleLetter(k);
+// Names from the lore file, where the region has one; otherwise ids and letters.
+const names = {places:{}, peoples:{}, meanings:{}, formed:{}, ...data.names};
+const placeName = id => names.places[id] ?? "place "+id;
+const peopleName = k => names.peoples[k] ?? "People "+peopleLetter(k);
 const polityKinds = living.polity_kinds;
 const polityYears = living.polities;
 const polityColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#d17aa5","#7a5c3e","#1b998b","#f46036","#5c6b73"];
@@ -40,7 +43,7 @@ const has = (site, i, role) => ((site.roles[i] ?? 0) & bits[role]) !== 0;
 const present = (site, i) => site.households[i] !== null;
 const abandoned = (site, i) => present(site, i) && has(site, i, "abandoned");
 const occupied = (site, i) => present(site, i) && !abandoned(site, i);
-const siteName = (site, i) => occupied(site, i) ? capitalize(stageOf(site.households[i]).name)+" "+site.id : "Abandoned site "+site.id;
+const siteName = (site, i) => occupied(site, i) ? capitalize(stageOf(site.households[i]).name)+" "+(names.places[site.id] ?? site.id) : "Abandoned site "+(names.places[site.id] ?? site.id);
 let playing = null;
 
 function svgMark(parent,tag,attrs) {
@@ -65,7 +68,7 @@ function majorityPeople(site, i) {
 }
 
 function sharesText(shares) {
-  return shares.map((s,k)=>[s,k]).filter(([s])=>s>=5).sort((a,b)=>b[0]-a[0]).map(([s,k])=>peopleLetter(k)+" "+s+"%").join(" · ");
+  return shares.map((s,k)=>[s,k]).filter(([s])=>s>=5).sort((a,b)=>b[0]-a[0]).map(([s,k])=>(names.peoples[k] ?? peopleLetter(k))+" "+s+"%").join(" · ");
 }
 
 function roles(site, i) {
@@ -78,10 +81,10 @@ function roles(site, i) {
 
 function founding(site) {
   if(site.cause==="founding group")return "One of the founding groups in year 0.";
-  if(site.cause==="drift landing")return "Founded in "+site.founded+" by "+countLabel(Math.round(site.survivors),"household")+" from "+site.parent+" whose vessel went astray on a trade route and came ashore on this island.";
+  if(site.cause==="drift landing")return "Founded in "+site.founded+" by "+countLabel(Math.round(site.survivors),"household")+" from "+placeName(site.parent)+" whose vessel went astray on a trade route and came ashore on this island.";
   const hard=site.marginal?" on hard ground that other settlers passed over":"";
-  if(site.cause==="refuge")return "Founded in "+site.founded+" as a refuge by households from "+site.parent+", which raiders from "+site.raider+" had "+(site.outcome==="seized"?"seized":"driven out")+(site.marginal?", on hard ground that other settlers passed over":"")+".";
-  let text="Founded in "+site.founded+(site.island?" on an island":"")+" by households from "+site.parent+hard;
+  if(site.cause==="refuge")return "Founded in "+site.founded+" as a refuge by households from "+placeName(site.parent)+", which raiders from "+placeName(site.raider)+" had "+(site.outcome==="seized"?"seized":"driven out")+(site.marginal?", on hard ground that other settlers passed over":"")+".";
+  let text="Founded in "+site.founded+(site.island?" on an island":"")+" by households from "+placeName(site.parent)+hard;
   if(site.cause==="longer expedition")text+=" on a longer expedition of "+site.journey_cost.toFixed(1)+" travel units";
   text+=".";
   if(site.by_boat)text+=" The journey included a boat passage.";
@@ -93,9 +96,13 @@ function founding(site) {
 function siteInfo(site) {
   const i=yearIndex(), year=years[i];
   const kinds=occupied(site,i)?roles(site,i):[];
-  const info=[siteName(site,i)+(kinds.length?" · "+kinds.join(", "):""), founding(site)];
+  const formed=names.formed[site.id], note=[];
+  if(names.meanings[site.id])note.push("“"+names.meanings[site.id]+"”");
+  if(formed)note.push("named "+formed[0]+" in "+formed[1]);
+  const meaning=note.length?" ("+note.join(", ")+")":"";
+  const info=[siteName(site,i)+meaning+(kinds.length?" · "+kinds.join(", "):""), founding(site)];
   for(const [resettled,parent] of site.resettlements ?? []){
-    if(resettled<=year)info.push("Resettled in "+resettled+" by households from "+parent+".");
+    if(resettled<=year)info.push("Resettled in "+resettled+" by households from "+placeName(parent)+".");
   }
   if(occupied(site,i)){
     const h=site.households[i];
@@ -108,7 +115,7 @@ function siteInfo(site) {
     const polity=capital!=null?politiesAt(i).byCapital[capital]:null;
     if(polity){
       const role=site.polity_role[i];
-      const where=role===2?"Capital of a "+polity.kind:(role===1?"Provincial seat of the "+polity.kind:role===3?"Vassal seat of the "+polity.kind:"Part of the "+polity.kind)+" ruled from "+capital;
+      const where=role===2?"Capital of "+(polity.kind==="empire"?"an ":"a ")+polity.kind:(role===1?"Provincial seat of the "+polity.kind:role===3?"Vassal seat of the "+polity.kind:"Part of the "+polity.kind)+" ruled from "+placeName(capital);
       info.push(where+" · "+countLabel(polity.places,"place"));
     }
   }
@@ -141,12 +148,12 @@ function routeInfo(i) {
 function depositInfo(dep) {
   const year=years[yearIndex()];
   const info=[dep.mineral+" deposit · "+coords(dep.cell).join(", ")+" km"];
-  if(dep.found<=year)info.push("Found in year "+dep.found+" by prospectors from place "+dep.finder+".");
+  if(dep.found<=year)info.push("Found in year "+dep.found+" by prospectors from "+placeName(dep.finder)+".");
   if(dep.deep<=year)info.push("Deep workings opened in year "+dep.deep+" at half the original yield.");
   const last=dep.worked?.findLast(([worked])=>worked<=year);
   if(last){
     const [worked,place]=last;
-    info.push(worked===year?"Worked this decade from place "+place+".":"Last worked in year "+worked+" from place "+place+".");
+    info.push(worked===year?"Worked this decade from "+placeName(place)+".":"Last worked in year "+worked+" from "+placeName(place)+".");
   }
   return info.join("\n");
 }
@@ -244,7 +251,7 @@ function drawJourney(i) {
   travelPath(group,shape,travelStyles.trail);
   drawBoatLeg(group,route);
   svgMark(group,"path",{d:shape,fill:"none",stroke:"transparent","stroke-width":6,"pointer-events":"stroke","vector-effect":"non-scaling-stroke"});
-  svgMark(group,"title",{}).textContent="Places "+route.a+" ↔ "+route.b;
+  svgMark(group,"title",{}).textContent=placeName(route.a)+" ↔ "+placeName(route.b);
 }
 
 function roadsAt(year) {
@@ -314,7 +321,7 @@ function showHistory(){
   }
   const routes=optionGroup("Trade routes this decade");
   for(const r of active){
-    routes.append(new Option("Places "+living.routes[r].a+" ↔ "+living.routes[r].b,routeKey(r)));
+    routes.append(new Option(placeName(living.routes[r].a)+" ↔ "+placeName(living.routes[r].b),routeKey(r)));
     if(shown)drawJourney(r);
   }
   if($("roads").checked)drawRoads(road);
@@ -345,12 +352,12 @@ function colourLegend(){
     // Refuge peoples are listed only while some place identifies with them.
     const i=yearIndex(), held=new Set(sites.map(s=>majorityPeople(s,i)));
     for(const p of peoples){
-      const origin=p.year===undefined?"founding group at "+p.founder:"refuge people begun at "+p.founder+" in "+p.year;
+      const origin=p.year===undefined?"founding group at "+placeName(p.founder):"refuge people begun at "+placeName(p.founder)+" in "+p.year;
       if(p.year===undefined||held.has(p.id))legendEntry("roleLegend",peopleName(p.id)+" · "+origin,{"background-color":peopleColors[p.id%peopleColors.length]});
     }
   }else if($("placeColour").value==="polity"){
     const {list,colour}=politiesAt(yearIndex());
-    for(const [c,k,n] of list.slice(0,polityColors.length))legendEntry("roleLegend",capitalize(polityKinds[k])+" ruled from "+c+" · "+countLabel(n,"place"),{"background-color":colour[c]});
+    for(const [c,k,n] of list.slice(0,polityColors.length))legendEntry("roleLegend",capitalize(polityKinds[k])+" ruled from "+placeName(c)+" · "+countLabel(n,"place"),{"background-color":colour[c]});
     legendEntry("roleLegend","other polities and independent places",{"background-color":"#a8a79e"});
   }else{
     for(const [name,color] of Object.values(livelihoods))legendEntry("roleLegend",name,{"background-color":color});

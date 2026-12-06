@@ -132,11 +132,14 @@ def _generate(seed, dest, stage_seeds=None):
     record = regional_history(seed, geography, graph, stage_seeds)
     lap("history")
     save_history(dest / "history.json.gz", record)
-    # Lore is told from the saved history alone, so it can be rebuilt from the file.
+    # Lore is told from the saved history, and place names from the saved layers too, so it can
+    # be rebuilt from the files.
     header = {"generator": GENERATOR, "seed": seed, "climate": climate["kind"]}
     lore_file.save(
         dest / lore_file.FILE,
-        lore_file.regional_lore(load_history(dest / "history.json.gz"), header),
+        lore_file.regional_lore(
+            load_history(dest / "history.json.gz"), header, dest / "layers.npz"
+        ),
     )
     lap("lore")
     write_json(dest / "rivers.json", graph)
@@ -161,7 +164,7 @@ def _generate(seed, dest, stage_seeds=None):
             "river_threshold_km2": CHANNEL_AREA,
             "water_preset": "ordinary-atlas-1km-v1",
             "settlement_history": "Decadal settlement history, years 0-1500. history.json.gz holds censuses, trade routes, recorded events, funded departures and roads worn by traffic.",
-            "lore": "lore.json.gz holds lore told in 1500 from the history: site identities, shared histories, located remnants, customs, figures and claims with their speakers and truth, as schema worldwright-lore/1.",
+            "lore": "lore.json.gz holds lore told in 1500 from the history: site identities, shared histories, located remnants, customs, figures and claims with their speakers and truth, and names for every place and people from a naming language per people, as schema worldwright-lore/1.",
             "drainage": "Ordinary runoff on terrain D8 catchments with nested natural lake storage and spill. Filled drainage layers describe potential flow to the exterior.",
             "relief": settings,
             "runtime": {
