@@ -662,7 +662,7 @@ def check_myths(record, lore, rows, major, alive, living):
                         failures.append(f"{n['id']} is not where its episode is")
                     if v["kept"] != keeps(k, at, told_in):
                         failures.append(f"{n['id']} kept is wrong")
-                    if n["kind"] == "creation_place":
+                    if n["kind"] == "creation_place" and "homeland" not in a:
                         holy[k] = at
             if kind == "origin":
                 cov = [e for e in m["episodes"] if e["motif"] == "covenant"]

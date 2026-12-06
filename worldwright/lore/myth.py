@@ -402,19 +402,24 @@ def eligible(name, facts):
     return not m["requires"] or any(facts[f] for f in m["requires"])
 
 
-ALWAYS_WAS = 2.0  # design 52b: a myth with no creation is as likely as a third-ranked fact
+# Design 52c: beginnings and journeys are drawn evenly among eligible motifs, except these, which
+# take a fixed small weight, half an ordinary motif's.
+RARE = {"always_was": 0.5, "over_the_sea": 0.5}
 
 
 def weight(name, ranked):
     """A motif expressing one of the homeland's three most salient facts is likelier."""
-    if name == "always_was":
-        return ALWAYS_WAS
     ranks = [ranked.index(f) for f in MOTIFS[name]["requires"] if f in ranked]
     return {0: 8.0, 1: 4.0, 2: 2.0}.get(min(ranks), 1.0) if ranks else 1.0
 
 
 def pick(rng, names, ranked):
     w = np.array([weight(n, ranked) for n in names])
+    return names[int(rng.choice(len(names), p=w / w.sum()))]
+
+
+def pick_evenly(rng, names):
+    w = np.array([RARE.get(n, 1.0) for n in names])
     return names[int(rng.choice(len(names), p=w / w.sum()))]
 
 
@@ -561,10 +566,9 @@ class Myths:
             r = rng(part)
             return animal_options[int(r.integers(len(animal_options)))]
 
-        beginning = pick(
+        beginning = pick_evenly(
             rng("beginning"),
             [n for n in MOTIFS if MOTIFS[n]["part"] == "beginning" and eligible(n, facts)],
-            ranked,
         )
         creation = [self.episode(beginning, home)]
         # Shaping: the most salient facts that have a shaping motif, then anchored ones until the
@@ -603,7 +607,7 @@ class Myths:
             for n in MOTIFS
             if MOTIFS[n]["part"] == "journey" and n != "flight" and eligible(n, facts)
         ]
-        origin.append(self.episode(pick(rng("journey"), journeys, ranked), home))
+        origin.append(self.episode(pick_evenly(rng("journey"), journeys), home))
         origin.append(self.episode("sign", home, animal=animal("sign")))
         gifts = (
             (["gift_of_fish"] if eligible("gift_of_fish", facts) else [])
@@ -996,6 +1000,7 @@ def tell(lore, layers, generation_of=None):
                 )
         out = {}
         holy_cell = None
+        own_holy = None  # the creation place in the people's own homeland, if it has one
         for name in ("creation", "origin"):
             episodes = []
             for e in m[name]:
@@ -1022,6 +1027,8 @@ def tell(lore, layers, generation_of=None):
                     entity = nid
                     if kind == "creation_place":
                         holy_cell = cell
+                        if "homeland" not in e["anchor"]:
+                            own_holy = cell
                 episodes.append(
                     {
                         "part": e["part"],
@@ -1104,7 +1111,8 @@ def tell(lore, layers, generation_of=None):
         )
         # Design 52b: the people blames the breaking on its lapsed duty only where the record
         # shows the duty lapsed; the gods' part in it stays unsupported.
-        if not kept and duty_lapsed(w, k, hearth, m["born"], cov["duty"], year, holy_cell):
+        # Design 52c: a holy place remembered in an earlier homeland is not the people's to keep.
+        if not kept and duty_lapsed(w, k, hearth, m["born"], cov["duty"], year, own_holy):
             lore.claim(
                 {"people": k},
                 sid,

@@ -622,6 +622,13 @@ Hashes, history then lore: 9022 `fa05fca8568280ff`, `7147449406e19915`; 9001 `a6
 - whether journeys should keep salience weights or return to even draws with a fixed small weight for arrivals over the sea;
 - whether to regenerate names like Rain that spell an English word.
 
+**Mythology, design 52c (a correction of 52b within the approved fixes).** Design 52b's record above stands. Two corrections, with the rule fixed and committed before the rerun:
+
+1. *Fix 3, as approved, means small weights.* Beginnings and journeys are drawn evenly among eligible motifs, without salience. *The world always was* and *over the sea* each take a fixed weight of 0.5, against 1 for every other motif. *Over the sea* stays unavailable where a homeland has no sea. People episodes keep their salience weights.
+2. *Blame rests on the people's own history.* The duty to keep the holy place reads only a creation place in the people's own homeland. A beginning remembered in an earlier homeland (fix 1) gives no holy place to keep. A people with none cannot be blamed for neglecting one. What counts as a lapsed duty is not widened. Design 52's expectation 6 clause, "at least one `punished_for` claim on every world", no longer holds under fix 2, and design 52b showed it failing on 9022 and 41.
+
+Names are left as they are; regenerating English-word names is the creator's call.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:

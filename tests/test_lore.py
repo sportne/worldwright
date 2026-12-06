@@ -492,6 +492,14 @@ class MythTests(unittest.TestCase):
             failures = check_lore(history, lore)
         self.assertTrue(any("remembers no ancestor's homeland" in f for f in failures))
 
+    def test_rare_motifs_are_drawn_evenly_with_a_small_weight(self):
+        self.assertTrue(all(0 < w < 1 for w in myth.RARE.values()))
+        no_sea = dict.fromkeys(myth.FACTS, True) | {"sea": False}
+        self.assertFalse(myth.eligible("over_the_sea", no_sea))
+        names = ["always_was", "parted_parents"]
+        draws = [myth.pick_evenly(myth.seeded(1, "test", i), names) for i in range(3000)]
+        self.assertAlmostEqual(draws.count("always_was") / len(draws), 1 / 3, delta=0.03)
+
     def test_blame_is_told_only_where_the_duty_lapsed(self):
         history = small_history()
         with tempfile.TemporaryDirectory() as folder:
