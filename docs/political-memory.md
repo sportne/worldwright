@@ -1,6 +1,6 @@
 # Political and sacred memory · design proposal
 
-Annals and oral traditions most often keep rulers, conquests, rebellions that threw off a lord, and holy places. Worldwright's lore tells none of these yet, because the history does not record them in a usable form. This note surveys prior work, measures what one saved history already holds, and proposes a small addition to the history, the lore it would enable and a first trial. Nothing here is implemented or decided. It extends the model in the [modular lore notes](modular-lore.md) and awaits the creator's review.
+Annals and oral traditions most often keep rulers, conquests, rebellions that threw off a lord, and holy places. Worldwright's lore tells none of these yet, because the history does not record them in a usable form. This note surveys prior work, measures what one saved history already holds, and proposes a small addition to the history, the lore it would enable and a first trial. The creator approved the proposal with the recommended answers to its five questions (see [Decided by the creator](#decided-by-the-creator)), and design 50 implements it in generator 15 and lore library 4. It extends the model in the [modular lore notes](modular-lore.md).
 
 ## Prior work
 
@@ -75,25 +75,25 @@ Three examples from seed 9001, as a tradition might tell them, with what the rec
 
 > *The empire fell to a single city while its lords fought their own rebels.* This is the 1220 conquest above. The `fell_while_divided` claim of 149228, a vassal of the empire of 152303 in 1500, is true. The `land_was_ours` claim of 152800, now an empire of 62 places, is also true: 149228 was one of its places in the census of 370–410, eight centuries earlier.
 
-## What to test first
+## Design 50, frozen
 
-Proposed design 50, a frozen trial in `experiments/` that leaves `worldwright/` untouched: a history subclass records reigns, houses and battles on seeds 9022, 9001 and 41, told in 1500 with no supernatural. A prototype library adds the house, conquest and liberation situations, one module group each of three alternatives, the claims `unbroken_line`, `restored_line` and `never_conquered`, ruler figures with ranked epithets, and two holy places, royal barrows and the battle chapel. Claims do not age yet.
+Frozen on 2026-12-05, before any result was seen. The approval moved the trial from `experiments/` into `worldwright/`: generator `worldwright-regional/15` records reigns, houses and battles, and library 4 adds the situations, modules, claims, holy places and ruler names below, on seeds 9022 (arid), 9001 (tropical) and 41 (cold), told in 1500 with no supernatural. Claims do not age yet. Generator 14 at 4280e64 is the baseline. Expectation 1's lore half is adapted from library 2 to library 3, the library at the baseline.
 
-Expectations:
+1. **Outcomes are untouched.** On all three seeds, `history.json.gz` with the `rulers` section and the war events' `battles` detail removed is identical to generator 14's, `layers.npz` and `rivers.json` are byte-identical, and library 3 lore built from the new history differs from generator 14's lore only in the generator name and the history digest.
+2. **The record is consistent.** Every succession crisis ends a reign at its polity in its year. Every reign that ended `died` ends at a polity and year where the `polity` stream's death draw falls below the death chance. No two reigns overlap at one polity, and every living polity of two or more places in the 1500 census has exactly one open reign.
+3. **The record is cheap.** The `rulers` section is under 100 KB compressed and under 1% of the history file, and generation is less than 2% slower, by the median of interleaved runs.
+4. **The sizes match 9001's.** Each world has 4,500–7,000 reigns, 10–40 houses reigning in 1500 with five or more reigns, and 50–150 each of conquests of ten or more places and liberations leaving five or more, so each cap of 12 binds.
+5. **Every predicate is both true and false on every world:** `unbroken_line`, `restored_line` and `never_conquered`. `never_conquered` is false for most living polities of two or more places.
+6. **Names are swappable.** Renaming every ruler of one house changes only the `slots` section, and the validator finds no truth mark at odds with the record.
 
-1. Outcomes are untouched. Each history, minus `rulers` and the war `battles` detail, is byte-identical to generator 14's, and the library 2 lore built from it differs only in the history digest.
-2. The record is consistent. Every succession crisis ends a reign at its polity in its decade. Every `died` ends where the polity drew a death. No two reigns overlap at one polity, and every living polity of two or more places has one open reign in 1500.
-3. The record is cheap: under 100 KB compressed, under 1% of the history file, and generation less than 2% slower.
-4. Sized from 9001, each world has 4,500–7,000 reigns, 10–40 houses reigning in 1500 with five or more reigns, and 50–150 conquests and liberations of the sizes above, so each cap of 12 binds.
-5. Every predicate is both true and false on every world. `never_conquered` is mostly false, as on 9001, where it holds for 10 of 93.
-6. Renaming every ruler of one house changes only the `slots` section, and the validator finds no truth mark at odds with the record.
+Reported as failure readouts even if every expectation holds: reigns over 80 years, from capitals without subordinates; king lists made mostly of ten-year reigns; the share of conquests won by a lone city; liberations in the same decade as the conquest; the share of living polities too young for a king list; and restored lines with no earlier reign. The other three claims, `land_was_ours`, `fell_while_divided` and `ruled_since`, are reported but not expected. Then the creator reads one house, one conquest and one liberation from each world.
 
-Report these as failure readouts even if every expectation holds: reigns over 80 years, from capitals without subordinates; king lists made mostly of ten-year reigns; the share of conquests won by a lone city; liberations in the same decade as the conquest; the share of living polities too young for a king list; and restored lines with no earlier reign. Then the creator reads one house, one conquest and one liberation from each world.
+## Decided by the creator
 
-## Open questions for the creator
+The creator approved the five questions with the recommended answers:
 
-1. **Record rulers in the history, or derive them in lore?** Lore could replay the draw, but only through the history's code and census. *Recommended:* the history, in a separate `rulers` section of a generator 15 whose outcomes match 14 byte for byte.
-2. **Reigns, or persons?** *Recommended:* reigns by decade for now; a `ruler` stream for ages, kin and causes of death only if lore needs them.
-3. **May rulers ever change outcomes?** *Recommended:* not now; any such change would be a history trial of its own.
-4. **Holy places as lore entities whose power is belief, or as institutions in the history?** *Recommended:* lore entities; a temple that draws traffic would be a later history trial.
-5. **Names for realms and houses?** *Recommended:* slots keyed to the capital and the house, filled by the naming languages.
+1. **Rulers are recorded in the history,** in a separate `rulers` section of generator `worldwright-regional/15`. Every outcome stays identical to generator 14: houses follow the rules above, battle locations go on war events, and no random draw is added.
+2. **Reigns, not persons.** Reigns are kept by decade. A later `ruler` stream may add ages, kin and causes of death if lore needs them; it is not built now.
+3. **Rulers change no outcome** for now. Any such change would be a history trial of its own.
+4. **Holy places are lore entities** whose power is belief only, since the supernatural setting is none.
+5. **Realm and house names come from the naming languages,** provider `tongues-v2` in `worldwright/lore/names.py` and `language.py`.
