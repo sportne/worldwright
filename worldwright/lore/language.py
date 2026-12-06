@@ -402,7 +402,8 @@ def endings(forms, start=False):
 def reads_back(word, spelling, inventory):
     """Whether a reader who knows the spelling, taking the longest letter group that spells a
     sound, reads the written word as the word."""
-    written = {spelling.get(s, s): s for s in inventory}
+    # Sorted, so where two sounds share a spelling the same one wins in every process.
+    written = {spelling.get(s, s): s for s in sorted(inventory)}
     text, out, k = "".join(spelling.get(s, s) for s in word), [], 0
     while k < len(text):
         for size in (3, 2, 1):
