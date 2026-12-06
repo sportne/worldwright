@@ -215,6 +215,20 @@ The creator read design 52 and approved three fixes, tried as design 52b, a foll
 
 Design 52c corrects two of these within what was approved. Fix 3 means small weights: beginnings and journeys are drawn evenly, and *always was* and *over the sea* each weigh 0.5 against 1 for every other motif. For fix 2, the duty to keep the holy place reads only a holy place in the people's own homeland, never one remembered from an earlier homeland. Design 52's expectation that every world has a `punished_for` claim no longer holds.
 
+### After design 52c
+
+The creator answered the three questions design 52b and 52c left:
+
+1. **Widen what counts as a lapsed duty.** Blame must still rest on the people's own history and be arguable, not invented. Design 52d does this.
+2. ***Parted parents* leading 6 of the 15 founding myths is fine.** Even beginning draws stay.
+3. **Names follow the fantasy "Common" convention,** in which the shared tongue is simply English. A separate proposal will cover it, so library 5's deity names are not changed here.
+
+Design 52d widens a lapse to anything in the people's own record that the duty speaks to, before the disaster, checked in this order. The first that holds is recorded with the claim as its `lapse`:
+
+- **Keep the first hearth:** the hearth was abandoned (`abandoned`, as before), or its households fell below half their peak since the myth's year (`dwindled`), or a place of the people was abandoned (`place_abandoned`).
+- **Take no lord:** the hearth was in another polity (`hearth_ruled`, as before), or a place of the people within its 25 km homeland, or then anywhere, was in a polity whose capital was not of the people (`homeland_ruled`, `place_ruled`).
+- **Keep the holy place:** no living place of the people lay within 10 km of its own creation place at any census since the myth's year (`holy_unkept`), not only the last one. A holy place remembered in an earlier homeland still gives nothing to keep.
+
 ## As built
 
 Library 5 (`worldwright/lore/myth.py`) implements the minimum first increment on the creator's answers. Where the proposal left room, or where the build departs from it, it does as follows. Design 52's and design 52b's results are in the [record](research/record.md#lore).

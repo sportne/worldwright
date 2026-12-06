@@ -656,6 +656,34 @@ Hashes, history then lore: 9022 `fa05fca8568280ff`, `d32046c8b167a225`; 9001 `a6
 
 *Learned:* small fixed weights keep rare myths rare, and on these three worlds rare means absent. Even draws let the unconditioned *parted parents* lead more myths than any motif of the land. Blame told only from a people's own record is rare but sound. *For the creator, as already put:* whether to widen what counts as a lapsed duty, and whether to regenerate English-word names. New: whether even beginning draws, which reach design 52's limit for one motif, should stay.
 
+**Mythology, design 52d (widened lapses; rule and expected numbers fixed before the run).** The creator answered the questions after design 52c ([after design 52c](../mythology.md#after-design-52c)):
+
+- widen what counts as a lapsed duty, still from the people's own history and arguable;
+- *parted parents* leading 6 of 15 founding myths is fine;
+- names will follow a "Common" convention in a separate proposal.
+
+Design 52c's record above stands.
+
+*The first rule widened nothing.* It was fixed before any code, and checked by an independent dry run (`experiments/mythology/predict52d.py`) on the saved histories, which 52d does not change. It read only the hearth and its homeland:
+
+- *keep the hearth:* the hearth abandoned, or its households below half their peak;
+- *take no lord:* the hearth, or a place of the people within 25 km, under a capital not of the people;
+- *keep the holy place:* the people's own creation place unkept at any census.
+
+It predicted the same single blame as 52c. Per covenant, the hearths grew at almost every census until the disaster, no homeland place came under a foreign capital, and most covenants broke early: 9 of 15 in the plagues of 710 and 790 or before 650.
+
+*The second rule, fixed after that dry run and before any code,* adds a place of the people anywhere: abandoned, for the hearth duty (`place_abandoned`), or under a capital not of the people, for the lord duty (`place_ruled`). Its rules are in [after design 52c](../mythology.md#after-design-52c). Because it was chosen after seeing the first rule fail on these worlds, these three seeds do not test it independently.
+
+*Expected before the run,* from the dry run:
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Broken covenants | 2 | 8 | 5 |
+| `punished_for` told, all unsupported | 2 | 3 | 4 |
+| By lapse | `place_abandoned` 2 | `hearth_ruled` 1, `place_ruled` 2 | `place_ruled` 3, `place_abandoned` 1 |
+
+Every told claim rests on a dated census of the people's own places, and none on a remembered holy place. Everything else should equal design 52c's output, apart from the added claims, their slots and ids, and the vocabulary.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:
