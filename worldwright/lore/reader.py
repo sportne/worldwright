@@ -63,6 +63,9 @@ class LoreFile:
                 self.records[ref] = item
         self.places = {p["id"]: dict(p, lore=defaultdict(list)) for p in self.data["places"]}
         self.peoples = {p["id"]: p for p in self.data["peoples"]}
+        # Rulers and houses the lore names, from library 4 on.
+        self.rulers = {r["id"]: r for r in self.data.get("rulers", [])}
+        self.houses = {h["id"]: h for h in self.data.get("houses", [])}
         self._check_and_index()
 
     # References
@@ -75,22 +78,30 @@ class LoreFile:
         return kind, int(ident) if self.references[kind]["id"] == "int" else ident
 
     def get(self, ref):
-        """The record a lore reference points to, the digest for a place or people, else None."""
+        """The record a lore reference points to, the digest for a place, people, ruler or house,
+        else None."""
         kind, ident = self.parse(ref)
-        if kind == "place":
-            return self.places.get(ident)
-        if kind == "people":
-            return self.peoples.get(ident)
+        digests = self.digests(kind)
+        if digests is not None:
+            return digests.get(ident)
         return self.records.get(ref)
 
+    def digests(self, kind):
+        return {
+            "place": self.places,
+            "people": self.peoples,
+            "ruler": self.rulers,
+            "house": self.houses,
+        }.get(kind)
+
     def name(self, ref):
-        """A display name: the name slot of a place, people, figure or famine, else the kind
-        and id."""
+        """A display name: the name slot of a place, people, ruler, house, figure or famine, else
+        the kind and id."""
         if ref is None:
             return "unknown"
         kind, ident = self.parse(ref)
         item = self.records.get(ref)
-        digest = {"place": self.places, "people": self.peoples}.get(kind, {}).get(ident)
+        digest = (self.digests(kind) or {}).get(ident)
         if digest and digest.get("name") in self.records:
             return self.records[digest["name"]]["value"]
         if kind == "slot" and item:
@@ -160,7 +171,7 @@ class LoreFile:
                     self.problems.append(f"{item['id']}: unknown module {item['module']}")
                 for _, role, ref in self.refs_of(section, item):
                     kind_, ident = self.parse(ref)
-                    if self.references[kind_]["in"] == "lore" and ref not in self.records:
+                    if self.references[kind_]["in"] == "lore" and self.get(ref) is None:
                         self.problems.append(f"{item['id']}: {role} {ref} unresolved")
                     if kind_ == "place":
                         place = self.places.get(ident)
@@ -267,6 +278,8 @@ class LoreFile:
             + f", {state}, people {people}"
             + (f"; {', '.join(p['lore']['identities'])}" if p["lore"]["identities"] else "")
         ]
+        if p.get("realm") in self.records:
+            lines.append(f"  capital of the realm of {self.records[p['realm']]['value']}")
         for section in ("situations", "entities", "customs"):
             for rid in p["lore"].get(section, []):
                 item = self.records[f"{LORE_KIND[section]}:{rid}"]
@@ -296,7 +309,12 @@ class LoreFile:
             "library": self.library,
             "settings": self.settings,
             "counts": {s: len(self.data[s]) for s in SECTIONS}
-            | {"places": len(self.places), "peoples": len(self.peoples)},
+            | {
+                "places": len(self.places),
+                "peoples": len(self.peoples),
+                "rulers": len(self.rulers),
+                "houses": len(self.houses),
+            },
             "problems": len(self.problems),
         }
 

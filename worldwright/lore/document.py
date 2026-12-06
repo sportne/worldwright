@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..history.rulers import recorded
 from .modules import ALWAYS, LIBRARY, MODULES, PROVIDERS, SETTINGS, build
 from .names import MEANINGS
 from .sift import TOLD_IN
@@ -25,6 +26,8 @@ REFERENCES = {
     "people": {"in": "history", "table": "peoples", "key": "id", "id": "int"},
     "shock": {"in": "history", "table": "geography.shocks", "key": "id", "id": "str"},
     "deposit": {"in": "history", "table": "geography.deposits", "key": "cell", "id": "int"},
+    "ruler": {"in": "lore", "table": "rulers", "key": "id", "id": "str"},
+    "house": {"in": "lore", "table": "houses", "key": "id", "id": "str"},
     "situation": {"in": "lore", "table": "situations", "key": "id", "id": "str"},
     "figure": {"in": "lore", "table": "figures", "key": "id", "id": "str"},
     "entity": {"in": "lore", "table": "entities", "key": "id", "id": "str"},
@@ -38,10 +41,12 @@ REFERENCES = {
 # in links. Glosses are authored text with {role} and {value} placeholders.
 
 
-def kind(gloss, roles=None, values=None, links=None):
+def kind(gloss, roles=None, values=None, links=None, holy=False):
     out = {"gloss": gloss, "roles": roles or {}, "values": values or {}}
     if links is not None:
         out["links"] = links
+    if holy:
+        out["holy"] = True
     return out
 
 
@@ -137,6 +142,64 @@ SITUATIONS = {
         },
         EV | {"haven_events": "[event]", "name": "slot"},
     ),
+    "royal_house": kind(
+        "{house} has reigned at {seat} since {year}, {reigns} reigns",
+        {
+            "house": "house",
+            "seat": "place",
+            "people": "people?",
+            "rulers": "[ruler]",
+            "founder": "ruler",
+            "reigning": "ruler",
+        },
+        {"year": "int", "reigns": "int", "contested": "int", "restored": "bool"},
+        EV,
+    ),
+    "conquest": kind(
+        "{conqueror} took the realm of {conquered}, {places} places, in {year}, the last battle "
+        "at {battle}",
+        {
+            "conqueror": "place",
+            "conquered": "place",
+            "battle": "place",
+            "conqueror_people": "people?",
+            "conquered_people": "people?",
+            "conqueror_ruler": "ruler?",
+            "conquered_ruler": "ruler?",
+        },
+        {"year": "int", "places": "int", "lone": "bool", "kept": "bool"},
+        EV,
+    ),
+    "liberation": kind(
+        "{rebel} threw off {overlord}, which had taken it in {taken_in}, in {year}",
+        {
+            "rebel": "place",
+            "overlord": "place",
+            "rebel_people": "people?",
+            "overlord_people": "people?",
+            "liberator": "ruler?",
+        },
+        {"year": "int", "places": "int", "taken_in": "int", "restored": "bool"},
+        EV,
+    ),
+    "fallen_seat": kind(
+        "{place} headed a realm of {peak} places in {year} and heads none now",
+        {"place": "place", "people": "people?", "last": "ruler"},
+        {"year": "int", "peak": "int", "ended": "str?"},
+        EV,
+    ),
+    "broken_realm": kind(
+        "{breakaways} broke away from {realm} when {dead} died in {year}",
+        {
+            "realm": "place",
+            "breakaways": "[place]",
+            "people": "people?",
+            "dead": "ruler",
+            "heir": "ruler?",
+        },
+        {"year": "int", "places": "int"},
+        EV,
+    ),
 }
 AT = {"place": "place"}
 ENTITIES = {
@@ -164,6 +227,40 @@ ENTITIES = {
     "ruins": kind("ruins at {place}", AT | {"about": "[event]"}),
     "famine_graves": kind("famine graves at {place}", AT | {"about": "[event]"}),
     "memorial_stone": kind("a famine memorial at {place} for {years}", AT, {"years": "[int]"}),
+    "royal_barrows": kind(
+        "the barrows of {house} at {place}, a holy place", AT | {"house": "house"}, holy=True
+    ),
+    "inauguration_stone": kind(
+        "the inauguration stone of {house} at {place}, a holy place",
+        AT | {"house": "house"},
+        holy=True,
+    ),
+    "founders_tomb": kind(
+        "the tomb of {ruler}, founder of {house}, at {place}, a holy place",
+        AT | {"house": "house", "ruler": "ruler"},
+        holy=True,
+    ),
+    "victory_chapel": kind(
+        "a chapel of {victor} at {place}, where it won its war, a holy place",
+        AT | {"victor": "place", "about": "[event]"},
+        holy=True,
+    ),
+    "fallen_cairn": kind(
+        "a cairn for the fallen at {place}, a holy place", AT | {"about": "[event]"}, holy=True
+    ),
+    "tribute_stone": kind(
+        "a tribute stone at {place}, where {overlord} took its due",
+        AT | {"overlord": "place", "about": "[event]"},
+    ),
+    "broken_yoke": kind(
+        "a broken yoke kept at {place} from the rule of {overlord}",
+        AT | {"overlord": "place", "about": "[event]"},
+    ),
+    "empty_hall": kind("an empty royal hall at {place}", AT),
+    "partition_stone": kind(
+        "a partition stone at {place} for {breakaways}",
+        AT | {"breakaways": "[place]", "about": "[event]"},
+    ),
 }
 CUSTOMS = {
     "flight_day": kind(
@@ -197,6 +294,29 @@ CUSTOMS = {
     "bread_dole": kind(
         "{place} keeps a bread dole begun by {figure}",
         AT | {"about": "[event]", "figure": "figure"},
+    ),
+    "king_list": kind(
+        "{place} keeps a king list of {house}: {rulers}, and {forgotten} forgotten",
+        AT | {"house": "house", "rulers": "[ruler]"},
+        {"forgotten": "int"},
+    ),
+    "liberation_day": kind(
+        "{place} keeps a day for its freedom won in {year} under {ruler}",
+        AT | {"ruler": "ruler?", "about": "[event]"},
+        {"year": "int"},
+    ),
+    "oath_of_the_free": kind(
+        "{place} swears never again to serve {overlord}",
+        AT | {"overlord": "place", "about": "[event]"},
+    ),
+    "kept_crown": kind("{place} keeps the crown of {ruler}", AT | {"ruler": "ruler"}),
+    "cadet_oath": kind(
+        "{places} keep an oath of kinship with {realm}",
+        {"places": "[place]", "realm": "place", "about": "[event]"},
+    ),
+    "sundering_lament": kind(
+        "{place} sings a lament for {ruler} and the realm that broke",
+        AT | {"ruler": "ruler", "about": "[event]"},
     ),
 }
 RAID = {"raid": "event", "raider": "place", "target": "place"}
@@ -262,6 +382,32 @@ CLAIMS = {
         {"place": "place", "famine": "situation"},
         {"decades": "[int]"},
     ),
+    "unbroken_line": kind(
+        "the rulers of {place} have been of one unbroken line, {house}, since {since}",
+        {"place": "place", "house": "house"},
+        {"since": "int"},
+    ),
+    "ruled_since": kind(
+        "{place} has had rulers of its own since its founding in {year}",
+        {"place": "place"},
+        {"year": "int"},
+    ),
+    "never_conquered": kind("{place} was never conquered", {"place": "place"}),
+    "land_was_ours": kind(
+        "{conquered} was the land of {place} before {place} took it in {year}",
+        {"place": "place", "conquered": "place"},
+        {"year": "int"},
+    ),
+    "fell_while_divided": kind(
+        "{place} fell to {conqueror} in {year} because it was divided",
+        {"place": "place", "conqueror": "place"},
+        {"year": "int"},
+    ),
+    "restored_line": kind(
+        "the old line of {place} was restored when it threw off {overlord} in {year}",
+        {"place": "place", "overlord": "place"},
+        {"year": "int"},
+    ),
 }
 FIGURES = {
     role: kind(gloss)
@@ -300,6 +446,25 @@ SLOTS = {
         {"situation": "situation", "place": "place"},
         {"features": "[str]", "epithet": "str", "source": "str"},
     ),
+    "ruler_name": kind(
+        "a ruler's name, in the language of its capital's people as it stood when the reign "
+        "began, then its epithet: the rarest on its world of the features its reign earned, "
+        "listed rarest first; meaning gives each word's meaning in order",
+        {"ruler": "ruler", "people": "people?"},
+        {"meaning": "[str]", "epithet": "str?", "features": "[str]"},
+    ),
+    "house_name": kind(
+        "a house's name, formed in formed_in from its seat's language then and changed with it "
+        "since; meaning gives each part's meaning",
+        {"house": "house", "people": "people?"},
+        {"meaning": "[str]", "formed_in": "int", "formed_as": "str"},
+    ),
+    "realm_name": kind(
+        "a realm's name, by its capital, in the language of the capital's people as the lore is "
+        "told; meaning gives each part's meaning, or null for a root with none",
+        {"capital": "place", "people": "people?"},
+        {"meaning": "[str?]"},
+    ),
 }
 FIELDS = {
     "claims": {
@@ -310,7 +475,14 @@ FIELDS = {
         "told_in": "year the claim is told",
         "living_memory": "whether the event lies within living memory of told_in",
     },
-    "places": {"name": "the place's name slot"},
+    "places": {"name": "the place's name slot", "realm": "the name slot of the realm it headed"},
+    "rulers": {
+        "name": "the ruler's name slot",
+        "began": "founded, heir, contested, breakaway, rebellion or restored",
+        "ended": "died, conquered, submitted, fell, diminished (its capital headed no other place) "
+        "or null while reigning in told_in",
+    },
+    "houses": {"name": "the house's name slot", "founded": "the year its first reign began"},
     "peoples": {
         "name": "the people's name slot",
         "language": "the year its language was born, the people whose language it descends "
@@ -546,6 +718,8 @@ def document(history, header, lore_record):
                 elif k == "people":
                     peoples.add(int(ident))
     places |= {int(i["place"].split(":")[1]) for i in identities}
+    places |= {r["polity"] for r in lore_record.get("rulers", [])}
+    places |= {h["seat"] for h in lore_record.get("houses", [])}
     sites = {s["id"]: s for s in history["sites"]}
     rows = {}
     for snap in history["snapshots"]:
@@ -557,6 +731,7 @@ def document(history, header, lore_record):
         for key, slot in lore_record["slots"].items()
         if slot["kind"] in ("place_name", "people_name")
     }
+    realms = set(lore_record.get("realms", []))
     place_rows = []
     for p in sorted(places):
         last = rows[p].get(TOLD_IN)
@@ -572,6 +747,7 @@ def document(history, header, lore_record):
                 "people": people_of(rows, p),
                 "name": named[("place_name", p)],
             }
+            | ({"realm": f"slot:realm{p}:name"} if p in realms else {})
         )
     people_rows = []
     for k in sorted(peoples):
@@ -586,9 +762,35 @@ def document(history, header, lore_record):
             "language": language | {"parent": None if parent is None else f"people:{parent}"},
         }
         people_rows.append(row)
+    ruler_rows = [
+        {
+            "id": r["id"],
+            "polity": f"place:{r['polity']}",
+            "house": f"house:{r['house']}",
+            "start": r["start"],
+            "end": r["end"],
+            "began": r["began"],
+            "ended": r["ended"],
+            "name": f"slot:{r['id']}:name",
+        }
+        for r in lore_record.get("rulers", [])
+    ]
+    reigns = {r["id"]: r for r in recorded(history)["reigns"]}
+    house_rows = [
+        {
+            "id": h["id"],
+            "seat": f"place:{h['seat']}",
+            "founded": reigns[h["founder"]]["start"],
+            "cadet_of": f"house:{h['cadet_of']}" if "cadet_of" in h else None,
+            "name": f"slot:{h['id']}:name",
+        }
+        for h in lore_record.get("houses", [])
+    ]
     out |= {
         "places": place_rows,
         "peoples": people_rows,
+        "rulers": ruler_rows,
+        "houses": house_rows,
         "identities": identities,
         "situations": situations,
         "figures": figures,

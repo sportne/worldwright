@@ -9,6 +9,8 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
+from ..history.rulers import recorded
+
 TOLD_IN, LIVING_MEMORY = 1500, 80
 TOWN, DEPOSIT_KM = 125, 15
 CAP = 12
@@ -16,6 +18,12 @@ NEAR_KM, BLOW_KM, BLOW_YEARS = 10, 15, 50
 DYING, HUNGER, MIN_HOUSEHOLDS = 0.4, 0.2, 10
 REGION_PLAGUE = 0.25
 FAMINE_DEATHS, FAMINE_PLACES, FAMINE_CAP = 100, 5, 5
+# Political memory (docs/political-memory.md): a house of this many reigns keeps a king list, a
+# conquest takes a polity of CONQUERED places, a liberation leaves the rebel FREED places, and a
+# fallen seat once headed a kingdom or empire of CONQUERED places. A broken realm lost BROKEN
+# breakaways at once. A reign of LONG_REIGN years or more is long.
+HOUSE_REIGNS, CONQUERED, FREED, BROKEN, LONG_REIGN = 5, 10, 5, 3, 40
+TAKINGS = {"war": "attacker", "submission": "overlord", "territorial_submission": "overlord"}
 KINDS = [
     "refuge_origin",
     "feud_chain",
@@ -27,6 +35,11 @@ KINDS = [
     "lost_village",
     "ore_finding",
     "regional_famine",
+    "royal_house",
+    "conquest",
+    "liberation",
+    "fallen_seat",
+    "broken_realm",
 ]
 
 
@@ -77,6 +90,24 @@ class World:
             if s["parent"] is not None:
                 self.daughters[s["parent"]].append(s["id"])
         self.living_peoples = {self.people(p, TOLD_IN) for p in self.living_places()} - {None}
+        # Rulers, recorded from generator 15 on, and each census's polities of two or more places.
+        rulers = recorded(record)
+        self.reigns = {r["id"]: r for r in rulers["reigns"]}
+        self.houses = {h["id"]: h for h in rulers["houses"]}
+        self.reign_order = {rid: i for i, rid in enumerate(self.reigns)}
+        self.house_reigns, self.reigns_at = defaultdict(list), defaultdict(list)
+        for r in rulers["reigns"]:
+            self.house_reigns[r["house"]].append(r)
+            self.reigns_at[r["polity"]].append(r)
+        self.realms = {
+            (row["capital"], snap["year"]): row
+            for snap in record["snapshots"]
+            for row in snap.get("polities", [])
+        }
+        self.at_year = defaultdict(list)  # (year, place) -> events there that year
+        for e in self.events:
+            if "site" in e:
+                self.at_year[(e["year"], e["site"])].append(e)
 
     def row(self, place, year):
         return self.rows[place].get(year)
@@ -106,6 +137,38 @@ class World:
 
     def refuge_born(self, people):
         return people is not None and "year" in self.peoples[people]
+
+    def polity(self, place, year):
+        row = self.row(place, year)
+        return None if row is None else row.get("polity")
+
+    def places_of(self, capital, year):
+        """How many places capital's polity held in a census, 0 if it headed none of two or more."""
+        return self.realms.get((capital, year), {}).get("places", 0)
+
+    def ruler_at(self, polity, year):
+        """The reign at a polity when its wars were fought in year, after any death that year."""
+        out = [
+            r
+            for r in self.reigns_at[polity]
+            if r["start"] <= year
+            and (r["end"] is None or r["end"] > year or (r["end"] == year and r["ended"] != "died"))
+        ]
+        return out[-1]["id"] if out else None
+
+    def takings(self, place):
+        """(year, event) for each time a census found place in another polity, taken by war or
+        submission from the polity it was in the census before."""
+        out = []
+        years = sorted(self.rows[place])
+        for a, b in zip(years, years[1:], strict=False):
+            before, after = self.polity(place, a), self.polity(place, b)
+            if before is None or after is None or before == after:
+                continue
+            for e in self.at_year[(b, before)]:
+                if e["type"] in TAKINGS and e["details"][TAKINGS[e["type"]]] == after:
+                    out.append((b, e))
+        return out
 
     def share(self, place, year, key):
         e = self.losses.get((place, year))
@@ -503,6 +566,192 @@ def famines(w):
     return found
 
 
+def royal_houses(w):
+    """A house of HOUSE_REIGNS or more reigns that still reigns in 1500: the stuff of a king list."""
+    found = []
+    for hid, reigns in w.house_reigns.items():
+        if len(reigns) < HOUSE_REIGNS or reigns[-1]["end"] is not None:
+            continue
+        seat = w.houses[hid]["seat"]
+        found.append(
+            {
+                "id": f"house:{hid}",
+                "kind": "royal_house",
+                "year": reigns[0]["start"],
+                "events": sorted(
+                    {i for r in reigns for i in (r["start_event"], r["end_event"]) if i},
+                    key=w.order.get,
+                ),
+                "order": w.reign_order[reigns[0]["id"]],
+                "roles": {
+                    "house": hid,
+                    "seat": seat,
+                    "people": w.people(seat, TOLD_IN),
+                    "rulers": [r["id"] for r in reigns],
+                    "founder": reigns[0]["id"],
+                    "reigning": reigns[-1]["id"],
+                },
+                "reigns": len(reigns),
+                "contested": sum(r["began"] == "contested" for r in reigns),
+                "restored": any(r["began"] == "rebellion" for r in reigns[1:]),
+                "salience": len(reigns),
+            }
+        )
+    return found
+
+
+def conquests(w):
+    """A war that took a polity of CONQUERED or more places whole."""
+    found = []
+    for e in w.events:
+        d = e["details"]
+        if e["type"] != "war" or not d["annexed"]:
+            continue
+        year, i, j = e["year"], d["attacker"], e["site"]
+        places = w.places_of(j, year - 10)
+        if places < CONQUERED:
+            continue
+        held = w.row(j, TOLD_IN)
+        found.append(
+            {
+                "id": f"conquest:{e['id']}",
+                "kind": "conquest",
+                "year": year,
+                "events": [e["id"]],
+                "order": w.order[e["id"]],
+                "roles": {
+                    "conqueror": i,
+                    "conquered": j,
+                    "battle": d["battles"][-1],
+                    "conqueror_people": w.people(i, year - 10),
+                    "conquered_people": w.people(j, year - 10),
+                    "conqueror_ruler": w.ruler_at(i, year),
+                    "conquered_ruler": next(
+                        (r["id"] for r in w.reigns_at[j] if r["end_event"] == e["id"]), None
+                    ),
+                },
+                "places": places,
+                "lone": w.places_of(i, year - 10) == 0,
+                "kept": held is not None and not held["abandoned"] and held.get("polity") == i,
+                "salience": places,
+            }
+        )
+    return found
+
+
+def liberations(w):
+    """A successful rebellion against the polity that took the rebel, by war or submission,
+    that left the rebel heading FREED or more places."""
+    found = []
+    for e in w.events:
+        d = e["details"]
+        if e["type"] != "rebellion" or not d["succeeded"]:
+            continue
+        year, s, p = e["year"], e["site"], d["polity"]
+        places = w.places_of(s, year)
+        if places < FREED:
+            continue
+        taken = [
+            (y, x) for y, x in w.takings(s) if y < year and x["details"][TAKINGS[x["type"]]] == p
+        ]
+        if not taken:
+            continue
+        since, by = taken[-1]
+        if any(w.polity(s, y) != p for y in range(since, year, 10)):
+            continue
+        liberator = next((r for r in w.reigns_at[s] if r["start_event"] == e["id"]), None)
+        found.append(
+            {
+                "id": f"liberation:{e['id']}",
+                "kind": "liberation",
+                "year": year,
+                "events": [by["id"], e["id"]],
+                "order": w.order[e["id"]],
+                "roles": {
+                    "rebel": s,
+                    "overlord": p,
+                    "rebel_people": w.people(s, year),
+                    "overlord_people": w.people(p, year - 10),
+                    "liberator": liberator and liberator["id"],
+                },
+                "places": places,
+                "taken_in": since,
+                "restored": bool(liberator)
+                and w.houses[liberator["house"]]["founder"] != liberator["id"],
+                "salience": places,
+            }
+        )
+    return found
+
+
+def fallen_seats(w):
+    """A living place that once headed a kingdom or empire of CONQUERED or more places and heads
+    no polity of two or more in 1500."""
+    found = []
+    for place in w.living_places():
+        if w.places_of(place, TOLD_IN):
+            continue
+        great = [
+            (row["places"], year)
+            for year in w.years
+            if (row := w.realms.get((place, year)))
+            and row["kind"] in ("kingdom", "empire")
+            and row["places"] >= CONQUERED
+        ]
+        if not great:
+            continue
+        peak, year = max(great, key=lambda t: (t[0], -t[1]))
+        last = w.reigns_at[place][-1]
+        found.append(
+            {
+                "id": f"fallen:{place}",
+                "kind": "fallen_seat",
+                "year": year,
+                "events": [last["end_event"]] if last["end_event"] else [],
+                "order": place,
+                "roles": {"place": place, "people": w.people(place, TOLD_IN), "last": last["id"]},
+                "peak": peak,
+                "ended": last["ended"],
+                "salience": peak,
+            }
+        )
+    return found
+
+
+def broken_realms(w):
+    """A kingdom's or empire's succession crisis in which BROKEN or more places broke away."""
+    found = []
+    for e in w.events:
+        d = e["details"]
+        if e["type"] != "succession_crisis" or d["polity_kind"] not in ("kingdom", "empire"):
+            continue
+        if len(d["broke_away"]) < BROKEN:
+            continue
+        p, year = e["site"], e["year"]
+        found.append(
+            {
+                "id": f"broken:{e['id']}",
+                "kind": "broken_realm",
+                "year": year,
+                "events": [e["id"]],
+                "order": w.order[e["id"]],
+                "roles": {
+                    "realm": p,
+                    "breakaways": d["broke_away"],
+                    "people": w.people(p, year - 10),
+                    "dead": next(r["id"] for r in w.reigns_at[p] if r["end_event"] == e["id"]),
+                    # A crisis that left the capital alone crowned no heir there.
+                    "heir": next(
+                        (r["id"] for r in w.reigns_at[p] if r["start_event"] == e["id"]), None
+                    ),
+                },
+                "places": w.places_of(p, year - 10),
+                "salience": len(d["broke_away"]),
+            }
+        )
+    return found
+
+
 def select(found, cap=CAP):
     return sorted(found, key=lambda s: (-s["salience"], s["order"]))[:cap]
 
@@ -523,6 +772,16 @@ def situations(w):
         "ore_finding": select(ore_finds(w)),
         "regional_famine": select(famines(w), FAMINE_CAP),
     }
+    # Histories before generator 15 record no rulers.
+    political = {
+        "royal_house": royal_houses,
+        "conquest": conquests,
+        "liberation": liberations,
+        "fallen_seat": fallen_seats,
+        "broken_realm": broken_realms,
+    }
+    for kind, sift in political.items():
+        kept[kind] = select(sift(w)) if w.reigns else []
     in_famine = {i for s in kept["regional_famine"] for i in s["events"]}
     kept["hunger_years"] = [s for s in kept["hunger_years"] if s["events"][0] not in in_famine]
     out = [s for k in KINDS for s in kept[k]]

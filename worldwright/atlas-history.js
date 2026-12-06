@@ -16,6 +16,27 @@ const polityKinds = living.polity_kinds;
 const polityYears = living.polities;
 const polityColors = ["#c8553d","#2d7dd2","#e0a526","#3f8f4f","#8e5bb5","#d17aa5","#7a5c3e","#1b998b","#f46036","#5c6b73"];
 const polityCache = {};
+// Reigns, generator 15 on: [capital, house, start, end, began, ended], reign k+1 at index k.
+const reigns = living.reigns ?? [];
+const reignsAt = {};
+const houseFounder = {};
+reigns.forEach((r,k)=>{(reignsAt[r[0]] ??= []).push(k); houseFounder[r[1]] ??= k;});
+const beganText = {founded:"founding the house", heir:"as heir", contested:"after a contested succession", breakaway:"breaking away at a ruler's death", rebellion:"by rebellion", restored:"restoring the house after a ruler's death left the seat alone"};
+function reignInfo(site, year){
+  const at=reignsAt[site.id] ?? [];
+  const k=at.find(k=>reigns[k][2]<=year && (reigns[k][3]===null || reigns[k][3]>year));
+  if(k===undefined)return null;
+  const [,house,start]=reigns[k];
+  const ruler=names.rulers?.[k+1] ?? "A ruler";
+  // A house the lore does not name is told by where and when it was founded, unless this reign
+  // founded it.
+  const [seat,,founded]=reigns[houseFounder[house]];
+  const houseName=names.houses?.[house] ? " of the "+names.houses[house]
+    : houseFounder[house]===k ? ""
+    : " of a house founded "+(seat===site.id ? "here" : "at "+placeName(seat))+" in "+founded;
+  const nth=at.indexOf(k)+1;
+  return ruler+houseName+" has reigned since "+start+", "+beganText[living.reign_began[reigns[k][4]]]+" · reign "+nth+" at this seat";
+}
 function politiesAt(i){
   if(!polityCache[i]){
     const list=[...polityYears[i]].sort((a,b)=>b[2]-a[2]||a[0]-b[0]);
@@ -115,9 +136,12 @@ function siteInfo(site) {
     const polity=capital!=null?politiesAt(i).byCapital[capital]:null;
     if(polity){
       const role=site.polity_role[i];
-      const where=role===2?"Capital of "+(polity.kind==="empire"?"an ":"a ")+polity.kind:(role===1?"Provincial seat of the "+polity.kind:role===3?"Vassal seat of the "+polity.kind:"Part of the "+polity.kind)+" ruled from "+placeName(capital);
+      const realm=names.realms?.[site.id];
+      const where=role===2?"Capital of "+(realm?"the "+polity.kind+" of "+realm:(polity.kind==="empire"?"an ":"a ")+polity.kind):(role===1?"Provincial seat of the "+polity.kind:role===3?"Vassal seat of the "+polity.kind:"Part of the "+polity.kind)+" ruled from "+placeName(capital);
       info.push(where+" · "+countLabel(polity.places,"place"));
     }
+    const reign=reignInfo(site,year);
+    if(reign)info.push(reign);
   }
   const recent=living.events.filter(e=>e.site===site.id && e.year<=year && e.type!=="settlement_founded").slice(-5);
   if(recent.length){

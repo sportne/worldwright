@@ -6,6 +6,7 @@ from math import isclose
 from .core import WELL_HOUSEHOLDS
 from .founding import NEAR_LIMIT
 from .roads import GOODS, road_edge_spans
+from .rulers import recorded
 
 STAGES = [
     {"name": "hamlet", "min_households": 0},
@@ -43,6 +44,8 @@ SITE_EVENTS = {
 }
 POLITY_KINDS = ["chiefdom", "city-state", "kingdom", "empire"]
 POLITY_ROLES = {"place": 0, "seat": 1, "capital": 2, "vassal": 3}
+REIGN_BEGAN = ["founded", "heir", "contested", "breakaway", "rebellion", "restored"]
+REIGN_ENDED = [None, "died", "conquered", "submitted", "fell", "diminished"]
 
 
 def tenth(value):
@@ -179,6 +182,19 @@ def history_view(record):
         for e in record["events"]
         if e["type"] in SITE_EVENTS and "site" in e
     ]
+    # Reigns from generator 15 on, in record order: capital, house number, start, end, how it
+    # began and ended.
+    reigns = [
+        [
+            r["polity"],
+            int(r["house"][1:]),
+            r["start"],
+            r["end"],
+            REIGN_BEGAN.index(r["began"]),
+            REIGN_ENDED.index(r["ended"]),
+        ]
+        for r in recorded(record)["reigns"]
+    ]
     geography = record.get("geography", {})
     roads = record.get("roads", [])
     edges = record.get("road_edges")
@@ -206,6 +222,9 @@ def history_view(record):
         "peoples": record["peoples"],
         "polity_kinds": POLITY_KINDS,
         "polities": polities,
+        "reigns": reigns,
+        "reign_began": REIGN_BEGAN,
+        "reign_ended": REIGN_ENDED,
     }
 
 

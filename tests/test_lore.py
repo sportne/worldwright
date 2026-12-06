@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from check_lore import check_lore
 
+from worldwright.history.rulers import compact
 from worldwright.lore import document, language, names, reader
 from worldwright.lore.modules import build
 from worldwright.lore.reader import LoreFile
@@ -153,6 +154,44 @@ class LoreFileTests(unittest.TestCase):
         mother = lore.name("place:0")
         self.assertNotEqual(mother, "place 0")
         self.assertIn(f"founded 10 from {mother},", lore.place_text(1))
+
+    def test_a_reigning_house_claims_its_line_and_the_checker_judges_it(self):
+        history = small_history()
+        spans = [(0, 10, "founded"), (10, 20, "heir"), (20, 1490, "heir"), (1490, 1500, "heir")]
+        spans.append((1500, None, "heir"))
+        reigns = [
+            {
+                "id": f"r{k + 1}",
+                "polity": 0,
+                "house": "h1",
+                "start": start,
+                "end": end,
+                "began": began,
+                "ended": None if end is None else "died",
+                "predecessor": f"r{k}" if k else None,
+                "start_event": None,
+                "end_event": None,
+            }
+            for k, (start, end, began) in enumerate(spans)
+        ]
+        history["rulers"] = compact(reigns)
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        self.assertEqual((lore.problems, check_lore(history, lore)), ([], []))
+        told = {
+            c["predicate"]: c["status"] for c in lore.data["claims"] if c["speaker"] == "place:0"
+        }
+        self.assertEqual(
+            told, {"unbroken_line": "true", "ruled_since": "true", "never_conquered": "true"}
+        )
+        self.assertEqual((len(lore.rulers), list(lore.houses)), (5, ["h1"]))
+        self.assertIn("realm", lore.places[0])
+        # A gap with no reign keeps the line; a conquest breaks it, and the checker catches the
+        # claim.
+        history["rulers"]["reigns"][2] |= {"ended": "diminished", "end": 30}
+        self.assertFalse(any("unbroken_line" in f for f in check_lore(history, lore)))
+        history["rulers"]["reigns"][2] |= {"ended": "conquered"}
+        self.assertTrue(any("unbroken_line marked true" in f for f in check_lore(history, lore)))
 
     def test_the_same_history_gives_the_same_bytes(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:

@@ -52,6 +52,7 @@ from worldwright.history.peoples import (
     marriage_partners,
 )
 from worldwright.history.polities import PolityHistory
+from worldwright.history.rulers import compact, expand
 
 WIDTH = 100
 
@@ -697,6 +698,8 @@ class PolityTests(unittest.TestCase):
         history.people = {c: Settlement(c, 0, None, h, 0.0) for c, h in sizes.items()}
         history.parent, history.children, history.seats = {}, defaultdict(list), {}
         history.pid, history.members_of, history._majority, history.vassals = {}, {}, {}, {}
+        history.reigns, history.houses, history.reign = [], [], {}
+        history.last_reign, history.vassal_house, history.waiting = {}, {}, {}
         history.identity = {c: np.eye(2)[(peoples or {}).get(c, 0)] for c in sizes}
         capital = next(iter(sizes))
         history.make(capital, list(sizes))
@@ -730,6 +733,84 @@ class PolityTests(unittest.TestCase):
             (history.role(50), history.parent[60], history.kind(0)), ("vassal", 50, "kingdom")
         )
 
+    def test_a_vassal_seat_that_throws_off_its_overlord_restores_its_house(self):
+        # Village 50 rules place 60 until village 0 takes them both, then rises in 510.
+        routes = {0: {50: 40.0}, 50: {0: 40.0, 60: 20.0}, 60: {50: 20.0}}
+        history, _ = self.history({50: 40, 60: 20, 0: 60}, routes)
+        history.ledger, history.year = [], 500
+        history.make(0, [0])
+        history.rebuild(50)
+        first = history.crown(50, "founded")
+        history.absorb(0, [50, 60])
+        history.members_of.pop(50)
+        history.settle(0)
+        history.taken(50, 0, "conquered", None)
+        self.assertEqual((first["ended"], history.vassal_house), ("conquered", {50: "h1"}))
+        history.year, history.total, history.total0 = 510, {}, {}
+        history.totals(0)
+        # The rising is attempted (0.0) and the overlord does not prevail (0.99).
+        draws = iter([0.0, 0.99])
+        with patch(
+            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: next(draws))
+        ):
+            history.secessions()
+        rising, reign = history.ledger[-1], history.reigns[-1]
+        self.assertTrue(rising["details"]["succeeded"])
+        self.assertEqual(
+            (reign["polity"], reign["house"], reign["began"], reign["predecessor"]),
+            (50, "h1", "rebellion", "r1"),
+        )
+        self.assertEqual((reign["start_event"], len(history.houses)), (rising["id"], 1))
+        # The saved record names the restored house and gives every reign back.
+        saved = compact(history.reigns)
+        self.assertEqual(saved["reigns"][-1]["house"], "h1")
+        full = {"reigns": history.reigns, "houses": history.houses}
+        self.assertEqual(expand(saved, history.ledger), full)
+
+    def test_a_crisis_that_leaves_the_capital_alone_waits_and_restores_its_house(self):
+        # Chief 0 rules only place 50; the chief dies (0.0) and 50 breaks away (0.0).
+        history, capital = self.history({0: 60, 50: 20}, {0: {50: 20.0}, 50: {0: 20.0}})
+        history.ledger, history.year = [], 500
+        history.rebuild(capital)
+        first = history.crown(capital, "founded")
+        with patch(
+            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: 0.0)
+        ):
+            history.successions()
+        crisis = history.ledger[-1]
+        self.assertEqual(
+            (crisis["type"], crisis["details"]["broke_away"]), ("succession_crisis", [50])
+        )
+        self.assertEqual((first["ended"], first["end_event"]), ("died", crisis["id"]))
+        self.assertEqual((history.reigns, history.reign), ([first], {}))
+        self.assertEqual(history.waiting, {0: "h1"})
+        # In 520, 0 rules 50 again and its house is restored; the chief lives (0.99).
+        history.year = 520
+        history.make(0, [0, 50])
+        history.rebuild(0)
+        with patch(
+            "worldwright.history.core.rng", return_value=SimpleNamespace(random=lambda: 0.99)
+        ):
+            history.successions()
+        back = history.reigns[-1]
+        self.assertEqual(
+            (back["began"], back["house"], back["start"], back["predecessor"]),
+            ("restored", "h1", 520, "r1"),
+        )
+        self.assertEqual((history.waiting, len(history.houses)), ({}, 1))
+        # The saved record keeps the event the ruler died in, and gives every reign back.
+        saved = compact(history.reigns)
+        self.assertEqual(saved["reigns"][0]["end_event"], crisis["id"])
+        full = {"reigns": history.reigns, "houses": history.houses}
+        self.assertEqual(expand(saved, history.ledger), full)
+
+    def test_a_waiting_seat_taken_in_war_forgets_its_house(self):
+        history, capital = self.history({0: 60, 50: 20}, {0: {50: 20.0}, 50: {0: 20.0}})
+        history.waiting = {50: "h1"}
+        history.make(0, [0, 50])
+        history.taken(50, 0, "conquered", None)
+        self.assertEqual((history.waiting, history.vassal_house), ({}, {}))
+
     def test_a_much_weaker_neighbour_submits_without_battle(self):
         terrain = Grid({0: 20.0, 50: 20.0}, {0: {50: 20.0}, 50: {0: 20.0}})
         history = PolityHistory.__new__(PolityHistory)
@@ -740,6 +821,8 @@ class PolityTests(unittest.TestCase):
         }
         history.parent, history.children, history.seats = {}, defaultdict(list), {}
         history.pid, history.members_of, history._majority, history.vassals = {}, {}, {}, {}
+        history.reigns, history.houses, history.reign = [], [], {}
+        history.last_reign, history.vassal_house, history.waiting = {}, {}, {}
         history.identity = {0: np.eye(2)[0], 50: np.eye(2)[1]}
         history.total, history.total0 = {}, {}
         for c in (0, 50):

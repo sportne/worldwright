@@ -11,20 +11,24 @@ import hashlib
 import json
 import sys
 from collections import defaultdict
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from worldwright.history.rulers import recorded  # noqa: E402
 from worldwright.lore.document import FILE, all_refs  # noqa: E402
-from worldwright.lore.modules import HOARD_KM, HOARD_STORES  # noqa: E402
+from worldwright.lore.modules import EPITHETS, HOARD_KM, HOARD_STORES, SINCE_FOUNDING  # noqa: E402
 from worldwright.lore.reader import SECTIONS, LoreFile  # noqa: E402
 from worldwright.lore.sift import (  # noqa: E402
     BLOW_KM,
     BLOW_YEARS,
+    CONQUERED,
     DEPOSIT_KM,
     HUNGER,
+    LONG_REIGN,
     REGION_PLAGUE,
 )
 
@@ -60,6 +64,13 @@ def check_lore(record, lore):
         "shock": {s["id"] for s in record["geography"]["shocks"]},
         "deposit": {d["cell"] for d in record["geography"]["deposits"]},
     }
+    rulers = recorded(record)
+    reigns = {r["id"]: r for r in rulers["reigns"]}
+    houses = {h["id"]: h for h in rulers["houses"]}
+    known |= {"ruler": set(reigns), "house": set(houses)}
+    reigns_at = defaultdict(list)
+    for r in rulers["reigns"]:
+        reigns_at[r["polity"]].append(r)
     figures = {f["id"] for f in lore.data["figures"]}
 
     # References, header and digests
@@ -116,6 +127,20 @@ def check_lore(record, lore):
         src = record["peoples"][p["id"]]
         if p["founder"] != f"place:{src['founder']}" or p.get("arose") != src.get("year"):
             failures.append(f"people {p['id']} digest differs from the history")
+    for r in lore.data.get("rulers", []):
+        src = reigns.get(r["id"])
+        want = src and dict(src, polity=f"place:{src['polity']}", house=f"house:{src['house']}")
+        if src is None or any(r[k] != want[k] for k in ("polity", "house", "start", "end")):
+            failures.append(f"ruler {r['id']} digest differs from the history")
+        elif (r["began"], r["ended"]) != (src["began"], src["ended"]):
+            failures.append(f"ruler {r['id']} digest differs from the history")
+    for h in lore.data.get("houses", []):
+        src = houses.get(h["id"])
+        if src is None or (h["seat"], h["founded"]) != (
+            f"place:{src['seat']}",
+            reigns[src["founder"]]["start"],
+        ):
+            failures.append(f"house {h['id']} digest differs from the history")
 
     # Claims judged again from the events
     def dist(a, b):
@@ -174,6 +199,27 @@ def check_lore(record, lore):
         return out
 
     living_peoples = {major(q, told) for q in sites if alive(q)} - {None}
+
+    def polity(place, year):
+        r = snaps.get(year, {}).get(place)
+        return None if r is None else r.get("polity")
+
+    takers = {"war": "attacker", "submission": "overlord", "territorial_submission": "overlord"}
+    by_year_site = defaultdict(list)
+    for _, e in events.values():
+        by_year_site[(e["year"], e.get("site"))].append(e)
+
+    def conquered_ever(place):
+        """Whether a census ever found place in a polity that took it from its last one."""
+        years = sorted(rows[place])
+        for a, b in pairwise(years):
+            was, now = polity(place, a), polity(place, b)
+            if was is not None and now is not None and was != now:
+                for e in by_year_site[(b, was)]:
+                    if e["type"] in takers and e["details"][takers[e["type"]]] == now:
+                        return True
+        return False
+
     for c in lore.data["claims"]:
         cid, a = c["id"], plain_values(lore, c)
         predicate, p = c["predicate"], a.get("place")
@@ -282,6 +328,51 @@ def check_lore(record, lore):
                 failures.append(f"{cid} has no finder")
         elif predicate in ("treasure_in_ruins", "beast_found_ore"):
             want = "unsupported"
+        elif predicate == "unbroken_line":
+            line = reigns_at[p]
+            if not line or a["since"] != line[0]["start"] or line[-1]["house"] != a["house"]:
+                failures.append(f"{cid} does not match the reigns at its place")
+            # No other house held the seat: one house, never conquered or submitted.
+            whole = len({x["house"] for x in line}) == 1 and not any(
+                x["ended"] in ("conquered", "submitted") for x in line
+            )
+            want = "true" if whole else "false"
+        elif predicate == "ruled_since":
+            if a["year"] != sites[p]["founded"] or not reigns_at[p]:
+                failures.append(f"{cid} does not match its place's founding")
+            first = reigns_at[p][0]["start"] if reigns_at[p] else told
+            want = "true" if first - a["year"] <= SINCE_FOUNDING else "false"
+        elif predicate == "never_conquered":
+            want = "false" if conquered_ever(p) else "true"
+        elif predicate == "land_was_ours":
+            took = any(
+                e["type"] == "war" and e["details"]["attacker"] == p and e["details"]["annexed"]
+                for e in by_year_site[(a["year"], a["conquered"])]
+            )
+            if not took:
+                failures.append(f"{cid} names a conquest that did not happen")
+            ours = any(polity(a["conquered"], y) == p for y in snaps if y < a["year"])
+            want = "true" if ours else "false"
+        elif predicate == "fell_while_divided":
+            crisis = any(e["type"] == "succession_crisis" for e in by_year_site[(a["year"], p)])
+            lost = any(
+                e["type"] == "rebellion"
+                and e["year"] == a["year"]
+                and e["details"]["polity"] == p
+                and e["details"]["succeeded"]
+                for _, e in events.values()
+            )
+            want = "true" if crisis or lost else "false"
+        elif predicate == "restored_line":
+            risen = [
+                r
+                for r in reigns_at[p]
+                if r["began"] == "rebellion"
+                and r["start"] == a["year"]
+                and events[r["start_event"]][1]["details"]["polity"] == a["overlord"]
+            ]
+            older = [r for r in risen if houses[r["house"]]["founder"] != r["id"]]
+            want = "true" if older else "false"
         elif predicate == "none_died_here":
             if not famine_hit(p, a["famine"]):
                 failures.append(f"{cid} speaker was not struck")
@@ -325,7 +416,93 @@ def check_lore(record, lore):
     for item in lore.data["entities"]:
         if item["kind"] == "ruins" and alive(lore.parse(item["roles"]["place"])[1]):
             failures.append(f"{item['id']} ruins at a living place")
-    return failures + check_names(record, lore, rows, major)
+    return failures + check_names(record, lore, rows, major) + check_rulers(record, lore)
+
+
+def reign_epithets(record):
+    """The epithets each reign earned, found again from the record, and how many reigns on the
+    world earned each."""
+    rulers = recorded(record)
+    houses = {h["id"]: h for h in rulers["houses"]}
+    last_of = {}
+    for r in rulers["reigns"]:
+        last_of[r["house"]] = r["id"]
+    size = {
+        (row["capital"], snap["year"]): row["places"]
+        for snap in record["snapshots"]
+        for row in snap.get("polities", [])
+    }
+    earned = defaultdict(set)
+    for e in record["events"]:
+        d = e["details"]
+        if (
+            e["type"] == "war"
+            and d["annexed"]
+            and size.get((e["site"], e["year"] - 10), 0) >= CONQUERED
+        ):
+            ruling = [
+                r
+                for r in rulers["reigns"]
+                if r["polity"] == d["attacker"]
+                and r["start"] <= e["year"]
+                and (
+                    r["end"] is None
+                    or r["end"] > e["year"]
+                    or (r["end"] == e["year"] and r["ended"] != "died")
+                )
+            ]
+            if ruling:
+                earned[ruling[-1]["id"]].add("the Conqueror")
+    for r in rulers["reigns"]:
+        if r["began"] == "rebellion":
+            earned[r["id"]].add("the Liberator")
+            if houses[r["house"]]["founder"] != r["id"]:
+                earned[r["id"]].add("the Restorer")
+        if (r["end"] or 1500) - r["start"] >= LONG_REIGN:
+            earned[r["id"]].add("the Long")
+        if r["ended"] in ("conquered", "submitted", "fell") and last_of[r["house"]] == r["id"]:
+            earned[r["id"]].add("the Last")
+    counts = defaultdict(int)
+    for features in earned.values():
+        for f in features:
+            counts[f] += 1
+    return earned, counts
+
+
+def check_rulers(record, lore):
+    """Every ruler, house and realm the lore names is named once: a ruler with the rarest
+    epithet its reign earned, houses and realms uniquely, and no realm like a place."""
+    failures = []
+    slots = {s["id"]: s for s in lore.data["slots"]}
+    earned, counts = reign_epithets(record)
+    for r in lore.data.get("rulers", []):
+        slot = slots.get(r["name"].removeprefix("slot:"))
+        if slot is None or slot["roles"]["ruler"] != f"ruler:{r['id']}":
+            failures.append(f"ruler {r['id']} is not named")
+            continue
+        want = sorted(earned[r["id"]], key=lambda f: (counts[f], EPITHETS.index(f)))
+        epithet = slot["values"]["epithet"]
+        if slot["values"]["features"] != want or epithet != (want[0] if want else None):
+            failures.append(f"ruler {r['id']} epithet {epithet} differs from its reign")
+        elif epithet is not None and not slot["value"].endswith(" " + epithet):
+            failures.append(f"ruler {r['id']} name does not carry its epithet")
+    for h in lore.data.get("houses", []):
+        slot = slots.get(h["name"].removeprefix("slot:"))
+        if slot is None or slot["roles"]["house"] != f"house:{h['id']}":
+            failures.append(f"house {h['id']} is not named")
+    places = {s["value"].lower() for s in slots.values() if s["kind"] == "place_name"}
+    for kind in ("house_name", "realm_name"):
+        values = [s["value"].lower() for s in slots.values() if s["kind"] == kind]
+        if len(set(values)) < len(values):
+            failures.append(f"two {kind}s are the same")
+        if kind == "realm_name" and set(values) & places:
+            failures.append("a realm shares a place's name")
+    for s in slots.values():
+        if s["kind"] == "realm_name":
+            capital = lore.parse(s["roles"]["capital"])[1]
+            if lore.places.get(capital, {}).get("realm") != f"slot:{s['id']}":
+                failures.append(f"{s['id']} is not its capital's realm")
+    return failures
 
 
 def check_names(record, lore, rows, major):

@@ -10,6 +10,10 @@ from pathlib import Path
 import numpy as np
 from check_lore import check as check_lore_file
 
+from worldwright.history.core import RNG_CHANNELS
+from worldwright.history.polities import RULER_DEATH
+from worldwright.history.rulers import recorded
+
 
 def check_ordinary(world, graph, layers):
     water, ocean, ids = layers["water"], layers["ocean"], layers["lake_id"]
@@ -192,6 +196,105 @@ def check_living(record, ocean):
     )
 
 
+BEGAN = {"founded", "heir", "contested", "breakaway", "rebellion", "restored"}
+# How a reign ended, and the event types that may end it (None: no event).
+ENDED = {
+    "died": {"succession_crisis", None},
+    "conquered": {"war"},
+    "submitted": {"submission", "territorial_submission", None},
+    "fell": {"settlement_abandoned", "place_seized"},
+    "diminished": {None},
+    None: {None},
+}
+# Saved fields of a reign; the rest are derived (worldwright/history/rulers.py).
+SAVED = {"polity", "began", "start", "start_event", "house", "ended", "end", "end_event"}
+
+
+def check_rulers(record, seed):
+    """Check the reigns and houses of generator 15 against the events and censuses, and replay
+    every recorded death against the polity stream's draw. seed is the polity stream's seed."""
+    assert all(set(row) <= SAVED for row in record["rulers"]["reigns"])
+    rulers = recorded(record)
+    reigns, houses = rulers["reigns"], {h["id"]: h for h in rulers["houses"]}
+    events = {e["id"]: e for e in record["events"]}
+    years = [snap["year"] for snap in record["snapshots"]]
+    census = {
+        snap["year"]: {row["capital"] for row in snap.get("polities", [])}
+        for snap in record["snapshots"]
+    }
+    at = {}
+    for r in reigns:
+        assert r["began"] in BEGAN and r["ended"] in ENDED
+        assert (r["end"] is None) == (r["ended"] is None) and (r["end"] or 1500) >= r["start"]
+        ender = events.get(r["end_event"])
+        assert (None if ender is None else ender["type"]) in ENDED[r["ended"]]
+        assert ender is None or (ender["year"], ender["site"]) == (r["end"], r["polity"])
+        starter = events.get(r["start_event"])
+        assert (
+            starter is None
+            or (starter["year"], starter["site"]) == (r["start"], r["polity"])
+            or (r["began"] == "breakaway")
+        )
+        if r["began"] == "rebellion":
+            assert starter["type"] == "rebellion" and starter["details"]["succeeded"]
+        if r["began"] == "breakaway":
+            assert starter["type"] == "succession_crisis"
+            assert r["polity"] in starter["details"]["broke_away"]
+        # A succession is contested exactly when some place broke away.
+        if r["began"] == "contested" or (r["began"] == "heir" and starter is not None):
+            assert starter["type"] == "succession_crisis"
+            assert bool(starter["details"]["broke_away"]) == (r["began"] == "contested")
+        if r["ended"] == "died":
+            draw = np.random.default_rng(
+                np.random.SeedSequence([seed, RNG_CHANNELS["polity"], r["end"], r["polity"], 0])
+            )
+            assert draw.random() < RULER_DEATH, r["id"]
+        # A reign is diminished at a census whose polities its capital does not head.
+        if r["ended"] == "diminished":
+            assert r["end"] in census and r["polity"] not in census[r["end"]], r["id"]
+        at.setdefault(r["polity"], []).append(r)
+    # A seat forgets the house it kept through a crisis if it falls, or may if it is taken.
+    falls, takings = {}, {}
+    for e in record["events"]:
+        if e["type"] in ("settlement_abandoned", "place_seized"):
+            falls.setdefault(e["site"], []).append(e["year"])
+        elif e["type"] in ("submission", "territorial_submission") or (
+            e["type"] == "war" and e["details"]["annexed"]
+        ):
+            takings.setdefault(e["site"], []).append(e["year"])
+    for chain in at.values():
+        for a, b in pairwise(chain):
+            assert a["end"] is not None and a["end"] <= b["start"], (a["id"], b["id"])
+            # After a crisis that crowned no one the house returns, unless the seat fell or was
+            # taken in between, when a new house begins.
+            waited = a["ended"] == "died" and b["start_event"] != a["end_event"]
+            fell = any(a["end"] <= y <= b["start"] for y in falls.get(a["polity"], ()))
+            taken = any(a["end"] <= y <= b["start"] for y in takings.get(a["polity"], ()))
+            if b["began"] == "restored":
+                assert waited and not fell, (a["id"], b["id"])
+            elif waited and b["began"] == "founded":
+                assert fell or taken, (a["id"], b["id"])
+    died = {(r["polity"], r["end"]): r for r in reigns if r["ended"] == "died"}
+    for e in record["events"]:
+        if e["type"] == "succession_crisis":
+            assert died[e["site"], e["year"]]["end_event"] == e["id"]
+        if e["type"] == "war":
+            assert e["details"]["battles"]
+    # At every census, the places that reign are exactly the capitals of two or more places.
+    for year in years:
+        ruling = sorted(
+            r["polity"]
+            for r in reigns
+            if r["start"] <= year and (r["end"] is None or r["end"] > year)
+        )
+        assert ruling == sorted(census[year]), year
+    print(
+        f"Seed {record['seed']} | {len(reigns)} reigns | {len(houses)} houses | "
+        f"{sum(r['end'] is None for r in reigns)} open in 1500 | "
+        f"{len(json.dumps(record['rulers'], separators=(',', ':'))) // 1024} KB saved"
+    )
+
+
 def check(region):
     world = json.loads((region / "world.json").read_text())
     if world["schema_version"] != 5:
@@ -199,7 +302,11 @@ def check(region):
     graph = json.loads((region / "rivers.json").read_text())
     with np.load(region / "layers.npz") as layers:
         with gzip.open(region / "history.json.gz", "rt", encoding="utf-8") as saved:
-            check_living(json.load(saved), layers["ocean"])
+            record = json.load(saved)
+        check_living(record, layers["ocean"])
+        # Generator 15 records rulers.
+        if "rulers" in record:
+            check_rulers(record, world.get("stage_seeds", {}).get("polity", world["seed"]))
         codes = layers["biome_id"]
         wet = layers["water"]
         climate = world["climate"]

@@ -1,6 +1,6 @@
 # Political and sacred memory · design proposal
 
-Annals and oral traditions most often keep rulers, conquests, rebellions that threw off a lord, and holy places. Worldwright's lore tells none of these yet, because the history does not record them in a usable form. This note surveys prior work, measures what one saved history already holds, and proposes a small addition to the history, the lore it would enable and a first trial. Nothing here is implemented or decided. It extends the model in the [modular lore notes](modular-lore.md) and awaits the creator's review.
+Annals and oral traditions most often keep rulers, conquests, rebellions that threw off a lord, and holy places. Worldwright's lore tells none of these yet, because the history does not record them in a usable form. This note surveys prior work, measures what one saved history already holds, and proposes a small addition to the history, the lore it would enable and a first trial. The creator approved the proposal with the recommended answers to its five questions (see [Decided by the creator](#decided-by-the-creator)), and design 50 implements it in generator 15 and lore library 4. Its trial held three of six expectations. The record is consistent and outcomes untouched, but it costs more than budgeted, and the sizes and one predicate did not transfer to the cold world. Design 51 applies the creator's answers ([after design 50](#after-design-50)) and holds five of the six; only the sizes still miss. Design 51b, a follow-up, records no reign for a ruler crowned at a crisis that left the capital alone ([after design 51](#after-design-51)), and the creator then adopted generator 15 and library 4. Design 51c keeps such a seat's house and restores it, so a gap no longer breaks a line ([record](research/record.md#lore)). It extends the model in the [modular lore notes](modular-lore.md).
 
 ## Prior work
 
@@ -75,25 +75,63 @@ Three examples from seed 9001, as a tradition might tell them, with what the rec
 
 > *The empire fell to a single city while its lords fought their own rebels.* This is the 1220 conquest above. The `fell_while_divided` claim of 149228, a vassal of the empire of 152303 in 1500, is true. The `land_was_ours` claim of 152800, now an empire of 62 places, is also true: 149228 was one of its places in the census of 370–410, eight centuries earlier.
 
-## What to test first
+## Design 50, frozen
 
-Proposed design 50, a frozen trial in `experiments/` that leaves `worldwright/` untouched: a history subclass records reigns, houses and battles on seeds 9022, 9001 and 41, told in 1500 with no supernatural. A prototype library adds the house, conquest and liberation situations, one module group each of three alternatives, the claims `unbroken_line`, `restored_line` and `never_conquered`, ruler figures with ranked epithets, and two holy places, royal barrows and the battle chapel. Claims do not age yet.
+Frozen on 2026-12-05, before any result was seen. The approval moved the trial from `experiments/` into `worldwright/`: generator `worldwright-regional/15` records reigns, houses and battles, and library 4 adds the situations, modules, claims, holy places and ruler names below, on seeds 9022 (arid), 9001 (tropical) and 41 (cold), told in 1500 with no supernatural. Claims do not age yet. Generator 14 at 4280e64 is the baseline. Expectation 1's lore half is adapted from library 2 to library 3, the library at the baseline.
 
-Expectations:
+1. **Outcomes are untouched.** On all three seeds, `history.json.gz` with the `rulers` section and the war events' `battles` detail removed is identical to generator 14's, `layers.npz` and `rivers.json` are byte-identical, and library 3 lore built from the new history differs from generator 14's lore only in the generator name and the history digest.
+2. **The record is consistent.** Every succession crisis ends a reign at its polity in its year. Every reign that ended `died` ends at a polity and year where the `polity` stream's death draw falls below the death chance. No two reigns overlap at one polity, and every living polity of two or more places in the 1500 census has exactly one open reign.
+3. **The record is cheap.** The `rulers` section is under 100 KB compressed and under 1% of the history file, and generation is less than 2% slower, by the median of interleaved runs.
+4. **The sizes match 9001's.** Each world has 4,500–7,000 reigns, 10–40 houses reigning in 1500 with five or more reigns, and 50–150 each of conquests of ten or more places and liberations leaving five or more, so each cap of 12 binds.
+5. **Every predicate is both true and false on every world:** `unbroken_line`, `restored_line` and `never_conquered`. `never_conquered` is false for most living polities of two or more places.
+6. **Names are swappable.** Renaming every ruler of one house changes only the `slots` section, and the validator finds no truth mark at odds with the record.
 
-1. Outcomes are untouched. Each history, minus `rulers` and the war `battles` detail, is byte-identical to generator 14's, and the library 2 lore built from it differs only in the history digest.
-2. The record is consistent. Every succession crisis ends a reign at its polity in its decade. Every `died` ends where the polity drew a death. No two reigns overlap at one polity, and every living polity of two or more places has one open reign in 1500.
-3. The record is cheap: under 100 KB compressed, under 1% of the history file, and generation less than 2% slower.
-4. Sized from 9001, each world has 4,500–7,000 reigns, 10–40 houses reigning in 1500 with five or more reigns, and 50–150 conquests and liberations of the sizes above, so each cap of 12 binds.
-5. Every predicate is both true and false on every world. `never_conquered` is mostly false, as on 9001, where it holds for 10 of 93.
-6. Renaming every ruler of one house changes only the `slots` section, and the validator finds no truth mark at odds with the record.
+Reported as failure readouts even if every expectation holds: reigns over 80 years, from capitals without subordinates; king lists made mostly of ten-year reigns; the share of conquests won by a lone city; liberations in the same decade as the conquest; the share of living polities too young for a king list; and restored lines with no earlier reign. The other three claims, `land_was_ours`, `fell_while_divided` and `ruled_since`, are reported but not expected. Then the creator reads one house, one conquest and one liberation from each world.
 
-Report these as failure readouts even if every expectation holds: reigns over 80 years, from capitals without subordinates; king lists made mostly of ten-year reigns; the share of conquests won by a lone city; liberations in the same decade as the conquest; the share of living polities too young for a king list; and restored lines with no earlier reign. Then the creator reads one house, one conquest and one liberation from each world.
+## Decided by the creator
 
-## Open questions for the creator
+The creator approved the five questions with the recommended answers:
 
-1. **Record rulers in the history, or derive them in lore?** Lore could replay the draw, but only through the history's code and census. *Recommended:* the history, in a separate `rulers` section of a generator 15 whose outcomes match 14 byte for byte.
-2. **Reigns, or persons?** *Recommended:* reigns by decade for now; a `ruler` stream for ages, kin and causes of death only if lore needs them.
-3. **May rulers ever change outcomes?** *Recommended:* not now; any such change would be a history trial of its own.
-4. **Holy places as lore entities whose power is belief, or as institutions in the history?** *Recommended:* lore entities; a temple that draws traffic would be a later history trial.
-5. **Names for realms and houses?** *Recommended:* slots keyed to the capital and the house, filled by the naming languages.
+1. **Rulers are recorded in the history,** in a separate `rulers` section of generator `worldwright-regional/15`. Every outcome stays identical to generator 14: houses follow the rules above, battle locations go on war events, and no random draw is added.
+2. **Reigns, not persons.** Reigns are kept by decade. A later `ruler` stream may add ages, kin and causes of death if lore needs them; it is not built now.
+3. **Rulers change no outcome** for now. Any such change would be a history trial of its own.
+4. **Holy places are lore entities** whose power is belief only, since the supernatural setting is none.
+5. **Realm and house names come from the naming languages,** provider `tongues-v2` in `worldwright/lore/names.py` and `language.py`.
+
+### After design 50
+
+The creator read design 50's results and approved four recommendations, which design 51 applies to the same branch:
+
+1. **A reign ends when its capital loses its last subordinate place,** `ended` `diminished`. A capital with no subordinates has no open reign, and a new reign begins only if it heads subordinates again. This changes the record, not an outcome.
+2. **A succession is contested only if some place broke away.** A crisis in which nothing breaks away is an heir's succession, in a chiefdom as in a kingdom or empire.
+3. **The rulers record is compacted** by dropping what can be derived, such as the predecessor and an end year equal to the next reign's start. What cannot be derived is kept, and the readers, the atlas and the region check read the compact form.
+4. **Generator 15 and library 4 are not adopted as tried** in design 50.
+
+### After design 51
+
+The creator read design 51 and decided three more points:
+
+1. **A crisis that leaves the capital no other place crowns no one there.** That ruler never held a realm, so the seat has no open reign until it heads subordinates again, when the existing rule crowns a `founded` reign with a new house. The ruler who died keeps the crisis as the event the reign ended in. This changes the record, not an outcome.
+2. **Expectation 4's ranges are not loosened.** Designs 50 and 51 stay recorded as run. The follow-up, design 51b in the record, gives its own counts and is not a new frozen trial.
+3. **Generator 15 and library 4 are adopted** once design 51b passes the region and lore checks, the outcome identity with generator 14 and the hash-seed check.
+
+Design 51b broke every royal line on the arid world, because a seat left empty by a crisis founded a new house when it regained subordinates. The creator approved a fix, design 51c:
+
+1. **The seat keeps its house** while it has no reign, as a vassal seat keeps its house.
+2. **The house is restored** when the capital heads subordinates again, in a reign that begins `restored`, with no new house.
+3. **The seat forgets its house** only if the place falls, abandoned or seized, or if it is taken by war or submission. A seat taken as a vassal passes the house on to the vassal path, so a rebellion can restore it.
+4. **A line is unbroken while no other house held the seat.** A gap with no reign does not break it.
+
+## As built
+
+Generator 15 and library 4 follow the proposal, with these choices where it left room, revised after designs 50 and 51 as above. The creator adopted them after design 51b; like the rest of the model they stay open to review.
+
+- **When a reign begins and ends.** At the decade's succession step, any polity with subordinates and no ruler gains one, and so does each census polity of two or more places. Both begin `founded` with a new house. A crisis crowns the next reign only if the capital still heads another place; otherwise the seat keeps its house and, when it heads subordinates again, restores it in a reign that begins `restored`, unless it fell or was taken in between. A breakaway at a crisis, or a successful rebel, starts its reign at once only if it heads two or more places; one that leaves alone gains a `founded` reign once it has subordinates, and a vassal's kept house lapses then. At each census, an open reign at a capital that heads no other place ends `diminished`, so the places reigning at a census are exactly its capitals of two or more places. A diminished capital that regains subordinates starts a new house.
+- **Fields.** A reign is known by its id, polity (its capital), house, start and end years, `began` and `ended`, its predecessor (the previous reign at the same capital) and the events that began and ended it. Each house has an id, its seat, its founding reign and, for a breakaway's house, the house it broke from (`cadet_of`, after Crusader Kings' cadet houses). The history saves only what cannot be derived (`worldwright/history/rulers.py`): a reign's polity and `began`; its start event, or its start year if it began without one; `ended`, and for a reign that did not end by death its end event, or its end year if none; and the house only of a restored line. Ids are positions, a predecessor is the previous reign at the seat, a death ends in the year and with the event that the next reign at the seat begins with, unless no reign began there as the ruler died, when the reign keeps its end event, heirs, contested and restored reigns continue their predecessor's house, every other reign founds the next house, and a breakaway's house is a cadet of the house that reigned on where it broke away. Generation checks that the saved form gives back every field. A war's `battles` lists the places fought at in order, the last deciding it. Every stage is fought inside the target polity, so the holder of each is the war's target and is not repeated.
+- **Decade resolution.** A polity that gains its first ruler and loses it to the death draw in the same decade records a reign that starts and ends in one year, and so does an heir or rebel conquered in the decade it began. After design 51b these make up most of the 200–660 one-year reigns per world. A seat that waits after a crisis that left it alone keeps its line.
+- **Situations.** A *royal house* is a house of five or more reigns that still reigns in 1500. A *conquest* is a war that annexed a polity of ten or more places in the census before. A *liberation* is a successful rebellion against the polity that took the rebel by war or submission and held it in every census since, leaving the rebel five or more places. A *fallen seat* is a living place that headed a kingdom or empire of ten or more places and heads none in 1500. A *broken realm* is a kingdom's or empire's crisis with three or more breakaways. Each is capped at 12 by salience.
+- **Modules,** one group of three or four per situation: king list, royal barrows, inauguration stone (oldest living house or a restored line) or founder's tomb; victory chapel (kept conquests), cairn of the fallen or tribute stone; liberation day, oath of the free or a broken yoke; empty hall, kept crown or royal barrows; partition stone, cadet oath or sundering lament. A king list keeps the founder, every reign begun in a crisis and those within living memory. Barrows, inauguration stones, founders' tombs, victory chapels and cairns are marked `holy` in the vocabulary: holy places whose power is belief.
+- **Claims.** The seat of a royal house claims `unbroken_line` (true if no other house held the seat: every reign there was of its house and none ended in a conquest or submission; a gap with no reign does not break it), `ruled_since` its founding (true if its first reign began within 30 years of it) and `never_conquered` (true if no census found it taken into another polity by war or submission). A conqueror claims `land_was_ours` (true if the conquered capital was ever in its polity), the conquered `fell_while_divided` (true if it had a succession crisis or lost a rebellion that year), and a rebel `restored_line` (true if its new reign continued a house older than the rebellion). A gone place's claim passes to a living people, as in library 2.
+- **Names.** A ruler is named in the language of its capital's people as it stood when the reign began, followed by the rarest on its world of the epithets its reign earned: the Conqueror (a conquest as above), the Liberator (a throne won by rebellion), the Restorer (a restored line), the Long (40 years or more) and the Last (the last of its house, which lost its seat). A house is named by the plural of an emblem in its seat's language when it was founded, aged since. A realm is named by a root and the place affix in its capital's language. The atlas shows the reign at a capital, telling a house the lore does not name by where and when it was founded, and the reader names rulers, houses and realms.
+- **Open:** expectation 4's ranges: the cold world misses the conquest and liberation range because of its outcomes, and after design 51c, 9001 and 41 have more than 40 reigning houses of five or more reigns.
+- **Not built:** holy wells, belief claims about a holy place's power, claims that age, positional succession and the `ruler` stream.
