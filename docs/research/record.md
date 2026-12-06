@@ -656,6 +656,58 @@ Hashes, history then lore: 9022 `fa05fca8568280ff`, `d32046c8b167a225`; 9001 `a6
 
 *Learned:* small fixed weights keep rare myths rare, and on these three worlds rare means absent. Even draws let the unconditioned *parted parents* lead more myths than any motif of the land. Blame told only from a people's own record is rare but sound. *For the creator, as already put:* whether to widen what counts as a lapsed duty, and whether to regenerate English-word names. New: whether even beginning draws, which reach design 52's limit for one motif, should stay.
 
+**Mythology, design 52d (widened lapses; rule and expected numbers fixed before the run).** The creator answered the questions after design 52c ([after design 52c](../mythology.md#after-design-52c)):
+
+- widen what counts as a lapsed duty, still from the people's own history and arguable;
+- *parted parents* leading 6 of 15 founding myths is fine;
+- names will follow a "Common" convention in a separate proposal.
+
+Design 52c's record above stands.
+
+*The first rule widened nothing.* It was fixed before any code, and checked by an independent dry run (`experiments/mythology/predict52d.py`) on the saved histories, which 52d does not change. It read only the hearth and its homeland:
+
+- *keep the hearth:* the hearth abandoned, or its households below half their peak;
+- *take no lord:* the hearth, or a place of the people within 25 km, under a capital not of the people;
+- *keep the holy place:* the people's own creation place unkept at any census.
+
+It predicted the same single blame as 52c. Per covenant, the hearths grew at almost every census until the disaster, no homeland place came under a foreign capital, and most covenants broke early: 8 of 15 in the plagues of 710 and 790 or before 650. (The note committed before the run said 9; the count is 8.)
+
+*The second rule, fixed after that dry run and before any code,* adds a place of the people anywhere: abandoned, for the hearth duty (`place_abandoned`), or under a capital not of the people, for the lord duty (`place_ruled`). Its rules are in [after design 52c](../mythology.md#after-design-52c). Because it was chosen after seeing the first rule fail on these worlds, these three seeds do not test it independently.
+
+*Expected before the run,* from the dry run:
+
+| | 9022 | 9001 | 41 |
+| --- | --- | --- | --- |
+| Broken covenants | 2 | 8 | 5 |
+| `punished_for` told, all unsupported | 2 | 3 | 4 |
+| By lapse | `place_abandoned` 2 | `hearth_ruled` 1, `place_ruled` 2 | `place_ruled` 3, `place_abandoned` 1 |
+
+Every told claim rests on a dated census of the people's own places, and none on a remembered holy place. Everything else should equal design 52c's output, apart from the added claims, their slots and ids, and the vocabulary.
+
+*Result: as expected.* The run is on the code of this entry's commit, in `runs/trial52d/`, with seeds generated one at a time and no timing, at the creator's direction.
+
+- `punished_for` was told 2, 3 and 4 times, by exactly the predicted lapses. Every claim's premise is supported by the people's own record, and every claim is unsupported, since the gods' part is belief.
+- 8 of the 9 rest on the widened clauses (`place_abandoned` 3, `place_ruled` 5); only Vengbilshe's (`hearth_ruled`) would have been told before. Most of them concern the plague of 710 on 41 and of 790 and earlier on 9001, where the people had lost a village or let one be ruled from a foreign capital in the centuries before.
+- 6 of 15 broken covenants are still not blamed: 5 on 9001 and 1 on 41.
+- Apart from the new claims, their ids and slots and the vocabulary, the lore equals design 52c's.
+
+Checks:
+
+- Every region passed `tests/check_region.py` and `tests/check_lore.py`.
+- History, layers and rivers were byte-identical to the baseline.
+- Two rebuilds, and builds under `PYTHONHASHSEED` 1, 42, 12345 and random, gave the generator's bytes on every world.
+- Flipping a `punished_for` status, or replacing its `lapse` with another, was caught on every world.
+- Lore files were 145, 145 and 111 KB.
+
+Hashes, history then lore: 9022 `fa05fca8568280ff`, `9d2708621bb04926`; 9001 `a6aacf65c7d1df4d`, `1b5c2c373bd48295`; 41 `78e89f351e2bbbd1`, `5076d8ed986f2b27`.
+
+Samples:
+
+- Jorop on 9022 says its covenant broke in the famine of 1110 because it did not keep its first hearth inhabited. The record shows a place of the Jorop abandoned before then.
+- Fezoun on 41 blames the plague of 710 on taking a lord: a place of the Fezoun was ruled from another people's capital before 710.
+
+*Learned:* hearths and homelands almost never fail before an early disaster, so arguable blame needs the people's other places. With them, 9 of 15 broken covenants are blamed, every one by a dated record, and the validator re-derives each claim's lapse.
+
 ## Performance
 
 **Generation time.** A world took about five minutes, 95% of it in the history. Most of that went to two loops. The founding spacing test made 142 million distance checks, mostly after the map had filled. The mining search re-sorted suppliers and tried empty fuel sources. The fixes:

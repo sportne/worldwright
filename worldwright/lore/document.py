@@ -499,7 +499,7 @@ CLAIMS |= {
     "punished_for": kind(
         "{people}'s covenant broke in {year} because it did not keep its duty: {duty}",
         MYTH_CLAIM,
-        COVENANT | {"year": "int"},
+        COVENANT | {"year": "int", "lapse": "str"},
         judged="history",
     ),
     "here_from_the_first": kind(
@@ -520,6 +520,7 @@ MYTHS = {
     "changes": myth.CHANGES,
     "promises": myth.PROMISES,
     "duties": myth.DUTIES,
+    "lapses": myth.LAPSES,
     "spheres": sorted(myth.SPHERE_WORDS),
     "told": {
         "living": "its people lives in told_in",
