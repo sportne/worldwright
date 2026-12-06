@@ -295,6 +295,18 @@ Generation took 4–14% longer than generator 11, and history files kept their s
 
 *Learned:* a traded good that opens its own links changes who meets whom, and so disease and the political history, far more than its food or work does. *Open:* the creator's choice among the options in the note. Recommended: salt only along links already used, re-timed under the same 5% budget, with markets passing salt on as the next step if distant places go without.
 
+**Salt along links already used (design 53b).** The creator chose design 53's recommended option, recorded as a follow-up rather than a new frozen trial. Salt is sold by a place to itself or along a link that food, ore, fuel, metal or services already used that decade. It never opens a link, and no link is exempt from disease. The salt step therefore moved after food trade and service booking. Salt makers no longer ask for extra food, and salt no longer cheapens food from its salter. Same seeds, variants, envelope and scripts as design 53 ([livelihoods](../livelihoods.md#design-53b-salt-along-links-already-used)).
+
+- Control still reproduced generator 15 byte for byte. Both was byte-identical in parallel, in one process and under another hash seed. A checked run of salt 9022 found that none of 13,005 salt shipments opened a new link.
+- Links used a decade after 1000 fell from design 53's 1,483, 1,763 and 1,650 to 878, 1,341 and 1,326, against generator 15's 717, 1,279 and 1,242. The remaining salt-only links, 138, 57 and 35 a decade, all follow links that only services used.
+- Epidemic deaths in both were 1,139, 8,716 and 10,817, inside the envelope on 9022 and 41 and 9 above it on 9001, against 8,439, 20,757 and 18,523 in design 53. Households rose 1.9%, 2.0% and 3.4%, inside the band. Three of eight measures still fell just outside the envelope on every world. *Fail on the count.*
+- Salt reached 1.7%, 0.6% and 1.4% of places more than 30 km from a source, against 79%, 18% and 44%. The arid world's brine springs were still never worked. *Fail.*
+- The median households of places on marginal sites fell 16%, 23% and 45%, and of places on 9022's small islands 1%. *Fail.*
+- The history grew 12.2%, 3.6% and 7.3% against 6%. *Fail on two worlds.* Timing on 9022 was rough on a loaded machine: medians of 88.6 s against 87.3 s, with the runs spread 9 s and 19 s. The 5% budget was not judged precisely, and by the creator's decision it no longer blocks design 53b.
+- Region and lore checks passed on all nine regions; no lore changed.
+
+*Learned:* carrying salt only where people already trade removes its effect on disease and keeps the history in the noise, but salt then travels a single step from its works. *Open:* the creator's call on market towns passing salt on, the separate step design 53 named, and on the marginal-place expectation, which is noisier than the change it asks for.
+
 ## Lore
 
 **First lore increment.** The model in the [modular lore notes](../modular-lore.md) was tried on the saved version 11 histories of the temperate and tropical climates on seeds 3170, 40411 and 71853 (design 41), with no supernatural, told in 1500. Authored patterns sifted four situations: refuge origins, feud chains of two or more raids, former mining villages, and declining towns that had reached 125 households. Twelve modules added up to two consequences each: entities such as a treaty stone, old workings, a carried hearthstone or a trail of flight; customs such as a flight day, an oath to marry within the hills, a blood price or an enmity; and figures with name slots. Each raid that drove a place out got a claim from the raiders and one from the refugees, marked true, false or unsupported from the events.

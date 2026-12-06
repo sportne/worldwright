@@ -1,6 +1,6 @@
 # More livelihoods · design proposal and trial
 
-The creator asked whether the world should have more livelihoods. Today every place lives by farming, herding or fishing, and some also mine, burn charcoal, work metal, haul goods or serve their neighbours. This note surveys prior work, measures what generator 15's histories offer, evaluates six candidates and proposes a first increment of two livelihoods, with a frozen trial, design 53. The creator approved it with every recommended answer (see [Decided by the creator](#decided-by-the-creator)), and design 53 was frozen before any code was written. Every rule and number under [Proposal](#proposal) was an assumption. The [results](#design-53-results) passed expectations 1 and 2 and failed 3–6, and the [options](#options-for-the-creator) await the creator.
+The creator asked whether the world should have more livelihoods. Today every place lives by farming, herding or fishing, and some also mine, burn charcoal, work metal, haul goods or serve their neighbours. This note surveys prior work, measures what generator 15's histories offer, evaluates six candidates and proposes a first increment of two livelihoods, with a frozen trial, design 53. The creator approved it with every recommended answer (see [Decided by the creator](#decided-by-the-creator)), and design 53 was frozen before any code was written. Every rule and number under [Proposal](#proposal) was an assumption. The [results](#design-53-results) passed expectations 1 and 2 and failed 3–6, mainly because salt-only links spread epidemics. The creator chose salt [option 1](#options-for-the-creator), and [design 53b](#design-53b-salt-along-links-already-used) sends salt only along links already used: epidemic deaths and households return to the noise, but distant places now get almost no salt.
 
 ## Prior work
 
@@ -214,3 +214,44 @@ To cut file size further with any option, routes could record `salt` and census 
 1. *Re-time after salt option 1 (recommended).* Option 1 removes the salt-only links that cost recording, service and disease time. It also shrinks the salt step's orders to links already in use, which should cut most of the step's 4 s, and the loop can stop offering salt to places whose demand is met. Keep the 5% budget and judge it in the re-frozen trial.
 2. *Raise the arid budget to 10%.* Not recommended before option 1 is tried, since most of the cost comes from salt-only links that option 1 removes.
 3. *Adopt wild food alone now.* Its cost was not timed separately. Its own step measured about 0.8 ms a decade on the arid world, 12 ms on the tropical and 4 ms on the cold one, about 3% on the tropical world. Wild alone met expectation 2 and stayed close to the envelope, but it was not frozen to be judged alone, so adopting it needs the creator's call.
+
+## Design 53b: salt along links already used
+
+The creator chose salt option 1 and asked for it to be recorded as a follow-up, design 53b, as designs 51b and 51c were. Design 53 and its failures stay as recorded above. Design 53b is not a new frozen trial; it gives its own counts against the same expectations and the same generator 15 envelope.
+
+**The change.** Salt is sold by a place to itself, or along a link that food, ore, fuel, metal or services already used in the same decade. A salt sale never opens a link of its own, and no link is exempt from disease. Food trade and services are settled later in the decade than salt was, so the salt step now runs after food is traded and services are booked, just before each place's work and growth are counted. Two parts of the frozen design depended on salt coming before food trade, and both are gone: salt makers no longer ask for extra food for their salt work, and buying salt no longer makes food cheaper from the salter. Wild food is unchanged. With both livelihoods off, the generator still reproduces generator 15.
+
+**How it was run.** Generator 16 at the commit that records these results, on seeds 9022, 9001 and 41, as control (`WORLDWRIGHT_LIVELIHOODS=none`), salt and both, measured with the same throwaway scripts as design 53 against design 53's generator 15 regions at bb355c0. Windows 11, Python 3.12.10, NumPy 2.2.6, SciPy 1.15.3. The wild variant has no salt sources, so this change cannot reach it and it was not rerun. A single-process run of salt 9022, with the salt step wrapped to check each sale, matched the parallel run byte for byte. Of 13,005 salt shipments over 150 decades, 7,003 went along a link that also carried goods, 6,002 along a link only services used, and none along a new link.
+
+1. **Nothing else moves: pass.** On all three seeds control reproduced generator 15's history, layers, rivers and lore byte for byte once "regional/16" was read as "regional/15".
+2. **Wild food reaches the margins, not the core.** Not rerun; unchanged from design 53, a pass. In both, hunting gave 0.15%, 1.24% and 2.04% of all food.
+3. **Salt is made and carried: fail, and worse than design 53.**
+   - Salt works in 1500: 177 on 9022, 49 on 9001 and 26 on 41, so the first condition held.
+   - Every kind of source was worked on 9001 and 41. On 9022 the 13 brine springs were still never worked.
+   - Of living places more than 30 km from every source, 1.7% received salt in the decade to 1500 on 9022, 0.6% on 9001 and 1.4% on 41, against 79%, 18% and 44% in design 53. Distant places go short of salt. Market towns that pass salt on would be a separate step for the creator, and none was added.
+4. **The margins gain: fail.** In both, places on marginal sites in 1500 numbered 50, 30 and 23 (generator 15: 46, 30 and 20; its five draws 46–52, 19–36 and 17–22). Their median households fell from 27.7 to 23.1 on 9022 (−16%), from 17.1 to 13.2 on 9001 (−23%) and from 27.3 to 14.9 on 41 (−45%). Places on small islands on 9022 went from 12.8 to 12.7 (−1%). As in design 53, the marginal median varies by more than 10% across generator 15's own draws.
+5. **Unrelated outcomes stay in the noise: fail, on the count of measures only.**
+   - Households in 1500 rose 1.9% on 9022 (102,782 to 104,732), 2.0% on 9001 (153,965 to 157,085) and 3.4% on 41 (54,100 to 55,915), all inside −2% to +8%.
+   - Epidemic deaths returned to the envelope's scale: 1,139 on 9022 (envelope 720–1,834, design 53 8,439), 8,716 on 9001 (5,931–8,707, design 53 20,757), 9 above its top, and 10,817 on 41 (5,998–15,043, design 53 18,523).
+   - Three of the eight measures still fell outside the envelope on every world, against at most two allowed:
+     - 9022: living places (1,012 against 1,007–1,010), wars (6,488 against 6,068–6,456) and mines (30 against 25–29);
+     - 9001: raids (731 against 479–688), epidemic deaths (8,716 against 5,931–8,707) and workshops (145 against 125–133);
+     - 41: living places (747 against 722–738), wars (3,594 against 3,194–3,554) and mines (177 against 166–175).
+   - Most misses are small, just past an edge of five draws.
+   - In salt alone, households moved +2.2%, −1.0% and −0.5%. Epidemic deaths were 664 on 9022, below the envelope; 7,479 on 9001, inside it; and 15,869 on 41, above it.
+6. **It is cheap and reproducible: fail on size; time not judged precisely.**
+   - `history.json.gz` grew 12.2% on 9022, 3.6% on 9001 and 7.3% on 41 in both, against 31.9%, 14.7% and 15.6% in design 53 and a budget of 6%.
+   - Generation time was measured only roughly, on a machine loaded by other work. Three interleaved runs of 9022 took 83.1, 88.6 and 91.8 s for generator 15 and 100.4, 87.3 and 81.4 s for both. The medians were 88.6 and 87.3 s, and the runs spread 9 s and 19 s. Both runs were slower than design 53's measurements of the same seed. The 5% budget was not judged precisely. Since this is prototyping, the creator does not need precise timing, and it no longer blocks design 53b.
+   - Single-process runs and runs under another hash seed matched the parallel run of both byte for byte in every file on all three seeds.
+   - The region check, which includes library 4's lore check, passed on all nine regions. No lore was changed.
+
+**Links per decade.** After year 1000, both used 878 links a decade on 9022, 1,341 on 9001 and 1,326 on 41. Generator 15 used 717, 1,279 and 1,242 (five draws 714–739, 1,279–1,314 and 1,219–1,261), and design 53 used 1,483, 1,763 and 1,650. Of design 53b's links, 138, 57 and 35 a decade carried salt alone. Every one of those followed a link that only services used that decade. Services were not recorded as routes before, so these links now appear in the record and wear roads, but disease already joined those places. Without them, both used 740, 1,284 and 1,291 links a decade, at or just above the envelope's top.
+
+**Failure readouts, both.**
+- Salt works that closed within 20 years of opening: 36% on 9022, 39% on 9001 and 47% on 41, up from 24%, 28% and 41%.
+- Places that put a tenth or more of their households to salt in some decade: 26, 47 and 14, down from 59, 76 and 53. The most any place gave was 25%, 28% and 18% of its households.
+- Salt made in the 1400s and carried to another place: 50%, 67% and 68%, down from 76%, 92% and 92%. Half of it went 14.3 km or less on 9022, 19.0 km on 9001 and 17.0 km on 41.
+- Charcoal burners in 1500: 34, 300 and 261, against envelopes of 31–36, 267–304 and 264–291, so 41 is just below.
+- Island places that made salt: 61, 27 and 3, of which 34, 21 and 3 sold some elsewhere.
+
+**Reading.** Salt along existing links fixes what design 53 broke. Salt adds no contacts, epidemic deaths are back at the envelope's scale, and households stay well inside their band. The history is much smaller than in design 53, though larger than budgeted on two worlds. What remains is reach. Salt now goes one step, from a works to the places it already trades with or serves, so almost no place more than 30 km from a source receives any. This is the outcome option 1 expected, and it is the case for market towns that pass salt on, if the creator wants distant places supplied. The three envelope misses per world are small. The marginal-place expectation is too noisy to judge as written, as in design 53.

@@ -1222,8 +1222,14 @@ class History:
                 providers[:] = [p for p in providers if p[0] not in spent_fuels]
         return worked
 
+    def service_pairs(self):
+        """Pairs of places joined by services bought this decade."""
+        return set()
+
     def salt_trade(self, active, rows, neighbors, capacity, flows):
-        """Make salt at the sources places work and sell it, own salt first, then cheapest."""
+        """Make salt at the sources places work and sell it, own salt first, then cheapest.
+        Salt goes only along a link that food, ore, fuel, metal or services already used
+        this decade, so a salt sale never joins two places that were not already joined."""
         t = self.terrain
         makers, worked = defaultdict(list), {}
         for source in t.salt_sources:
@@ -1242,12 +1248,18 @@ class History:
             + SALT_PER_CATCH * (row["fishing"] + row["hunting"])
             for b, row in rows.items()
         }
+        linked = defaultdict(set)
+        for a, b in self.service_pairs().union(pair(a, b) for a, b in flows):
+            if a in makers:
+                linked[a].add(b)
+            if b in makers:
+                linked[b].add(a)
         orders = sorted(
             [(0, 0.0, maker, maker) for maker in makers]
             + [
-                (1, cost, maker, buyer)
-                for maker in makers
-                for buyer, cost in neighbors[maker].items()
+                (1, neighbors[maker][buyer], maker, buyer)
+                for maker, buyers in linked.items()
+                for buyer in buyers
             ]
         )
         for _, cost, maker, buyer in orders:
@@ -1285,8 +1297,6 @@ class History:
         requested = {}
         for a, row in rows.items():
             professional = row["metalworking"] + row["mining"] + row["charcoal"]
-            if row.get("salting"):
-                professional += row["salting"]
             # Carry a small growth margin, with extra demand from earnings of actual work.
             requested[a] = max(
                 0.0,
@@ -1303,8 +1313,6 @@ class History:
                 if requested[buyer] >= MIN_SHIPMENT:
                     goods = flows.get((buyer, seller), {})
                     barter = goods.get("metal", 0.0)
-                    if goods.get("salt"):
-                        barter += goods["salt"]
                     orders.append((price - min(19.0, 5 * barter), seller, buyer))
         # Split sizeable orders to reduce dependency on any one grower, then
         # backfill demand that other suppliers proved unable to fill.
@@ -1387,6 +1395,9 @@ class History:
         """Update household attributes after a batch of arrivals has joined its destinations."""
 
     def population(self, active, rows, neighbors, changes):
+        # Salt is made and sold once the decade's food is traded and its services booked.
+        if self.terrain.salt_sources:
+            self.salt_worked = self.salt_trade(active, rows, neighbors, *self.decade_trade)
         capacity = {}
         arrivals = defaultdict(list)
         # Households a site can house this decade: fewer while flooded, and at most
@@ -1756,10 +1767,9 @@ class History:
             extracted = defaultdict(float)
             rows = self.base_provisions(active, environmental, effects)
             mines = self.industry(active, rows, neighbors, capacity, flows, extracted)
-            if self.terrain.salt_sources:
-                self.salt_worked = self.salt_trade(active, rows, neighbors, capacity, flows)
             peers = self.provisions_trade(active, rows, neighbors, capacity, flows)
             changes = self.expand_fields(active, rows)
+            self.decade_trade = capacity, flows
             self.population(active, rows, neighbors, changes)
             for deposit, quantity in extracted.items():
                 if self.reserves[deposit] < 0.15 and self.reserves[deposit] + quantity >= 0.15:

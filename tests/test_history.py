@@ -67,6 +67,7 @@ class TerrainStub(SimpleNamespace):
     stage_seeds = {}
     rng = Terrain.rng
     wild = {}
+    salt_sources = ()
     livelihoods = frozenset()
 
 
@@ -75,6 +76,7 @@ class Grid:
 
     stage_seeds = {}
     rng = Terrain.rng
+    salt_sources = ()
 
     def __init__(self, sites, routes):
         self.seed = 7
@@ -1012,17 +1014,22 @@ class LivelihoodTests(unittest.TestCase):
             1: Settlement(1, 0, None, 9.0, 0.0),
             2: Settlement(2, 0, None, 100.0, 0.0),
             3: Settlement(3, 0, None, 300.0, 0.0, fuel=10.0),
+            4: Settlement(4, 0, None, 50.0, 0.0),
         }
         sources = [{"cell": 50, "kind": "solar pan"}, {"cell": 60, "kind": "boiled pan"}]
         near = {50: [(1.0, 1), (2.0, 2)], 60: [(3.0, 3)]}
         history = self.history(sites, sources=sources, near=near)
-        rows = self.salt_rows({1: 0.0, 2: 5.0, 3: 0.5})
-        neighbors = {1: {}, 2: {3: 11.0}, 3: {2: 11.0}}
-        capacity = {(2, 3): 0.6}
+        rows = self.salt_rows({1: 0.0, 2: 5.0, 3: 0.5, 4: 0.0})
+        neighbors = {1: {}, 2: {3: 11.0, 4: 5.0}, 3: {2: 11.0}, 4: {2: 5.0}}
+        capacity = {(2, 3): 0.6, (2, 4): 1.0}
         flows = defaultdict(lambda: defaultdict(float))
+        flows[3, 2]["food"] = 1.0
         worked = history.salt_trade(sites, rows, neighbors, capacity, flows)
         # Place 1 is too small, so place 2 works the solar pan. Place 3 boils salt for itself
         # until its labor runs out, and buys the rest from 2, up to the link's capacity.
+        # Place 4 is nearer to 2 but traded nothing with it this decade, so it gets no salt.
+        self.assertNotIn((2, 4), flows)
+        self.assertEqual(rows[4]["salt_imports"], 0.0)
         self.assertEqual({source: place for source, (place, _) in worked.items()}, {50: 2, 60: 3})
         self.assertAlmostEqual(rows[2]["salt"], SALT_PER_HOUSEHOLD * 100 + 0.6)
         self.assertAlmostEqual(rows[3]["salt"], 0.5 / 0.8)
