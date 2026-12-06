@@ -78,3 +78,4 @@ Measure how many places receive lore, how varied it is across worlds, whether an
 - What makes a place more supernatural: marginal ground, ruins, old battlefields, distance from towns.
 - Which events high supernatural may reinterpret, beyond plague, a hamlet dying out and a desert, and how often.
 - How a consumer asks for swapped details: a new seed for a path, or its own values for chosen slots.
+- Political and sacred memory: rulers, conquests, liberations and holy places, proposed in [political and sacred memory](political-memory.md).
