@@ -21,12 +21,13 @@ place attacked and the attacker's places near it. Places of one polity do not ra
 each other. The trials behind these rules are summarised in docs/research/record.md.
 
 Rulers are recorded, never decided: nothing in the record changes an outcome or draws a number
-(docs/political-memory.md). A place's reign begins when it first heads a polity with
-subordinates, and a capital that loses them keeps its ruler, whom the death draw cannot reach
-until it regains one. A reign ends when its ruler dies by that draw, when the capital is
-conquered or submits, or when it falls, abandoned or seized. An heir continues the house, and
-in a succession crisis the house keeps the capital while each breakaway of two or more places
-starts a cadet house. A successful rebel of two or more places starts a house, unless it was a
+(docs/political-memory.md). A place's reign begins when it heads a polity with
+subordinates. A reign ends when its ruler dies by that draw, when the capital is conquered or
+submits, when it falls, abandoned or seized, or at a census when the capital heads no place but
+itself: it is diminished, and a new house begins if it heads subordinates again. An heir
+continues the house. A succession crisis in which some place breaks away makes the next reign
+contested; the house keeps the capital while each breakaway of two or more places starts a cadet
+house. A crisis in which nothing breaks away is an heir's succession. A successful rebel of two or more places starts a house, unless it was a
 vassal seat, which keeps the house it had before it was taken: a restored line.
 """
 
@@ -35,6 +36,7 @@ from collections import Counter, defaultdict
 
 from .core import TOWN_HOUSEHOLDS
 from .disease import DiseaseHistory
+from .rulers import compact, expand
 
 THETA, SPAN = 0.2, 6
 # Win probability is power to ALPHA; attack and secession weigh costs DELTA by BETA.
@@ -388,7 +390,7 @@ class PolityHistory(DiseaseHistory):
             self.event("succession_crisis", p, polity_kind=kind, broke_away=left)
             crisis = self.last_event()
             self.unseat(p, "died", crisis)
-            self.crown(p, "contested", house, crisis)
+            self.crown(p, "contested" if left else "heir", house, crisis)
             for s in left:
                 if self.pid.get(s) == s and len(self.members_of[s]) >= 2:
                     self.crown(s, "breakaway", event=crisis, cadet_of=house)
@@ -531,11 +533,20 @@ class PolityHistory(DiseaseHistory):
             for p in self.polities()
             if len(self.members_of[p]) >= 2
         ]
+        capitals = {row["capital"] for row in snapshot["polities"]}
+        for p in sorted(set(self.reign) - capitals):
+            self.unseat(p, "diminished")
         for row in snapshot["polities"]:
             if row["capital"] not in self.reign:
                 self.crown(row["capital"], "founded")
 
     def run(self):
         record = super().run()
-        record["rulers"] = {"reigns": self.reigns, "houses": self.houses}
+        record["rulers"] = compact(self.reigns)
+        # The saved form must give back every reign and house.
+        if expand(record["rulers"], record["events"]) != {
+            "reigns": self.reigns,
+            "houses": self.houses,
+        }:
+            raise AssertionError("the compact rulers record loses information")
         return record

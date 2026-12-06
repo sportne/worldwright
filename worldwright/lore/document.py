@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..history.rulers import recorded
 from .modules import ALWAYS, LIBRARY, MODULES, PROVIDERS, SETTINGS, build
 from .names import MEANINGS
 from .sift import TOLD_IN
@@ -25,8 +26,8 @@ REFERENCES = {
     "people": {"in": "history", "table": "peoples", "key": "id", "id": "int"},
     "shock": {"in": "history", "table": "geography.shocks", "key": "id", "id": "str"},
     "deposit": {"in": "history", "table": "geography.deposits", "key": "cell", "id": "int"},
-    "ruler": {"in": "history", "table": "rulers.reigns", "key": "id", "id": "str"},
-    "house": {"in": "history", "table": "rulers.houses", "key": "id", "id": "str"},
+    "ruler": {"in": "lore", "table": "rulers", "key": "id", "id": "str"},
+    "house": {"in": "lore", "table": "houses", "key": "id", "id": "str"},
     "situation": {"in": "lore", "table": "situations", "key": "id", "id": "str"},
     "figure": {"in": "lore", "table": "figures", "key": "id", "id": "str"},
     "entity": {"in": "lore", "table": "entities", "key": "id", "id": "str"},
@@ -478,7 +479,8 @@ FIELDS = {
     "rulers": {
         "name": "the ruler's name slot",
         "began": "founded, heir, contested, breakaway or rebellion",
-        "ended": "died, conquered, submitted, fell or null while reigning in told_in",
+        "ended": "died, conquered, submitted, fell, diminished (its capital headed no other place) "
+        "or null while reigning in told_in",
     },
     "houses": {"name": "the house's name slot", "founded": "the year its first reign began"},
     "peoples": {
@@ -773,7 +775,7 @@ def document(history, header, lore_record):
         }
         for r in lore_record.get("rulers", [])
     ]
-    reigns = {r["id"]: r for r in history.get("rulers", {}).get("reigns", [])}
+    reigns = {r["id"]: r for r in recorded(history)["reigns"]}
     house_rows = [
         {
             "id": h["id"],

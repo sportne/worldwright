@@ -9,6 +9,8 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
+from ..history.rulers import recorded
+
 TOLD_IN, LIVING_MEMORY = 1500, 80
 TOWN, DEPOSIT_KM = 125, 15
 CAP = 12
@@ -89,7 +91,7 @@ class World:
                 self.daughters[s["parent"]].append(s["id"])
         self.living_peoples = {self.people(p, TOLD_IN) for p in self.living_places()} - {None}
         # Rulers, recorded from generator 15 on, and each census's polities of two or more places.
-        rulers = record.get("rulers") or {"reigns": [], "houses": []}
+        rulers = recorded(record)
         self.reigns = {r["id"]: r for r in rulers["reigns"]}
         self.houses = {h["id"]: h for h in rulers["houses"]}
         self.reign_order = {rid: i for i, rid in enumerate(self.reigns)}

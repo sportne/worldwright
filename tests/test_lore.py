@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from check_lore import check_lore
 
+from worldwright.history.rulers import compact
 from worldwright.lore import document, language, names, reader
 from worldwright.lore.modules import build
 from worldwright.lore.reader import LoreFile
@@ -173,7 +174,7 @@ class LoreFileTests(unittest.TestCase):
             }
             for k, (start, end, began) in enumerate(spans)
         ]
-        history["rulers"] = {"reigns": reigns, "houses": [{"id": "h1", "seat": 0, "founder": "r1"}]}
+        history["rulers"] = compact(reigns)
         with tempfile.TemporaryDirectory() as folder:
             lore = LoreFile(saved(history, folder))
         self.assertEqual((lore.problems, check_lore(history, lore)), ([], []))
@@ -186,7 +187,7 @@ class LoreFileTests(unittest.TestCase):
         self.assertEqual((len(lore.rulers), list(lore.houses)), (5, ["h1"]))
         self.assertIn("realm", lore.places[0])
         # A gap between two reigns breaks the line, and the checker catches the claim.
-        reigns[2]["end"] = 30
+        history["rulers"]["reigns"][2] |= {"ended": "diminished", "end": 30}
         self.assertTrue(any("unbroken_line marked true" in f for f in check_lore(history, lore)))
 
     def test_the_same_history_gives_the_same_bytes(self):

@@ -19,7 +19,8 @@ const polityCache = {};
 // Reigns, generator 15 on: [capital, house, start, end, began, ended], reign k+1 at index k.
 const reigns = living.reigns ?? [];
 const reignsAt = {};
-reigns.forEach((r,k)=>(reignsAt[r[0]] ??= []).push(k));
+const houseFounder = {};
+reigns.forEach((r,k)=>{(reignsAt[r[0]] ??= []).push(k); houseFounder[r[1]] ??= k;});
 const beganText = {founded:"founding the house", heir:"as heir", contested:"after a contested succession", breakaway:"breaking away at a ruler's death", rebellion:"by rebellion"};
 function reignInfo(site, year){
   const at=reignsAt[site.id] ?? [];
@@ -27,9 +28,14 @@ function reignInfo(site, year){
   if(k===undefined)return null;
   const [,house,start]=reigns[k];
   const ruler=names.rulers?.[k+1] ?? "A ruler";
-  const houseName=names.houses?.[house] ? "the "+names.houses[house] : "house "+house;
+  // A house the lore does not name is told by where and when it was founded, unless this reign
+  // founded it.
+  const [seat,,founded]=reigns[houseFounder[house]];
+  const houseName=names.houses?.[house] ? " of the "+names.houses[house]
+    : houseFounder[house]===k ? ""
+    : " of a house founded "+(seat===site.id ? "here" : "at "+placeName(seat))+" in "+founded;
   const nth=at.indexOf(k)+1;
-  return ruler+" of "+houseName+" has reigned since "+start+", "+beganText[living.reign_began[reigns[k][4]]]+" · reign "+nth+" at this seat";
+  return ruler+houseName+" has reigned since "+start+", "+beganText[living.reign_began[reigns[k][4]]]+" · reign "+nth+" at this seat";
 }
 function politiesAt(i){
   if(!polityCache[i]){

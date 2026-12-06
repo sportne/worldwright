@@ -12,6 +12,7 @@ from check_lore import check as check_lore_file
 
 from worldwright.history.core import RNG_CHANNELS
 from worldwright.history.polities import RULER_DEATH
+from worldwright.history.rulers import recorded
 
 
 def check_ordinary(world, graph, layers):
@@ -202,46 +203,55 @@ ENDED = {
     "conquered": {"war"},
     "submitted": {"submission", "territorial_submission", None},
     "fell": {"settlement_abandoned", "place_seized"},
+    "diminished": {None},
     None: {None},
 }
+# Saved fields of a reign; the rest are derived (worldwright/history/rulers.py).
+SAVED = {"polity", "began", "start", "start_event", "house", "ended", "end", "end_event"}
 
 
 def check_rulers(record, seed):
     """Check the reigns and houses of generator 15 against the events and censuses, and replay
     every recorded death against the polity stream's draw. seed is the polity stream's seed."""
-    rulers = record["rulers"]
+    assert all(set(row) <= SAVED for row in record["rulers"]["reigns"])
+    rulers = recorded(record)
     reigns, houses = rulers["reigns"], {h["id"]: h for h in rulers["houses"]}
     events = {e["id"]: e for e in record["events"]}
-    by_id = {r["id"]: r for r in reigns}
-    assert [r["id"] for r in reigns] == [f"r{i + 1}" for i in range(len(reigns))]
-    assert list(houses) == [f"h{i + 1}" for i in range(len(houses))]
-    for h in houses.values():
-        first = by_id[h["founder"]]
-        assert first["house"] == h["id"] and first["polity"] == h["seat"]
-        assert "cadet_of" not in h or h["cadet_of"] in houses
+    years = [snap["year"] for snap in record["snapshots"]]
+    census = {
+        snap["year"]: {row["capital"] for row in snap.get("polities", [])}
+        for snap in record["snapshots"]
+    }
     at = {}
     for r in reigns:
-        assert r["house"] in houses and r["began"] in BEGAN and r["ended"] in ENDED
+        assert r["began"] in BEGAN and r["ended"] in ENDED
         assert (r["end"] is None) == (r["ended"] is None) and (r["end"] or 1500) >= r["start"]
         ender = events.get(r["end_event"])
         assert (None if ender is None else ender["type"]) in ENDED[r["ended"]]
         assert ender is None or (ender["year"], ender["site"]) == (r["end"], r["polity"])
-        if r["began"] in ("heir", "contested"):
-            before = by_id[r["predecessor"]]
-            assert before["house"] == r["house"] and before["ended"] == "died"
-            assert before["end"] == r["start"] and before["polity"] == r["polity"]
+        starter = events.get(r["start_event"])
+        assert (
+            starter is None
+            or (starter["year"], starter["site"]) == (r["start"], r["polity"])
+            or (r["began"] == "breakaway")
+        )
         if r["began"] == "rebellion":
-            e = events[r["start_event"]]
-            assert e["type"] == "rebellion" and e["details"]["succeeded"]
-            assert (e["year"], e["site"]) == (r["start"], r["polity"])
+            assert starter["type"] == "rebellion" and starter["details"]["succeeded"]
         if r["began"] == "breakaway":
-            e = events[r["start_event"]]
-            assert e["type"] == "succession_crisis" and r["polity"] in e["details"]["broke_away"]
+            assert starter["type"] == "succession_crisis"
+            assert r["polity"] in starter["details"]["broke_away"]
+        # A succession is contested exactly when some place broke away.
+        if r["began"] == "contested" or (r["began"] == "heir" and starter is not None):
+            assert starter["type"] == "succession_crisis"
+            assert bool(starter["details"]["broke_away"]) == (r["began"] == "contested")
         if r["ended"] == "died":
             draw = np.random.default_rng(
                 np.random.SeedSequence([seed, RNG_CHANNELS["polity"], r["end"], r["polity"], 0])
             )
             assert draw.random() < RULER_DEATH, r["id"]
+        # A reign is diminished at a census whose polities its capital does not head.
+        if r["ended"] == "diminished":
+            assert r["end"] in census and r["polity"] not in census[r["end"]], r["id"]
         at.setdefault(r["polity"], []).append(r)
     for chain in at.values():
         for a, b in pairwise(chain):
@@ -252,24 +262,18 @@ def check_rulers(record, seed):
             assert died[e["site"], e["year"]]["end_event"] == e["id"]
         if e["type"] == "war":
             assert e["details"]["battles"]
-    for snap in record["snapshots"]:
-        year = snap["year"]
-        for row in snap.get("polities", []):
-            ruling = [
-                r
-                for r in at.get(row["capital"], [])
-                if r["start"] <= year and (r["end"] is None or r["end"] > year)
-            ]
-            assert len(ruling) == 1, (year, row["capital"], ruling)
-    capitals = {
-        r["id"]
-        for r in record["snapshots"][-1]["sites"]
-        if not r["abandoned"] and r.get("polity") == r["id"]
-    }
-    assert all(r["polity"] in capitals for r in reigns if r["end"] is None)
+    # At every census, the places that reign are exactly the capitals of two or more places.
+    for year in years:
+        ruling = sorted(
+            r["polity"]
+            for r in reigns
+            if r["start"] <= year and (r["end"] is None or r["end"] > year)
+        )
+        assert ruling == sorted(census[year]), year
     print(
         f"Seed {record['seed']} | {len(reigns)} reigns | {len(houses)} houses | "
-        f"{sum(r['end'] is None for r in reigns)} open in 1500"
+        f"{sum(r['end'] is None for r in reigns)} open in 1500 | "
+        f"{len(json.dumps(record['rulers'], separators=(',', ':'))) // 1024} KB saved"
     )
 
 

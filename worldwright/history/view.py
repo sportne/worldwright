@@ -6,6 +6,7 @@ from math import isclose
 from .core import WELL_HOUSEHOLDS
 from .founding import NEAR_LIMIT
 from .roads import GOODS, road_edge_spans
+from .rulers import recorded
 
 STAGES = [
     {"name": "hamlet", "min_households": 0},
@@ -44,7 +45,7 @@ SITE_EVENTS = {
 POLITY_KINDS = ["chiefdom", "city-state", "kingdom", "empire"]
 POLITY_ROLES = {"place": 0, "seat": 1, "capital": 2, "vassal": 3}
 REIGN_BEGAN = ["founded", "heir", "contested", "breakaway", "rebellion"]
-REIGN_ENDED = [None, "died", "conquered", "submitted", "fell"]
+REIGN_ENDED = [None, "died", "conquered", "submitted", "fell", "diminished"]
 
 
 def tenth(value):
@@ -192,7 +193,7 @@ def history_view(record):
             REIGN_BEGAN.index(r["began"]),
             REIGN_ENDED.index(r["ended"]),
         ]
-        for r in record.get("rulers", {}).get("reigns", [])
+        for r in recorded(record)["reigns"]
     ]
     geography = record.get("geography", {})
     roads = record.get("roads", [])

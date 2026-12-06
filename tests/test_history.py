@@ -52,6 +52,7 @@ from worldwright.history.peoples import (
     marriage_partners,
 )
 from worldwright.history.polities import PolityHistory
+from worldwright.history.rulers import compact, expand
 
 WIDTH = 100
 
@@ -760,6 +761,11 @@ class PolityTests(unittest.TestCase):
             (50, "h1", "rebellion", "r1"),
         )
         self.assertEqual((reign["start_event"], len(history.houses)), (rising["id"], 1))
+        # The saved record names the restored house and gives every reign back.
+        saved = compact(history.reigns)
+        self.assertEqual(saved["reigns"][-1]["house"], "h1")
+        full = {"reigns": history.reigns, "houses": history.houses}
+        self.assertEqual(expand(saved, history.ledger), full)
 
     def test_a_much_weaker_neighbour_submits_without_battle(self):
         terrain = Grid({0: 20.0, 50: 20.0}, {0: {50: 20.0}, 50: {0: 20.0}})

@@ -18,6 +18,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from worldwright.history.rulers import recorded  # noqa: E402
 from worldwright.lore.document import FILE, all_refs  # noqa: E402
 from worldwright.lore.modules import EPITHETS, HOARD_KM, HOARD_STORES, SINCE_FOUNDING  # noqa: E402
 from worldwright.lore.reader import SECTIONS, LoreFile  # noqa: E402
@@ -63,7 +64,7 @@ def check_lore(record, lore):
         "shock": {s["id"] for s in record["geography"]["shocks"]},
         "deposit": {d["cell"] for d in record["geography"]["deposits"]},
     }
-    rulers = record.get("rulers", {"reigns": [], "houses": []})
+    rulers = recorded(record)
     reigns = {r["id"]: r for r in rulers["reigns"]}
     houses = {h["id"]: h for h in rulers["houses"]}
     known |= {"ruler": set(reigns), "house": set(houses)}
@@ -420,7 +421,7 @@ def check_lore(record, lore):
 def reign_epithets(record):
     """The epithets each reign earned, found again from the record, and how many reigns on the
     world earned each."""
-    rulers = record.get("rulers", {"reigns": [], "houses": []})
+    rulers = recorded(record)
     houses = {h["id"]: h for h in rulers["houses"]}
     last_of = {}
     for r in rulers["reigns"]:

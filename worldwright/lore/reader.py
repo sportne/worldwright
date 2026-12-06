@@ -171,7 +171,7 @@ class LoreFile:
                     self.problems.append(f"{item['id']}: unknown module {item['module']}")
                 for _, role, ref in self.refs_of(section, item):
                     kind_, ident = self.parse(ref)
-                    if self.references[kind_]["in"] == "lore" and ref not in self.records:
+                    if self.references[kind_]["in"] == "lore" and self.get(ref) is None:
                         self.problems.append(f"{item['id']}: {role} {ref} unresolved")
                     if kind_ == "place":
                         place = self.places.get(ident)
