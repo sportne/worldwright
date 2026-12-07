@@ -1,7 +1,6 @@
 """Render a self-contained atlas exclusively from a saved region."""
 
 import base64
-import gzip
 import io
 import json
 import os
@@ -12,6 +11,8 @@ import numpy as np
 from PIL import Image, ImageColor
 
 from .history import history_view, load_history
+from .lore.first_hearth import first_hearth
+from .lore.reader import LoreFile, statement_collection
 from .relief import terrain_image
 
 
@@ -78,32 +79,33 @@ def climate_maps(settings, codes, ocean, temperature, moisture):
     return {key: map_image(rgb, wet, ocean) for key, rgb in layers.items()}, scales
 
 
-def lore_names(region):
+def lore_names(region, lore=None):
     """Place and people names from the region's lore file, if it has one: what each place name
     means, and the form an old name took when it was given; and the names of the rulers, houses
     and realms the lore tells of, by reign number, house number and capital."""
-    path = region / "lore.json.gz"
     names = {"places": {}, "peoples": {}, "meanings": {}, "formed": {}}
     names |= {"rulers": {}, "houses": {}, "realms": {}}
-    if path.exists():
-        with gzip.open(path, "rt", encoding="utf-8") as source:
-            for slot in json.load(source)["slots"]:
-                political = {"ruler_name": "ruler", "house_name": "house", "realm_name": "capital"}
-                role = political.get(slot["kind"])
-                if role:
-                    ident = slot["roles"][role].split(":")[1]
-                    key = {"ruler": "rulers", "house": "houses", "capital": "realms"}[role]
-                    names[key][int(ident.lstrip("rh"))] = slot["value"]
-                kind = {"place_name": "place", "people_name": "people"}.get(slot["kind"])
-                if kind:
-                    ident = int(slot["roles"][kind].split(":")[1])
-                    names[kind + "s"][ident] = slot["value"]
-                    words = slot["values"].get("meaning") or []
-                    if kind == "place" and any(words):
-                        names["meanings"][ident] = " ".join(w or "..." for w in words)
-                    formed = slot["values"].get("formed_as")
-                    if kind == "place" and formed not in (None, slot["value"]):
-                        names["formed"][ident] = [formed, slot["values"]["formed_in"]]
+    if lore is None:
+        if not (region / "lore.json.gz").is_file():
+            return names
+        lore = LoreFile(region)
+    for slot in lore.data["slots"]:
+        political = {"ruler_name": "ruler", "house_name": "house", "realm_name": "capital"}
+        role = political.get(slot["kind"])
+        if role:
+            ident = slot["roles"][role].split(":")[1]
+            key = {"ruler": "rulers", "house": "houses", "capital": "realms"}[role]
+            names[key][int(ident.lstrip("rh"))] = slot["value"]
+        kind = {"place_name": "place", "people_name": "people"}.get(slot["kind"])
+        if kind:
+            ident = int(slot["roles"][kind].split(":")[1])
+            names[kind + "s"][ident] = slot["value"]
+            words = slot["values"].get("meaning") or []
+            if kind == "place" and any(words):
+                names["meanings"][ident] = " ".join(w or "..." for w in words)
+            formed = slot["values"].get("formed_as")
+            if kind == "place" and formed not in (None, slot["value"]):
+                names["formed"][ident] = [formed, slot["values"]["formed_in"]]
     return names
 
 
@@ -173,8 +175,13 @@ def render(region):
         raise ValueError("Render reads schema 5 regions. Older regions keep their saved atlas.")
     graph = json.loads((region / "rivers.json").read_text(encoding="utf-8"))
     data = map_layers(region, manifest, graph)
-    data["living"] = history_view(load_history(region / "history.json.gz"))
-    data["names"] = lore_names(region)
+    history = load_history(region / "history.json.gz")
+    data["living"] = history_view(history)
+    lore = LoreFile(region) if (region / "lore.json.gz").is_file() else None
+    data["names"] = lore_names(region, lore)
+    data["statements"] = statement_collection(history, lore)
+    data["book"] = first_hearth(history, lore)
+    del history, lore
     template = Path(__file__).with_name("atlas.html").read_text(encoding="utf-8")
     map_ui = Path(__file__).with_name("atlas-map.js").read_text(encoding="utf-8")
     template = template.replace("/*MAP_UI*/\n", map_ui)

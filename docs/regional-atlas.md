@@ -82,3 +82,7 @@ The thresholds are working assumptions, not calibrated yields. [Experiments behi
 Re-rendering an earlier schema 5 region can recover its worn road links from saved freight paths and cargo. Older histories show only founding itineraries still present in the save and mining details supported by their event ledgers.
 
 Check a saved region with `python tests/check_region.py runs/atlas/42`. Where the region has lore, the check also resolves every reference against the history and judges every claim again. Print a gazetteer of the places with the most lore with `python worldwright/lore/reader.py runs/atlas/42`.
+
+**History and lore statements** lets you look up an event or claim by its occurrence ID, such as `event:e15`. Each sentence shows its shared type ID and any evidence the claim cites. Switch between Common and native names, or compare the same sentence using `python worldwright/lore/reader.py runs/atlas/42 --statement event:e15` with or without `--native`. The place inspector also uses these catalog entries for founding and recent events. [Statement catalog](modular-lore.md#statement-rendering-prototype)
+
+On the seed 41 trial world, **Read The First Hearth** opens a short Fezoun book. Choose Fezoun or English above the title. Both editions keep the deities' native names. [Read both editions](mythology.md#the-first-hearth)

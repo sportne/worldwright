@@ -216,6 +216,43 @@ class LoreFileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "undeclared key mood"):
             document.document(history, HEADER, built)
 
+    def test_statement_examples_keep_sources_and_swap_only_names(self):
+        history = small_history()
+        with tempfile.TemporaryDirectory() as folder:
+            lore = LoreFile(saved(history, folder))
+        for year, site, parent, count in [(0, 0, None, 12), (10, 1, 0, 1.0), (20, 2, 1, 3)]:
+            history["events"].append(
+                {
+                    "id": f"found{site}",
+                    "type": "settlement_founded",
+                    "year": year,
+                    "site": site,
+                    "details": {"households": count, "parent": parent},
+                }
+            )
+        examples = reader.statement_collection(history, lore)
+        cohort, daughter, disputed = [examples["records"][key] for key in examples["preview"]]
+        self.assertEqual(daughter["type_id"], "event.settlement_founded.from_origin")
+        self.assertEqual(daughter["id"], "event:found1")
+        second = examples["records"]["event:found2"]
+        self.assertEqual(second["type_id"], daughter["type_id"])
+        self.assertEqual(second["roles"]["origin"], daughter["roles"]["settlement"])
+        self.assertIn(daughter["type_id"], examples["catalog"]["types"])
+        self.assertEqual(cohort["roles"], {"settlement": "place:0"})
+        self.assertEqual(daughter["roles"], {"settlement": "place:1", "origin": "place:0"})
+        examples["names"]["place:0"] = {"common": "Oldlake", "native": "Wonokrai"}
+        self.assertIn(
+            "12 households founded Oldlake", reader.statement_text(examples, cohort, "common")
+        )
+        self.assertIn(
+            "1 household from Wonokrai", reader.statement_text(examples, daughter, "native")
+        )
+        source = lore.get(disputed["id"])
+        self.assertEqual(disputed["basis"], source["basis"])
+        self.assertEqual(disputed["roles"]["speaker"], source["speaker"])
+        self.assertEqual(disputed["terms"]["assessment"], "status." + source["status"])
+        self.assertIn("claimed", reader.statement_text(examples, disputed, "common"))
+
     def test_the_reader_needs_only_the_standard_library(self):
         tree = ast.parse(Path(reader.__file__).read_text(encoding="utf-8"))
         modules = {
@@ -226,7 +263,7 @@ class LoreFileTests(unittest.TestCase):
         } | {
             node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
         }
-        self.assertLessEqual(modules, {"argparse", "collections", "gzip", "json", "pathlib"})
+        self.assertLessEqual(modules, {"argparse", "collections", "gzip", "json", "pathlib", "re"})
 
 
 class NameTests(unittest.TestCase):

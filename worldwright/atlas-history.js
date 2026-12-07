@@ -102,14 +102,33 @@ function roles(site, i) {
   return list;
 }
 
+const foundingRecords = new Map();
+const resettlementRecords = new Map();
+for (const record of Object.values(data.statements.records)) {
+  if (!record.type_id.startsWith("event.settlement_founded.")) continue;
+  const site = Number(record.roles.settlement.split(":")[1]);
+  if (record.type_id.endsWith(".resettled")) resettlementRecords.set(site + "/" + record.values.year, record);
+  else foundingRecords.set(site, record);
+}
+
+function statementText(record, mode = "native") {
+  const {catalog, names} = data.statements;
+  const words = {...record.values};
+  for (const [key, ref] of Object.entries(record.roles)) words[key] = ref === null ? "unknown" : names[ref][mode];
+  for (const [key, term] of Object.entries(record.terms)) words[key] = catalog.terms[term];
+  return catalog.types[record.type_id].replace(/{(\w+)}/g, (_, key) => words[key]);
+}
+
 function founding(site) {
-  if(site.cause==="founding group")return "One of the founding groups in year 0.";
-  if(site.cause==="drift landing")return "Founded in "+site.founded+" by "+countLabel(Math.round(site.survivors),"household")+" from "+placeName(site.parent)+" whose vessel went astray on a trade route and came ashore on this island.";
-  const hard=site.marginal?" on hard ground that other settlers passed over":"";
-  if(site.cause==="refuge")return "Founded in "+site.founded+" as a refuge by households from "+placeName(site.parent)+", which raiders from "+placeName(site.raider)+" had "+(site.outcome==="seized"?"seized":"driven out")+(site.marginal?", on hard ground that other settlers passed over":"")+".";
-  let text="Founded in "+site.founded+(site.island?" on an island":"")+" by households from "+placeName(site.parent)+hard;
-  if(site.cause==="longer expedition")text+=" on a longer expedition of "+site.journey_cost.toFixed(1)+" travel units";
-  text+=".";
+  const record = foundingRecords.get(site.id);
+  let text = record ? statementText(record) : "Founded in " + site.founded +
+    (site.parent == null ? "." : " by households from " + placeName(site.parent) + ".");
+  if(site.cause==="founding group")return text;
+  if(site.cause==="drift landing")return text+" Their vessel went astray on a trade route and came ashore on this island.";
+  if(site.cause==="refuge")text+=" The settlers fled after raiders from "+placeName(site.raider)+(site.outcome==="seized"?" seized their home.":" drove them out.");
+  if(site.marginal)text+=" They settled on hard ground that other settlers passed over.";
+  if(site.island)text+=" The settlement is on an island.";
+  if(site.cause==="longer expedition")text+=" The expedition covered "+site.journey_cost.toFixed(1)+" travel units.";
   if(site.by_boat)text+=" The journey included a boat passage.";
   if(site.kind==="pioneer")text+=" The settlers cleared their first fields from woodland.";
   if(site.kind==="well")text+=" With no lake or river nearby, the village relies on a well that can supply at most "+countLabel(site.well_households,"household")+".";
@@ -125,7 +144,8 @@ function siteInfo(site) {
   const meaning=note.length?" ("+note.join(", ")+")":"";
   const info=[siteName(site,i)+meaning+(kinds.length?" · "+kinds.join(", "):""), founding(site)];
   for(const [resettled,parent] of site.resettlements ?? []){
-    if(resettled<=year)info.push("Resettled in "+resettled+" by households from "+placeName(parent)+".");
+    const record = resettlementRecords.get(site.id + "/" + resettled);
+    if(resettled<=year)info.push(record ? statementText(record) : "Resettled in "+resettled+" by households from "+placeName(parent)+".");
   }
   if(occupied(site,i)){
     const h=site.households[i];
@@ -149,16 +169,10 @@ function siteInfo(site) {
   const recent=living.events.filter(e=>e.site===site.id && e.year<=year && e.type!=="settlement_founded").slice(-5);
   if(recent.length){
     info.push("","Recent events");
-    const raidText={raided:"raided by",repelled:"repelled raiders from",seized:"seized by",fled:"fled after a raid by"};
-    const describe=e=>e.type==="raid"?raidText[e.outcome]+" "+e.raider+(e.revenge?" in revenge":"")
-      :e.type==="feud_settled"?"settled a feud with "+e.raider+(e.paid?", which paid back "+e.paid.toFixed(1)+" in stores":"")
-      :e.type==="war"?"attacked by the polity of "+e.attacker+(e.taken?", losing "+countLabel(e.taken,"place"):", and held")
-      :e.type==="rebellion"?(e.succeeded?"broke away from ":"rebelled against ")+e.polity
-      :e.type==="submission"?"submitted to the polity of "+e.overlord+" with "+countLabel(e.places,"place")
-      :e.type==="territorial_submission"?"lost "+countLabel(e.places,"place")+" to the polity of "+e.overlord+" by submission"
-      :e.type==="succession_crisis"?"succession crisis"+(e.lost?", "+countLabel(e.lost,"subordinate")+" broke away":"")
-      :e.type.replaceAll("_"," ")+(e.hazard?" ("+e.hazard.replaceAll("_"," ")+")":"");
-    for(const e of recent)info.push(e.year+" · "+describe(e));
+    for (const event of recent) {
+      const record = data.statements.records["event:" + event.id];
+      info.push(record ? statementText(record) : event.year + " · " + event.type.replaceAll("_", " "));
+    }
   }
   return info.join("\n");
 }
@@ -435,4 +449,33 @@ function initHistory(){
   for(const id of ["minerals","inhabited","roads"])$(id).onchange=showHistory;
   $("placeChoice").onchange=()=>inspectFeature($("placeChoice").value,true);
   showHistory();
+}
+
+function initStatements() {
+  const {records, preview} = data.statements;
+  const panel = $("statementPanel"), selector = $("statementNames"), list = $("statementList");
+  const search = $("statementId");
+  function drawStatements() {
+    list.replaceChildren();
+    const id = search.value.trim();
+    const keys = id ? [id] : preview;
+    for (const key of keys) {
+      const record = Object.hasOwn(records, key) ? records[key] : null;
+      if (!record) {
+        list.textContent = "No event or claim has that ID.";
+        return;
+      }
+      const paragraph = document.createElement("p"), source = document.createElement("small");
+      source.textContent = record.id + " [" + record.type_id + "]" +
+        (record.basis?.length ? " (basis " + record.basis.join(", ") + ")" : "");
+      paragraph.append(statementText(record, selector.value), document.createElement("br"), source);
+      list.append(paragraph);
+    }
+  }
+  if (!Object.keys(records).length) return;
+  selector.addEventListener("change", drawStatements);
+  search.addEventListener("input", drawStatements);
+  drawStatements();
+  panel.hidden = false;
+  if (location.hash === "#statements") $("statements").open = true;
 }

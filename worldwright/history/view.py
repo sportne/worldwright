@@ -208,7 +208,7 @@ def history_view(record):
             )
         )
     events = [
-        {"year": e["year"], "site": e["site"], "type": e["type"], **brief(e)}
+        {**{k: e[k] for k in ("id", "year", "site", "type") if k in e}, **brief(e)}
         for e in record["events"]
         if e["type"] in SITE_EVENTS and "site" in e
     ]

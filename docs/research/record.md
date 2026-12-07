@@ -345,6 +345,10 @@ Expectation 3's reach is judged only over distant places with a path of at most 
 
 ## Lore
 
+**Independent prose translation.** On seed 41, all six passages of the development book reproduced the existing Fezoun edition. An unchanged 1919 Aesop fable yielded zero complete translations in seven sentences. The vocabulary inventory flagged 50 of 83 distinct English forms. A separate conditional using familiar words also failed when its comma was removed. The translator needs evaluation of sentence structure as well as vocabulary on new authors. [Trial, diagnostics and reproduction](../languages.md#independent-fable-trial)
+
+**Native editions for flavor.** The creator chose to prioritize the authored English. The reader now renders passages outside the grammar word by word, coining repeatable forms for unfamiliar words. On seed 41 the same Aesop fable produced a complete seven-sentence Fezoun reading, with all three paragraphs preserved.
+
 **First lore increment.** The model in the [modular lore notes](../modular-lore.md) was tried on the saved version 11 histories of the temperate and tropical climates on seeds 3170, 40411 and 71853 (design 41), with no supernatural, told in 1500. Authored patterns sifted four situations: refuge origins, feud chains of two or more raids, former mining villages, and declining towns that had reached 125 households. Twelve modules added up to two consequences each: entities such as a treaty stone, old workings, a carried hearthstone or a trail of flight; customs such as a flight day, an oath to marry within the hills, a blood price or an enmity; and figures with name slots. Each raid that drove a place out got a claim from the raiders and one from the refugees, marked true, false or unsupported from the events.
 
 - Every expectation held. A separate validator found no reference or truth mark at odds with the history on any world, and redrawing the names along one path changed nothing else.

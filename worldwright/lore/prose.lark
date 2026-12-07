@@ -1,0 +1,36 @@
+// A sentence must consume the complete input. Quotation marks and terminal
+// punctuation are preserved by the caller so a speech tag stays outside speech.
+?sentence: clause
+         | sentence ","? JOIN sentence -> sequence
+?clause: SUB clause "," clause          -> subordinate
+       | front ","? clause              -> sequence
+       | JOIN clause                    -> sequence
+       | np vp                          -> finite
+       | vp                             -> imperative
+?front: pp | time | ADV
+?time: DET? MOD* TIME ADV?              -> nominal
+?np: single | single JOIN np             -> sequence
+?single: simple
+       | simple REL vp                  -> relative
+       | simple gerund                  -> relative
+?simple: PRON | INDEF
+       | owned
+       | DET? MOD* noun                 -> nominal
+owned.3: possessor simple
+?possessor: POSS | simple "'s"
+?noun: NOUN | TIME | INDEF | NAME
+pp: PREP np
+?vp: predicate
+   | predicate ","? JOIN vp             -> sequence
+predicate: verbs argument*
+?argument: pp | np | MOD | ADV | PARTICLE | time | gerund | infinitive
+         | COMP clause                  -> sequence
+         | WH vp                        -> sequence
+         | WH clause                    -> sequence
+         | WH infinitive                -> sequence
+         | BARE argument*               -> dependent_verb
+gerund: GERUND argument*
+infinitive: "to" predicate
+verbs: AUX* NEG? VERB
+%import common.WS
+%ignore WS

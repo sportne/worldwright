@@ -7,12 +7,13 @@ Usage: python reader.py REGION_OR_LORE_FILE [--places N] [--languages] [--myths]
 prints the header, counts and a gazetteer of the N places with the most kinds of lore, and with
 --myths each people's myths, from library 5 on. From library 6 a name with a Common form, the
 trade speech rendered as English, shows it first and the native name after it; --native shows
-native names only.
+native names only. Use --statements with a region to compare sample history facts and lore claims.
 """
 
 import argparse
 import gzip
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -38,6 +39,212 @@ LORE_KIND = {
 }
 
 
+# Stable statement type IDs are distinct from IDs of individual events and claims.
+# Keep this catalog in the portable reader. The atlas embeds the same entries.
+EVENT_PATTERNS = {
+    "settlement_founded.from_origin": "In year {year}, {households} {unit} from {origin} founded {settlement}.",
+    "settlement_founded.initial": "In year {year}, {households} {unit} founded {settlement}.",
+    "settlement_founded.resettled": "In year {year}, {households} {unit} from {origin} resettled {settlement}.",
+    "settlement_abandoned": "{settlement} was abandoned in {year}.",
+    "market_opened": "A market opened at {settlement} in {year}.",
+    "market_lost": "{settlement} lost its market in {year}.",
+    "town_emerged": "{settlement} became a town in {year}.",
+    "town_lost": "{settlement} lost its town status in {year}.",
+    "city_emerged": "{settlement} became a city in {year}.",
+    "city_lost": "{settlement} lost its city status in {year}.",
+    "mine_opened": "Mining began at {settlement} in {year}.",
+    "mine_closed": "Mining ceased at {settlement} in {year}.",
+    "workshop_opened": "Metalworking began at {settlement} in {year}.",
+    "workshop_closed": "Metalworking ceased at {settlement} in {year}.",
+    "salt_works_opened": "Salt works opened at {settlement} in {year}.",
+    "salt_works_closed": "Salt works closed at {settlement} in {year}.",
+    "quarry_opened": "Quarrying began at {settlement} in {year}.",
+    "quarry_closed": "Quarrying ceased at {settlement} in {year}.",
+    "charcoal_burning_began": "Charcoal burning began at {settlement} in {year}.",
+    "charcoal_burning_ended": "Charcoal burning ceased at {settlement} in {year}.",
+    "well_dug": "A well was dug at {settlement} in {year}.",
+    "population_loss": "The population of {settlement} fell in {year}.",
+    "population_growth": "The population of {settlement} grew in {year}.",
+    "shock_impact": "{settlement} experienced {hazard} in {year}.",
+    "inundation": "Floodwaters reached {settlement} in {year}.",
+    "migration": "Households moved from {settlement} to {destination} in {year}.",
+    "scouting_party": "{settlement} sent out scouts in {year}.",
+    "exploring_voyage": "An exploring voyage left {settlement} in {year}.",
+    "place_seized": "{raider} seized {settlement} in {year}.",
+    "raid.raided": "{raider} raided {settlement} in {year}{revenge}.",
+    "raid.repelled": "{settlement} repelled raiders from {raider} in {year}{revenge}.",
+    "raid.seized": "Raiders from {raider} seized {settlement} in {year}{revenge}.",
+    "raid.fled": "Households fled {settlement} after a raid from {raider} in {year}{revenge}.",
+    "feud_settled": "{settlement} settled a feud with {raider} in {year}.",
+    "feud_settled.payment": "{settlement} settled a feud with {raider} in {year} for a payment of {paid} in stores.",
+    "war.held": "{settlement} held against the polity of {attacker} in {year}.",
+    "war.loss": "The polity of {attacker} attacked {settlement} in {year} and took {taken} {unit}.",
+    "rebellion.succeeded": "{settlement} broke away from {polity} in {year}.",
+    "rebellion.failed": "{settlement} rebelled against {polity} in {year} and failed.",
+    "submission": "{settlement} submitted to {overlord} in {year} with {places} {unit}.",
+    "territorial_submission": "{settlement} lost {places} {unit} to {overlord} by submission in {year}.",
+    "succession_crisis": "A succession crisis struck {settlement} in {year}.",
+    "succession_crisis.breakaway": "In {year}, {lost} {unit} broke away during a succession crisis at {settlement}.",
+    "ore_found": "Prospectors from {finder} discovered {deposit} in {year}.",
+    "ore_exhausted": "{deposit} was worked out in {year}.",
+    "deep_workings_opened": "Deeper workings opened at {deposit} in {year}.",
+    "crossing_closed": "A crossing on route {route} closed in {year}.",
+}
+TERMS = {
+    "household.one": "household",
+    "household.many": "households",
+    "place.one": "place",
+    "place.many": "places",
+    "subordinate.one": "subordinate",
+    "subordinate.many": "subordinates",
+    "raid.revenge": " in revenge",
+    "none": "",
+    "status.true": "The recorded history supports this claim.",
+    "status.false": "The recorded history contradicts this claim.",
+    "status.unsupported": "The recorded history does not establish this claim.",
+}
+
+
+def statement_catalog(vocabulary):
+    types = {"event." + key: text for key, text in EVENT_PATTERNS.items()}
+    for predicate, spec in vocabulary.get("claims", {}).items():
+        types["claim." + predicate] = (
+            "In {told_in}, {speaker} claimed that " + spec["gloss"] + ". {assessment}"
+        )
+    return {"version": 2, "types": types, "terms": TERMS}
+
+
+def event_statement(event):
+    if "id" not in event:
+        return None
+    kind, details = event["type"], event.get("details", {})
+    roles = {}
+    if "site" in event:
+        roles["settlement"] = f"place:{event['site']}"
+    values = {"year": event["year"]}
+    terms = {}
+    for key in ("raider", "attacker", "polity", "overlord", "finder", "destination", "deposit"):
+        if details.get(key) is not None:
+            prefix = "deposit" if key == "deposit" else "place"
+            roles[key] = f"{prefix}:{details[key]}"
+    if kind == "settlement_founded":
+        count = details.get("households")
+        if count is None:
+            return None
+        values["households"] = int(count) if int(count) == count else count
+        terms["unit"] = "household.one" if count == 1 else "household.many"
+        parent = details.get("parent")
+        if parent is None:
+            kind += ".initial"
+        else:
+            roles["origin"] = f"place:{parent}"
+            kind += ".resettled" if details.get("resettled") else ".from_origin"
+    elif kind == "raid":
+        kind += "." + details["outcome"]
+        terms["revenge"] = "raid.revenge" if details.get("revenge") else "none"
+    elif kind == "shock_impact":
+        values["hazard"] = " ".join(
+            filter(None, (details.get("disease"), details.get("hazard")))
+        ).replace("_", " ")
+    elif kind == "feud_settled" and details.get("paid"):
+        kind += ".payment"
+        values["paid"] = format(details["paid"], ".1f")
+    elif kind == "war":
+        taken = details.get("places_taken", 0)
+        kind += ".loss" if taken else ".held"
+        if taken:
+            values["taken"] = taken
+            terms["unit"] = "place.one" if taken == 1 else "place.many"
+    elif kind in ("submission", "territorial_submission"):
+        values["places"] = details["places"]
+        terms["unit"] = "place.one" if details["places"] == 1 else "place.many"
+    elif kind == "rebellion":
+        kind += ".succeeded" if details["succeeded"] else ".failed"
+    elif kind == "succession_crisis" and details.get("broke_away"):
+        kind += ".breakaway"
+        lost = len(details["broke_away"])
+        values["lost"] = lost
+        terms["unit"] = "subordinate.one" if lost == 1 else "subordinate.many"
+    elif kind == "crossing_closed":
+        values["route"] = event["route"]
+    if kind not in EVENT_PATTERNS:
+        return None
+    return {
+        "id": "event:" + event["id"],
+        "type_id": "event." + kind,
+        "roles": roles,
+        "values": values,
+        "terms": terms,
+    }
+
+
+def claim_statement(claim):
+    return {
+        "id": "claim:" + claim["id"],
+        "type_id": "claim." + claim["predicate"],
+        "roles": {**claim["roles"], "speaker": claim["speaker"]},
+        "values": {**claim["values"], "told_in": claim["told_in"]},
+        "terms": {"assessment": "status." + claim["status"]},
+        "basis": claim["basis"],
+    }
+
+
+def statement_collection(history, lore):
+    """Index occurrence IDs separately from the catalog of reusable statement types."""
+    if lore and history["seed"] != lore.world["seed"]:
+        raise ValueError("History and lore must belong to the same world seed.")
+    catalog = lore.catalog if lore else statement_catalog({})
+    records = {}
+    previews = {}
+    for event in history["events"]:
+        record = event_statement(event)
+        if record:
+            records[record["id"]] = record
+            if record["type_id"] in (
+                "event.settlement_founded.initial",
+                "event.settlement_founded.from_origin",
+            ):
+                previews.setdefault(record["type_id"], record["id"])
+    if lore:
+        for claim in lore.data["claims"]:
+            record = claim_statement(claim)
+            records[record["id"]] = record
+            if claim["predicate"] in ("raid_justified", "raid_unprovoked") and claim["status"] in (
+                "unsupported",
+                "false",
+            ):
+                previews.setdefault("disputed", record["id"])
+    refs = {
+        ref for record in records.values() for ref in record["roles"].values() if ref is not None
+    }
+    names = {}
+    for ref in sorted(refs):
+        native = lore.name(ref) if lore else ref.replace(":", " ")
+        names[ref] = {"native": native, "common": lore.common(ref) if lore else native}
+    return {
+        "catalog": catalog,
+        "records": records,
+        "names": names,
+        "preview": list(previews.values()),
+    }
+
+
+def render_statement(catalog, record, say, speaker_name=None):
+    words = {**record["values"], **{k: say(v) for k, v in record["roles"].items()}}
+    if speaker_name is not None:
+        words["speaker"] = speaker_name
+    words.update({k: catalog["terms"][v] for k, v in record["terms"].items()})
+    return re.sub(r"\{(\w+)\}", lambda m: str(words[m[1]]), catalog["types"][record["type_id"]])
+
+
+def statement_text(collection, record, mode):
+    return render_statement(
+        collection["catalog"],
+        record,
+        lambda ref: collection["names"][ref][mode] if ref else "unknown",
+    )
+
+
 class LoreFile:
     def __init__(self, path):
         path = Path(path)
@@ -56,6 +263,7 @@ class LoreFile:
         self.providers = self.data["providers"]
         self.references = self.data["references"]
         self.vocabulary = self.data["vocabulary"]
+        self.catalog = statement_catalog(self.vocabulary)
         self.problems = []
         self.records = {}  # lore reference -> record
         for section in SECTIONS:
@@ -82,6 +290,16 @@ class LoreFile:
         self._check_and_index()
 
     # References
+
+    def native_names(self):
+        """Bound native proper names for reading a manuscript from this world."""
+        return {
+            slot["value"]
+            for slot in self.data["slots"]
+            if slot["kind"].endswith("_name")
+            and slot["kind"] != "common_name"
+            and slot.get("value")
+        }
 
     def parse(self, ref):
         """Split 'kind:id' at the first colon and type the id from the references table."""
@@ -297,10 +515,9 @@ class LoreFile:
         def say(ref):
             return self.said_by(item["speaker"], ref)
 
-        return (
-            f"{self.display(item['speaker'])} says: {self.gloss('claims', item, say)} "
-            f"[{item['status']}{', in living memory' if item['living_memory'] else ''}]"
-        )
+        record = claim_statement(item)
+        text = render_statement(self.catalog, record, say, self.display(item["speaker"]))
+        return text + (" [in living memory]" if item["living_memory"] else "")
 
     def meaning(self, pid):
         """What a place's name means, such as ' "green hill"', and the form it took when it
@@ -454,9 +671,31 @@ def main():
     parser.add_argument("--languages", action="store_true", help="describe each language")
     parser.add_argument("--myths", action="store_true", help="tell each people's myths")
     parser.add_argument("--native", action="store_true", help="show native names only")
+    parser.add_argument(
+        "--statements",
+        action="store_true",
+        help="render sample history and lore statements from a saved region",
+    )
+    parser.add_argument(
+        "--statement", metavar="ID", help="read one event or claim by occurrence ID"
+    )
     args = parser.parse_args()
     lore = LoreFile(args.path)
     lore.native_only = args.native
+    if args.statements or args.statement:
+        path = lore.path.with_name("history.json.gz")
+        if not path.is_file():
+            parser.error("--statements needs history.json.gz beside the lore file")
+        with gzip.open(path, "rt", encoding="utf-8") as source:
+            examples = statement_collection(json.load(source), lore)
+        if args.statement and args.statement not in examples["records"]:
+            parser.error(f"unknown statement occurrence {args.statement!r}")
+        for key in [args.statement] if args.statement else examples["preview"]:
+            record = examples["records"][key]
+            basis = ", ".join(record.get("basis", []))
+            label = f"{record['id']} [{record['type_id']}]" + (f" (basis {basis})" if basis else "")
+            print(label, statement_text(examples, record, "native" if args.native else "common"))
+        return
     print(json.dumps(lore.summary(), indent=1))
     for problem in lore.problems[:20]:
         print("problem:", problem)

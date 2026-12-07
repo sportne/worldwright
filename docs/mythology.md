@@ -320,3 +320,43 @@ A plan approved by the creator after design 52. It is not part of design 52, who
    - pilgrimage as a livelihood, listed among the candidates in [more livelihoods](livelihoods.md#candidates) as a link point to this work;
    - religious disputes that change who controls land or trade ([backlog](backlog.md#settlement-history), alliances and disputes);
    - conversion and splits when a people moves or is conquered.
+
+## The First Hearth
+
+An English retelling of the Fezoun origin myth at Mendeim, accompanied by a Fezoun translation in the language of year 1500. Moulming's call, the guiding bird, Peinkum's gift of seed and the promise to Feltei come from the saved world. The girl and the man who offers to guard the fire are characters written for this telling.
+
+### English edition
+
+When Moulming called the first Fezoun out of the lake, they came ashore shivering. The children needed a fire. Everywhere their parents tried to build one, water seeped up around their feet. A girl searching for dry wood saw a bird land on a flat rock with a twig in its beak.
+
+The bird dropped the twig. The girl picked it up. Its underside was dry. She called her father over, and together they gathered enough wood to light a fire on the rock. That was how the bird showed the Fezoun where to build their first hearth.
+
+Peinkum gave the people seed. By harvest time they had grain to grind, and the girl baked a little loaf in the ashes of that same fire. She had made it for her brother. As she brushed off the ash, a man held out his hand.
+
+“Give me the first loaf from every baking,” he said. “I'll guard the fire through the winter. You can sleep, and I'll decide who has a share.” Some were ready to agree. They knew what it cost to sit up all night feeding a fire. But the girl broke the loaf in two. She gave half to her brother and held the other half out to the man. “You can eat with us,” she said. “My brother can get his share from me.”
+
+That night her father tended the fire. The next night another family did it. At the hearth the Fezoun promised Feltei that they would take no lord. Feltei promised them something in return. As long as they kept that oath, the great sickness would pass their hearth by.
+
+Years later, when the girl was an old woman, she told a child about that first winter. “I know how it ends,” the child said. “The man who guarded the fire became your lord.” The old woman took a loaf out of the ashes and gave the child the first piece. “We did not take a lord.”
+
+### Fezoun translation · Soujem peinmis
+
+Uni Moulming mimnulne soujem Fezoun bemli ku, su leimloune kouvel fouvou mounoum. Chemefeim fudhene klouble. Edhes tum su pudhufeim penene beiyu pul chim, ming ekline chilei pene tum su chilkoufeim. Emoul pivu mounoum chimne nile tun sheisne dil buvei liyou pleijei eji moudhil nimkou ivil tum cheil muzu.
+
+Dil luyusne nimkou. Emoul cheingchemne cheil chilei. Tum cheil bine nilene. Cheil mimnulne tum cheil dung sheisneim sun blemel su nezisne nemfil tun beiyu sheingdi klouble liyou eji. Evim ine dil limfene Fezoun mouzeis beiyu pul tum su soujem peinmisne.
+
+Peinkum sulne koudhe mou chenshe. Pleves ijem uze su fiflene fenim beiyu ivim sun emoul chekloune dei louschel ivil cheleingfeim moumel evim ouvei klouble. Cheil peji pulne cheil chimne tum cheil fimi. Tuvu cheil temoune ejes cheleing, moum meingne fleiflu tum cheil leze.
+
+“Sutle sul soujem louschel mou ble iyou shiklu belchil,” cheil noujemne. “Ble slou mumli klouble mizel kou. Fi kleslou leilpe sun ble slou nudhoun sunfu fifle elei.” Tizil telbum beiyu chelune. Su fivene shijem cheil ouje beiyu beimpun chilei bumsu dukli eve mounoum klouble. Eivem emoul izelne louschel ivil soulis. Cheil sulne cheinbou mou tum cheil fimi sun meingne loume cheinbou fleiflu mou moum. “Fi kleslou lume moudhil flu,” cheil noujemne. “Tum ble fimi kleslou fleiple tum cheil elei iyou ble.”
+
+Evim dukli tum cheil dung bluzune klouble. Livi dukli uyul didhis shembine cheil. Peinmisabeng Fezoun souzeine Feltei evim su oujel umin tevil ithumul. Feltei souzeine su ume klivein. Cheze su duloune evim dinchem, dul dounbu oujel bimle tum su peinmis pleves.
+
+Pinfeim suyung uni emoul moul ijimne, cheil noujemne cheme ilim evim soujem kou. “Ble five ine cheil nule,” cheme noujemne. “Moum sunfu mumline klouble cheimulne tum fi ithumul.” Moul ijim umine louschel bemli cheleingfeim sun sulne soujem udhim mou cheme. “Flu peim umine ithumul.”
+
+### Reproducing the book
+
+With generator 19 seed 41, default founders and quarrying, render the saved region using `python -m worldwright render REGION --no-open` and open **Read The First Hearth**. The atlas opens the English edition and offers the Fezoun translation beside it. Each passage binds proper names from `myth:k0:creation` and `myth:k0:origin`. The trial ran on Windows with Python 3.12.10 from baseline `7c89609` plus the book changes.
+
+Both editions now take the authored English title and six passages as their only source. This page reproduces the atlas output. An earlier trial required a second English script and lost the distinction between giving someone half a loaf and giving them bread. The current translator reads the two halves, their recipients and the offer of a share directly from the sentence. A review gloss for the covenant begins with `as_long_as` and retains both the oath and the conditional promise. The first draft's wet-footprint opening also proved hard to follow in English. The revised tale follows the girl from the lakeshore to the fire.
+
+On this seed the book vocabulary report lists 49 meanings or grammatical markers present in the dated language and 98 supplied by the literary vocabulary. It also identifies Feltei, Fezoun, Moulming and Peinkum as names. All six passages parsed. This measures coverage. Review of further books is needed to judge ambiguous readings and style. [Translation and vocabulary inventory](languages.md#english-books)

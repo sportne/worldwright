@@ -146,7 +146,7 @@ def verbal(word):
     return None
 
 
-def tokens(text):
+def tokens(text, names=()):
     """Sentences of (word, kind, value) tokens."""
     text = re.sub(r"n't\b", " not", text.replace("won't", "will not"))
     out, sentence = [], []
@@ -159,6 +159,8 @@ def tokens(text):
             sentence.append((raw, "poss", None))
         elif raw == ",":
             sentence.append((raw, "and", None))
+        elif raw in names:
+            sentence.append((raw, "name", raw))
         elif word in DROPPED:
             continue
         elif word == "and":
@@ -430,10 +432,10 @@ class Translator:
         parts = order.get(self.g.order, [verb, subject, obj, adjuncts])
         return [w for part in parts for w in part]
 
-    def translate(self, text):
+    def translate(self, text, *, names=()):
         """[{"english", "text", "gloss", "unknown", "clauses"}] for each sentence."""
         out = []
-        for sentence in tokens(text):
+        for sentence in tokens(text, names):
             unknown, words, read, subject = [], [], [], None
             for toks in clauses(sentence):
                 c = read_clause(toks, subject)
@@ -464,9 +466,21 @@ def main():
     parser.add_argument(
         "people", help="a people's number, or common for the tongue Common grew from"
     )
-    parser.add_argument("text")
+    parser.add_argument("text", nargs="?")
+    parser.add_argument(
+        "--file", type=Path, help="translate literary English from a UTF-8 text file"
+    )
+    parser.add_argument("--prose", action="store_true", help="parse literary prose")
+    parser.add_argument(
+        "--name", action="append", default=[], help="additional proper name in prose"
+    )
+    parser.add_argument(
+        "--gloss", action="store_true", help="show the prose translation's word gloss"
+    )
     parser.add_argument("--year", type=int, default=TOLD_IN)
     args = parser.parse_args()
+    if (args.text is None) == (args.file is None):
+        parser.error("supply either text or --file PATH")
     with gzip.open(args.region / "history.json.gz", "rt", encoding="utf-8") as source:
         w = World(json.load(source))
     people = args.people
@@ -476,7 +490,25 @@ def main():
         people = network(w)["source"]
         if people is None:
             parser.exit(1, "this world's Common is only a convention of the telling\n")
-    translator = Translator(Names(w).tongues.of(int(people)), args.year)
+    language = Names(w).tongues.of(int(people))
+    if args.prose or args.file is not None:
+        from .prose import ProseTranslator
+        from .reader import LoreFile
+
+        names = set(args.name)
+        if (args.region / "lore.json.gz").is_file():
+            names.update(LoreFile(args.region).native_names())
+        try:
+            text = args.file.read_text(encoding="utf-8-sig") if args.file is not None else args.text
+            prose = ProseTranslator(language, args.year, names)
+            rendered = prose.render(text)
+            print(rendered)
+            if args.gloss:
+                print(prose.render(text, gloss=True))
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"{exc}\n")
+        return
+    translator = Translator(language, args.year)
     for s in translator.translate(args.text):
         print(s["text"])
         print("  " + s["gloss"])

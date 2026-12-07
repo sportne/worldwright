@@ -81,3 +81,35 @@ Curated English needs to reach a generated language, so `worldwright/lore/transl
 - **What it does not.** Questions, commands, relative clauses, passives and any word the language lacks. A missing word is written in brackets and reported, and a capitalised name passes through unchanged, taking a case affix after a hyphen.
 
 `python -m worldwright.lore.translate REGION PEOPLE "text"` prints each sentence and a gloss, such as *Waraneinruthureih thauzith Xeiwir-feith zas rurhuszith rauthihureih* for "The raiders came to Xeiwir and took the cattle" in the Firzuhu tongue of seed 9001 (AGT-raid-PL come-PST Xeiwir-TO and take-PST cattle-PL). The translator reads the saved history to rebuild the language; the lore file's grammar sketch and dictionary carry the same markers and words for a tool without Worldwright's code.
+
+## English books
+
+Authors supply the finished English prose. The book translator parses it into noun phrases, actions and their participants, then renders those with the selected people's vocabulary, word order and inflections for the telling year. It can read dialogue, a promise with a condition, and sentences that give one thing to one person and another thing to someone else. The implementation builds on the [Grammatical Framework study](#prior-work). The offline parser uses [Lark 1.2.2](https://github.com/lark-parser/lark/tree/1.2.2), distributed under the MIT license. Its [Earley parser](https://lark-parser.readthedocs.io/en/stable/parsers.html) handles competing grammatical readings. The grammar selects one reading deterministically. Attachment and scope in new prose still need human review.
+
+Use `python -m worldwright.lore.translate REGION PEOPLE --file manuscript.txt --gloss` for a UTF-8 manuscript, or `--prose "English sentence."` for one line. Use `--year N` for an earlier telling and `--name NAME` for a proper name additional to the world's recorded names. The English manuscript supplies the story. The native edition is for flavor. When a passage exceeds the grammar or needs a missing word, the reader keeps the English word order, looks up familiar words and gives unfamiliar ones repeatable forms using the language's sounds. Proper names, punctuation and paragraph breaks carry through this rendering. A developer gloss labels these passages `[wordwise]`. The vocabulary inventory still records gaps in grammatical coverage.
+
+Run `python -m worldwright.lore.book_words REGION --output book-words.json` to rebuild the inventory. It includes the region's eligible books. Append `--add PEOPLE YEAR manuscript.txt` once per additional work. The report groups works by people and telling year. Each required meaning has a native form when available, the IDs of the books using it, and a status of `saved`, `literary` or `missing`. Entries beginning with `~` are grammatical markers. Separate sections list proper names, normalized English forms, unrecognized words and the passages the grammar could not parse. For those passages the English words are available for vocabulary planning while target meanings still need resolution.
+
+The [seed 41 trial](mythology.md#the-first-hearth) used the unchanged English manuscript from the previous experiment. The word *half* and both recipients now survive the transfer. The inventory lists the source books for *half* even if later authors use it in different sentences.
+
+### Independent fable trial
+
+The year-1500 Fezoun translator produced **0 of 7 complete sentences** from *The Dog & His Reflection*. The six narrative sentences and the final moral were tested verbatim. The full-file command stopped at the opening relative clause. Feeding each sentence separately and running the book inventory both confirmed seven failures. As a control, the same translator reproduced all six passages of *The First Hearth* exactly as displayed in the existing atlas. The independent text comes from the Library of Congress edition of the 1919 *Aesop for Children*. [Fable](https://read.gov/aesop/026.html) · [Source and US public-domain status](https://read.gov/aesop/about.html)
+
+The inventory recorded 83 distinct normalized English forms in the fable. It recognized 33 and flagged 50, including *footbridge*, *mirror*, *himself*, *thought* and *thinking*. The last two illustrate why 50 flagged forms do not imply 50 new Fezoun words. The inventory assigns target meanings only after a successful parse. Consequently the fable contributed zero target entries to the combined report despite sharing 23 English forms with the first book.
+
+| Diagnostic outside the whole-sentence score | Observed result |
+| --- | --- |
+| Extract the original words “he dropped his bone” | Rendered. The gloss retains a past action, an agent and a possessed bone. |
+| Change the object of “The dog saw the dog” to “himself” | The repeated noun rendered. The reflexive failed. This prevents the central mistaken identification in the fable. |
+| Render a conditional about seeing and taking a bone, with and without the comma separating its clauses | The comma version rendered with a condition and a consequence. Removing only the comma caused rejection, even though all the words were recognized. |
+| Compare “the dog who took the bone” and “the dog to whom the man gave a bone” as the subject of *slept* | The subject-relative sentence rendered. The recipient-relative sentence failed. |
+
+**Reproduction.** Use generator 19 seed 41 with default founders and quarrying, people 0, year 1500, Windows, Python 3.12.10 and Lark 1.2.2. The working tree was based on `7c89609` plus the English-book changes. The SHA-256 hashes of the LF-normalized parser and grammar were `aacbd747d620732388fbfeec384b38128c5a384beec2320afe40801edae54224` (`prose.py`) and `b24935f8c47fed41a4273965965c3cc109c8bb432622f96f4901cb0b40b6ec77` (`prose.lark`). Take the two body paragraphs and the moral from the linked page, in order, separated by blank lines, with one final LF. The UTF-8 text without the heading has SHA-256 `08954e07ae019a74e25f33ea477840b54e683b12f09d88e1dacbd440324ba534`.
+
+```text
+python -m worldwright.lore.translate REGION 0 --year 1500 --file dog-and-reflection.txt --gloss
+python -m worldwright.lore.book_words REGION --add 0 1500 dog-and-reflection.txt --output reflection-inventory.json
+```
+
+After this trial the creator clarified that native editions are a playful addition to well-written English books. The reader now uses the word-by-word rendering for all seven sentences of this fable. Their original grammar results remain the baseline above.

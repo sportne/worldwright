@@ -35,7 +35,7 @@ The regional atlas saves structured lore beside every history. This note preserv
 
 ## Proposed model
 
-Five layers, each built from the one before. Generator 15 has facts, situations, modules and claims in a first form, its history records rulers, and library 4 tells political memory: claims carry a speaker and a status but do not yet age, though a claim whose place is gone passes to a living people or is forgotten, and the supernatural level is always none. Rendering does not exist.
+Five layers, each built from the one before. Generator 15 has facts, situations, modules and claims in a first form, its history records rulers, and library 4 tells political memory: claims carry a speaker and a status but do not yet age, though a claim whose place is gone passes to a living people or is forgotten, and the supernatural level is always none. The standalone reader renders glosses. The [statement prototype](#statement-rendering-prototype) tests shared wording with the atlas.
 
 1. **Facts.** The history's events, places, peoples, polities and routes, with their IDs. Their outcomes are true by definition: who died, which places were abandoned, what the land is like. Nothing in lore contradicts an outcome. At high supernatural a module may replace what an event was, its nature and cause, and the replacement becomes the fact.
 2. **Situations.** Authored patterns pick out sequences worth telling, and bind roles. A refuge origin is a raid that drove a place out, a refuge on hard ground, and its people still living centuries later. A feud chain runs from a raid through revenge to a settlement. A lost town grew into a city and was later abandoned. A disputed crossing changed polities several times.
@@ -72,6 +72,16 @@ On the six trial worlds of designs 38–40:
 - Two contradictory claims about one raid that drove a place out, from the raiders' people and the refuge's people.
 
 Measure how many places receive lore, how varied it is across worlds, whether any claim marked true contradicts the facts, and whether swapping every name along one path leaves its claims consistent. Then the creator reads a sample from each world. Rendering waits until the structured lore reads well.
+
+## Statement rendering prototype
+
+Catalog version 2 gives each sentence pattern an ID shared by the atlas and the standalone reader. For example, `event.settlement_founded.from_origin` means “In year {year}, {households} {unit} from {origin} founded {settlement}.” The unit is “household” or “households” according to the count. Each founding from a parent place uses this entry. Initial settlement and resettlement have their own entries.
+
+Each occurrence has its own ID within a world. In generator 19 seed 41, `event:e15` uses the founding pattern with year 90, eight households, origin `place:118384` and settlement `place:126577`. The reader resolves those references using the requested name form. Lore claims follow the same convention. For example, `claim:k1` uses `claim.raid_justified`, names its speaker and cites `event:e3539`. Its assessment tells the reader whether the recorded history supports the claim. The [prior work](#prior-work) describes this distinction between an assertion and its evidence.
+
+The reader builds the catalog from its event patterns and the saved world's claim vocabulary. Rendering embeds the catalog and an index of occurrences in the offline atlas. This works with the existing history and lore files. The place inspector uses the catalog for founding and recent events. The **History and lore statements** panel accepts occurrence IDs and can show Common or native names.
+
+To repeat the comparison, render generator 19 seed 41 with default founders and quarrying using `python -m worldwright render REGION --no-open`. Look up `event:e15` in the atlas and run `python worldwright/lore/reader.py REGION --statement event:e15`. Its origin appears as Oldlake in Common and Wonokrai with `--native`. Use `--statements` to see example foundings and a disputed claim. On this seed, the catalog covers 38,730 history events and 172 lore claims.
 
 ## Open
 

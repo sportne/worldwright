@@ -13,6 +13,11 @@
 .householdHistory th,.householdHistory td{padding:2px 8px 2px 0;border-bottom:1px solid #d9ded3}
 .householdHistory th:nth-child(2),.householdHistory td:nth-child(2){text-align:right;padding-right:12px}
 .householdHistory [aria-current]{font-weight:600}
+#first-hearth{max-width:41rem;margin:2rem auto;padding:1.5rem clamp(1rem,4vw,3rem) 3rem;background:#fffdf6;border:1px solid #c7cebd;scroll-margin-top:1rem}
+#first-hearth h2{font-size:clamp(1.8rem,4vw,2.6rem);line-height:1.15;margin:.5em 0 .2em}
+#bookText{font:1.17rem/1.65 "Spectral",Georgia,serif;color:#2c332a}
+#bookText p{margin:1em 0}
+#bookEdition{width:auto;margin-left:.6em}
 </style>
 <header><strong>Worldwright</strong><span>Regional atlas</span></header>
 <main><div class="map"><div class="toolbar"><span>North ↑</span><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit region</button></div>
@@ -39,6 +44,13 @@
 <table id="householdHistory" class="householdHistory" hidden>
 <caption>Household history</caption><thead><tr><th scope="col">Year</th><th scope="col">Households</th><th scope="col">Size</th></tr></thead><tbody id="householdRows"></tbody>
 </table></section>
+<p id="bookLink" hidden><a href="#first-hearth">Read The First Hearth</a></p>
+<section id="statementPanel" hidden><details id="statements"><summary>History and lore statements</summary>
+<label for="statementNames">Names in these accounts</label>
+<select id="statementNames"><option value="common">Common</option><option value="native">Native</option></select>
+<label for="statementId">Event or claim ID</label>
+<input id="statementId" type="search" placeholder="event:e15 or claim:k1">
+<div id="statementList"></div></details></section>
 <section class="layers"><h2>Map layers</h2><div id="mapStyles" hidden><label for="styleChoice">Base map</label><select id="styleChoice"><option value="relief">Shaded relief</option><option value="detailed">Detailed biomes</option><option value="grouped">Biome families</option><option value="temperature">Annual mean temperature</option><option value="moisture">Moisture ratio</option></select><div id="climateKey" class="climateKey"></div></div><div class="legend" id="reliefKey" aria-label="Land elevation from sea level to 1500 metres and higher"><small>0 m</small><i></i><small>1,500 m+</small></div><label><input id="rivers" type="checkbox" checked> <i class="key river"></i>Rivers</label>
 <label><input id="divides" type="checkbox"> <i class="key divide"></i>Major drainage divides</label>
 <label><input id="depressions" type="checkbox"> <i class="key fill"></i>Depression fill ≥ 1 m</label>
@@ -48,12 +60,39 @@
 <section id="lakePanel" hidden><h2><label for="lakeChoices">Natural lakes</label></h2>
 <select id="lakeChoices"><option value="">Select a lake</option></select><p id="lakeInfo"></p><div id="lakeLinks" class="actions"></div></section>
 <section><h2>Terrain sample</h2><p id="sample">Select a point on the map.</p><small>Heights use the regional relief preset. Fill measures how far the drainage calculation raised the surface.</small></section></aside></main>
+<article id="first-hearth" hidden aria-labelledby="bookTitle">
+<label for="bookEdition">Read in</label><select id="bookEdition"><option value="english">English</option><option value="fezoun" id="bookLanguage"></option></select>
+<h2 id="bookTitle"></h2><p id="bookCredit" class="muted"></p><div id="bookText"></div>
+</article>
 <script>
 "use strict";
 const data = /*REGION_DATA*/;
 /*MAP_UI*/
 /*SETTLEMENT_UI*/
 initHistory();
+initStatements();
+if(data.book){
+  const book=data.book, selector=$("bookEdition");
+  $("bookLanguage").textContent=book.people+" (translation)";
+  $("bookCredit").textContent=book.people+" hearth tale · "+book.place+" · Telling of year "+book.year;
+  if(book.translation_issue){
+    $("bookLanguage").disabled=true;
+    $("bookCredit").append(" · "+book.people+" translation unavailable. "+book.translation_issue);
+  }
+  function showEdition(){
+    const edition=selector.value;
+    $("bookTitle").textContent=book.titles[edition];
+    $("bookTitle").lang=$("bookText").lang=edition==="english"?"en":"art";
+    $("bookText").replaceChildren(...book.passages.map(passage=>{
+      const p=document.createElement("p");
+      p.textContent=passage[edition];
+      return p;
+    }));
+  }
+  selector.addEventListener("change",showEdition);
+  showEdition();
+  $("bookLink").hidden=$("first-hearth").hidden=false;
+}
 function downstreamLength(node){
   let length=0;
   while(node.downstream){

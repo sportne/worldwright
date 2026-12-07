@@ -63,6 +63,12 @@ class TranslateTests(unittest.TestCase):
         self.assertIn("PEOPLE-Xeiwir", out["gloss"])
         self.assertIn("stone house", out["gloss"])
 
+    def test_a_bound_proper_name_keeps_its_form_even_when_it_is_a_word(self):
+        t = translator(to="suffix", past="suffix")
+        line = t.translate("Rain came to Rain.", names={"Rain"})[0]
+        self.assertEqual(line["gloss"], "Rain come-PST Rain-TO")
+        self.assertEqual(line["text"].count("Rain"), 2)
+
     def test_and_joins_clauses_with_one_subject(self):
         out = translator().translate("The raiders came and took the cattle.")[0]
         self.assertEqual(len(out["clauses"]), 2)
